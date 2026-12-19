@@ -4,7 +4,7 @@ A local reporting prototype for reconciling organization submissions, reviewing 
 
 ## Run locally
 
-Use Node.js 22 LTS or a later supported release with current security updates. Run `node server.mjs` and open `http://127.0.0.1:4876`. Run `node --test` to check the reconciliation rules. No third-party packages are required.
+Use Node.js 22.24.0 or later (the December 9, 2026 security release). Node.js 22 stops receiving fixes on April 30, 2027, so plan to move to Node.js 24 LTS before then. Run `node server.mjs` and open `http://127.0.0.1:4876`. Run `node --test` to check the reconciliation rules. No third-party packages are required.
 
 1. Open **Import data** and download the CSV template.
 2. Import prepared reporting data. Use synthetic data for prototype evaluation.

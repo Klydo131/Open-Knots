@@ -1,0 +1,836 @@
+import {
+  HEADER, MAX_BYTES, METRICS, createState, ingest, reconcile, assess, reviewWeek,
+  submitFieldQuarter, approveQuarter, reportRows, reportCsv, record,
+} from './model.mjs';
+import { chartCanvas } from './chart.mjs';
+import { mappedOffices, officeMap } from './directory-map.mjs';
+
+const $ = selector => document.querySelector(selector);
+const format = new Intl.NumberFormat('en');
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const page = $('#page');
+const notice = $('#notice');
+const tools = $('.tools');
+const navigation = [...document.querySelectorAll('[data-view]')];
+let state = createState();
+let view = 'overview';
+let mode = 'empty';
+let demoAllowed = true;
+let activeImport = null;
+let union = '';
+let quarterId = '';
+let metric = 'baptism';
+let expanded = '';
+let reviewPage = 0;
+let chartSettingsOpen = false;
+const directory = { snapshot: null, loading: false, failed: false, union: '', selected: null };
+const institutionData = { snapshot: null, loading: false, failed: false };
+
+function element(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+
+const text = (value, className = 'description') => element('p', className, value);
+const badge = (value, style = '') => element('span', 'badge ' + style, value);
+const card = (...items) => element('section', 'card', ...items);
+const toolbar = (...items) => element('div', 'toolbar', ...items);
+const heading = (title, subtitle, ...actions) => element('div', 'page-title',
+  element('div', '', element('h1', '', title), text(subtitle)), toolbar(...actions));
+const name = key => METRICS[key][0];
+const display = key => key.split('-').filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+
+function action(title, handler, primary = false) {
+  const button = element('button', 'action' + (primary ? ' primary' : ''), title);
+  button.type = 'button';
+  button.addEventListener('click', handler);
+  return button;
+}
+
+function select(label, options, value, onChange) {
+  const input = element('select');
+  for (const [key, title] of options) {
+    const option = element('option', '', title);
+    option.value = key;
+    input.append(option);
+  }
+  input.value = value;
+  input.disabled = options.length === 0;
+  input.addEventListener('change', () => onChange(input.value));
+  return element('label', 'field', label, input);
+}
+
+function check(label, onChange) {
+  const input = element('input');
+  input.type = 'checkbox';
+  input.addEventListener('change', () => onChange(input.checked));
+  return element('label', 'check', input, label);
+}
+
+function table(headers, rows, stack = false) {
+  const head = element('tr', '', ...headers.map(value => {
+    const cell = element('th', '', value);
+    cell.scope = 'col';
+    return cell;
+  }));
+  const body = rows.map(row => element('tr', '', ...row.map((value, index) => {
+    const cell = element('td', '', value);
+    if (stack) cell.dataset.label = headers[index];
+    return cell;
+  })));
+  const content = element('table', stack ? 'stacked-table' : '', element('thead', '', head), element('tbody', '', ...body));
+  if (stack) {
+    content.setAttribute('role', 'table');
+    head.setAttribute('role', 'row');
+    for (const cell of head.children) cell.setAttribute('role', 'columnheader');
+    for (const row of body) {
+      row.setAttribute('role', 'row');
+      for (const cell of row.children) cell.setAttribute('role', 'cell');
+    }
+  }
+  return element('div', 'table-wrap', content);
+}
+
+function status(message, error = false) {
+  notice.hidden = !message;
+  notice.className = error ? 'error' : '';
+  notice.textContent = message;
+}
+
+function navigate(next) {
+  tools.open = false;
+  if (next === 'sources') {
+    demoAllowed = false;
+    if (activeImport) return;
+  }
+  const canceled = Boolean(activeImport);
+  activeImport = null;
+  view = next;
+  status(canceled ? 'Import canceled. Return to Import data to select the file again.' : '');
+  render();
+  page.querySelector('h1')?.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
+for (const button of navigation) {
+  button.addEventListener('click', () => navigate(button.dataset.view));
+}
+document.addEventListener('click', event => {
+  if (tools.open && !tools.contains(event.target)) tools.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !tools.open || event.defaultPrevented) return;
+  event.preventDefault();
+  tools.open = false;
+  tools.querySelector('summary').focus();
+});
+
+function download(filename, blob) {
+  const link = element('a');
+  link.download = filename;
+  link.href = URL.createObjectURL(blob);
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+function downloadText(filename, content, type) {
+  download(filename, new Blob([content], { type: type + ';charset=utf-8' }));
+}
+
+function exportChart(canvas, filename) {
+  canvas.toBlob(blob => {
+    if (blob) download(filename, blob);
+    else status('Unable to render the chart.', true);
+  });
+}
+
+function selectedGroups() {
+  const groups = reconcile(state).filter(group => group.union === union);
+  const options = [...new Set(groups.map(group => group.quarterId))].sort().reverse();
+  if (!options.includes(quarterId)) quarterId = options[0] ?? '';
+  return { groups, options, current: groups.filter(group => group.quarterId === quarterId) };
+}
+
+function unionFilter() {
+  const values = [...new Set(state.rows.map(row => row.union))].sort();
+  if (!values.includes(union)) union = values[0] ?? '';
+  return select('Union', values.map(key => [key, display(key)]), union, value => {
+    union = value;
+    reviewPage = 0;
+    render();
+    $('#page select')?.focus();
+  });
+}
+
+function metricFilter() {
+  return select('Metric', Object.keys(METRICS).map(key => [key, name(key)]), metric, value => {
+    metric = value;
+    render();
+    [...page.querySelectorAll('select')].at(-1)?.focus();
+  });
+}
+
+function firstIssue(groups) {
+  for (const group of groups) {
+    for (const measure of group.metrics.values()) {
+      const [result, claimTotal] = assess(measure);
+      if (result === 'Potential overlap' || result === 'Count differs' || result === 'Register missing') {
+        return { group, measure, result, claimTotal };
+      }
+    }
+  }
+  return null;
+}
+
+function shortDate(date) {
+  return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    .format(new Date(date + 'T00:00:00Z'));
+}
+
+function fieldStatuses(groups) {
+  const fields = new Map();
+  for (const group of groups) {
+    if (!fields.has(group.fieldQuarterId)) {
+      fields.set(group.fieldQuarterId, { key: group.fieldQuarterId, name: display(group.mission),
+        total: 0, reviewed: 0, submitted: state.fieldSubmissions.has(group.fieldQuarterId), counts: new Map() });
+    }
+    const field = fields.get(group.fieldQuarterId);
+    field.total++;
+    if (group.reviewed) field.reviewed++;
+    for (const metric of group.metrics.values()) {
+      if (metric.register !== null) field.counts.set(metric.id, (field.counts.get(metric.id) ?? 0) + metric.register);
+    }
+  }
+  return [...fields.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function steps(reviewed, total, submitted, fields, approved) {
+  const stages = [
+    ['Review reports', reviewed + ' of ' + total + ' checked', total > 0 && reviewed === total],
+    ['Submit field summaries', submitted + ' of ' + fields + ' submitted', fields > 0 && submitted === fields],
+    ['Approve quarter', approved ? 'Approved' : fields > 0 && submitted === fields ? 'Ready to approve' : 'After field summaries', approved],
+    ['Share report', approved ? 'Ready to download' : 'After quarter approval', false],
+  ];
+  const current = stages.findIndex(stage => !stage[2]);
+  return element('section', 'flow', ...stages.map(([label, note, done], index) =>
+    element('div', 'step' + (done ? ' done' : index === current ? ' current' : ''),
+      element('span', 'step-mark', done ? '✓' : String(index + 1)),
+      element('div', '', element('strong', '', label), element('small', '', note)))));
+}
+
+function mobileChart(series) {
+  if (!series.length) return element('div', 'chart-mobile', text('No register counts for this metric yet.'));
+  const max = Math.max(4, ...series.map(point => point.value));
+  return element('div', 'chart-mobile', ...series.map(point => {
+    const meter = element('meter', point.approved ? 'approved' : 'pending');
+    meter.max = max;
+    meter.value = point.value;
+    meter.setAttribute('aria-hidden', 'true');
+    return element('div', '',
+      element('div', 'chart-mobile-label', element('strong', '', point.label),
+        element('span', '', format.format(point.value)),
+        element('small', '', point.approved ? 'Approved' : 'In review')),
+      meter);
+  }));
+}
+
+function overview(published = false) {
+  const filter = unionFilter();
+  const { current } = selectedGroups();
+  const availableQuarters = [...state.approvals].filter(key => key.startsWith(union + '|')).sort().reverse();
+  const selectedQuarter = published && !availableQuarters.includes(quarterId) ? availableQuarters[0] ?? '' : quarterId;
+  const period = selectedQuarter.split('|')[1];
+  const rows = reportRows(state, union, published).filter(row => !published || row.period === period);
+  const chartRows = rows.filter(row => row.metric === metric).slice(-8);
+  const series = chartRows.map(row => ({
+    label: row.period, value: row.value, approved: row.approval === 'approved',
+  }));
+  const approved = state.approvals.has(selectedQuarter);
+  const reviewed = current.filter(group => group.reviewed).length;
+  const fields = fieldStatuses(current);
+  const submitted = fields.filter(field => field.submitted).length;
+  const baptism = rows.find(row => row.metric === 'baptism' && row.period === period);
+  const scope = union ? display(union) + (period ? ' · ' + period : '') : 'Local workspace';
+  const chartTitle = name(metric) + (published && period ? ' · ' + period : ' by quarter');
+  const chartContext = (mode === 'demo' ? 'Demo data · ' : '') + scope +
+    (published ? ' · Approved in Open Knots' : ' · Working register counts');
+  const canvas = chartCanvas(series, chartTitle, chartContext, { compact: true });
+  const demo = mode === 'demo';
+  const prefix = demo ? 'open-knots-demo-' : 'open-knots-';
+  const chartPeriod = published ? period?.toLowerCase().replace(' ', '-') : 'trend';
+  const png = action(published ? 'Download PNG' : 'Download working PNG', () => exportChart(chartCanvas(series, chartTitle, chartContext),
+    [prefix + union, metric, chartPeriod].join('-') + '.png'));
+  const csv = action(published ? 'Download CSV' : 'Download working CSV', () => downloadText(prefix + (published ? 'approved' : 'working') + '.csv',
+    reportCsv(rows, { demo }), 'text/csv'));
+  csv.disabled = !rows.length;
+  png.disabled = !series.length;
+  const toReview = action('Review reports', () => navigate('reviews'), true);
+  const toReport = action('Open stakeholder report', () => navigate('report'), approved);
+  if (!approved) toReport.classList.add('quiet');
+  const chartSettings = element('details', '',
+    element('summary', '', 'Chart settings and values'),
+    element('div', 'toolbar', ...(!published && filter.querySelector('select').options.length > 1 ? [filter] : []), metricFilter()),
+    ...(chartRows.length ? [table(['Quarter', 'Count', 'Status'], chartRows.map(row =>
+      [row.period, format.format(row.value), row.approval === 'approved' ? 'Approved' : 'In review']))] : []),
+    ...(!published ? [toolbar(csv, png)] : []));
+  chartSettings.classList.add('help', 'chart-settings');
+  chartSettings.open = chartSettingsOpen;
+  chartSettings.addEventListener('toggle', () => {
+    if (chartSettings.isConnected) chartSettingsOpen = chartSettings.open;
+  });
+  const chart = card(element('div', 'card-head', element('div', '', element('h2', '', chartTitle),
+    text(published ? 'Register counts approved in this workspace.' : 'Working counts from the church register.'))),
+  canvas, mobileChart(series), chartSettings);
+  chart.classList.add('trend-card');
+
+  const reportFilter = select('Approved quarter', availableQuarters.map(key => [key, key.split('|')[1]]), selectedQuarter, value => {
+    quarterId = value;
+    render();
+    [...page.querySelectorAll('.page-title select')].at(-1)?.focus();
+  });
+  if (published) return [
+    heading('Stakeholder report', scope, ...(filter.querySelector('select').options.length > 1 ? [filter] : []),
+      ...(availableQuarters.length > 1 ? [reportFilter] : []),
+      action('Back to overview', () => navigate('overview'))),
+    ...(approved ? [
+      element('div', 'split', chart, card(badge('Approved'), element('h2', 'help', 'Share approved data'),
+        text('Download approved totals for a spreadsheet or the selected chart for slides.'), element('div', 'help', toolbar(csv, png)))),
+    ] : [card(element('h2', '', 'No approved quarter yet'),
+      text('Review church reports and submit field summaries before approving a quarter.'),
+      element('div', 'help', current.length ? toReview : action('Import data', () => navigate('sources'), true)))]),
+  ];
+
+  const issue = firstIssue(current.filter(group => !group.reviewed));
+  const caseCard = issue ? card(
+    badge(issue.result === 'Potential overlap' ? 'Possible double count' : issue.result, 'warn'),
+    element('h2', 'help', display(issue.group.church)),
+    text(name(issue.measure.id) + ' · Week of ' + shortDate(issue.group.week)),
+    element('div', 'case',
+      ...[...issue.measure.claims].map(([source, total]) =>
+        element('div', '', text(display(source) + ' reported', 'stat-label'), element('strong', '', format.format(total)))),
+      element('div', '', text('Combined claims', 'stat-label'), element('strong', '', format.format(issue.claimTotal))),
+      element('div', '', text('In the church register', 'stat-label'),
+        element('strong', '', issue.measure.register === null ? 'Missing' : format.format(issue.measure.register)))),
+    text(issue.measure.register === null ? 'Add the church register before marking this report reviewed.'
+      : 'Count each baptism or other event once, using the church register.', 'callout'),
+    element('div', 'help', action('Review this report', () => {
+      quarterId = issue.group.quarterId;
+      expanded = issue.group.id;
+      reviewPage = Math.floor(current.indexOf(issue.group) / 20);
+      navigate('reviews');
+    }, true))
+  ) : card(element('h2', '', approved ? 'Quarter approved' : 'Reports to review'),
+    text(approved ? 'The stakeholder report is ready to download.' :
+      current.length ? reviewed === current.length ? submitted === fields.length
+        ? 'Field summaries are ready for quarter approval.' : 'Church reports are checked. Submit the local field summaries next.'
+        : 'Open the review list to check the remaining church reports.' : 'Import a CSV to start your first quarter.'));
+
+  const mainAction = !current.length ? action('Import data', () => navigate('sources'), true)
+    : reviewed === current.length ? action(approved ? 'Open stakeholder report' :
+      submitted === fields.length ? 'Go to quarter approval' : 'Continue to field summaries',
+      () => {
+        navigate(approved ? 'report' : 'reviews');
+        if (!approved) {
+          const approval = page.querySelector(submitted === fields.length ? '.approval-card h2' : '.field-card h2');
+          approval?.focus();
+          approval?.scrollIntoView({ block: 'center' });
+        }
+      }, true) : toReview;
+  return [
+    element('section', 'hero',
+      element('div', '', text(scope, 'scope'), element('h1', '', 'Quarterly reporting'),
+        text('Review church reports, submit field summaries and share approved totals.'),
+        toolbar(mainAction, ...(availableQuarters.length && !approved ? [toReport] : []))),
+      element('div', 'hero-total', text(approved ? 'Approved baptism accessions' : 'Baptism accessions in the register', 'scope'),
+        element('strong', '', baptism ? format.format(baptism.value) : '—'))),
+    steps(reviewed, current.length, submitted, fields.length, approved),
+    element('div', 'split overview-grid', caseCard, chart),
+  ];
+}
+
+function intake() {
+  const input = element('input', 'file');
+  input.type = 'file';
+  input.id = 'csv-file';
+  input.accept = '.csv,text/csv';
+  const importButton = action('Validate and import', async () => {
+    if (activeImport) return;
+    const file = input.files[0];
+    if (!file) return status('Choose a CSV file first.', true);
+    if (file.size > MAX_BYTES) return status('CSV exceeds 512 KB.', true);
+
+    const attempt = {};
+    activeImport = attempt;
+    importButton.disabled = true;
+    input.disabled = true;
+    status('Reading CSV…');
+    let result;
+    try {
+      const bytes = await file.arrayBuffer();
+      if (activeImport !== attempt) return;
+
+      const csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      const target = mode === 'demo' ? createState() : state;
+      result = ingest(target, csv);
+      state = target;
+      mode = 'import';
+    } catch (error) {
+      if (activeImport !== attempt) return;
+      record(state, 'Import rejected', 'The submitted batch did not change the register or approvals.');
+      status(error.message, true);
+      return;
+    } finally {
+      if (activeImport === attempt) {
+        activeImport = null;
+        importButton.disabled = false;
+        input.disabled = false;
+      }
+    }
+    render();
+    status([
+      result.added + ' rows added.',
+      result.duplicates ? result.duplicates + ' duplicate rows skipped.' : '',
+      result.reopenedFields ? result.reopenedFields + ' field summaries reopened.' : '',
+      result.reopened ? result.reopened + ' quarter approvals reopened.' : '',
+    ].filter(Boolean).join(' '));
+  }, true);
+  const label = element('label', 'field', 'Choose a CSV file');
+  label.htmlFor = input.id;
+  return [
+    heading('Import data', 'Add church register counts and ministry reports from a prepared CSV.'),
+    card(element('h2', '', 'Upload a CSV'),
+      text(mode === 'demo'
+        ? 'A successful upload replaces the demo and starts a fresh workspace.'
+        : 'Use the template to match the expected columns. Your file is processed in this tab.'),
+      label, input, toolbar(importButton, action('Download CSV template', () =>
+        downloadText('open-knots-template.csv', HEADER + '\r\n', 'text/csv'))),
+      ...(mode === 'import' && state.rows.length ? [
+        element('div', 'help', action('Review imported reports', () => navigate('reviews'))),
+      ] : []),
+      element('details', 'help', element('summary', '', 'CSV format and field rules'),
+        text(HEADER, 'description csv-header'), text('Use the reporting date agreed with your local field in YYYY-MM-DD and lowercase slugs. The mission column holds the local field code. Use register as the reporter for individual events with count 1 and an opaque evt- reference. Use count 0 and a blank reference for an explicit weekly register zero. Ministry submissions use an aggregate count and a blank reference.'),
+        text('Keep personal names, contact details and membership IDs in the source system. Up to 5,000 rows and 512 KB per file.'))),
+  ];
+}
+
+function reconciliation() {
+  const unionSelect = unionFilter();
+  const { current, options } = selectedGroups();
+  const quarterSelect = select('Quarter', options.map(key => [key, key.split('|')[1]]), quarterId, value => {
+    quarterId = value;
+    reviewPage = 0;
+    expanded = '';
+    render();
+    [...page.querySelectorAll('.page-title select')].at(-1)?.focus();
+  });
+  const title = 'Review church reports';
+  if (!current.length) return [
+    heading(title, 'Check the church register before approving the quarter.'),
+    card(text('Import a CSV to start reviewing church reports.'),
+      element('div', 'help', action('Import data', () => navigate('sources'), true))),
+  ];
+  const approved = state.approvals.has(quarterId);
+  const reviewed = current.filter(group => group.reviewed).length;
+  const fields = fieldStatuses(current);
+  const allSubmitted = fields.every(field => field.submitted);
+  const progress = element('progress');
+  progress.max = current.length;
+  progress.value = reviewed;
+  progress.setAttribute('aria-label', 'Church reports reviewed');
+  let attested = false;
+  const approve = action('Approve quarter', () => {
+    try {
+      approveQuarter(state, quarterId, attested);
+      render();
+      status('Quarter approved. You can now open the stakeholder report.');
+      page.querySelector('[data-share-report]')?.focus();
+    } catch (error) { status(error.message, true); }
+  }, true);
+  approve.disabled = true;
+  const pages = Math.ceil(current.length / 20);
+  reviewPage = Math.min(reviewPage, pages - 1);
+  const visible = current.slice(reviewPage * 20, (reviewPage + 1) * 20);
+  const openId = visible.some(group => group.id === expanded) ? expanded :
+    visible.find(group => !group.reviewed)?.id;
+  const groups = visible.map(group => {
+    const metrics = [...group.metrics.values()];
+    const complete = metrics.every(item => item.register !== null);
+    const details = element('details', 'review-item',
+      element('summary', '', element('strong', '', display(group.church)),
+        badge(group.reviewed ? 'Reviewed' : complete ? 'To review' : 'Register missing',
+          group.reviewed ? '' : complete ? 'neutral' : 'warn')),
+      text(display(group.mission) + ' · Week of ' + shortDate(group.week)),
+      table(['Metric', 'Ministry reports', 'Claimed', 'In register', 'Check'], metrics.map(item => {
+        const [checkResult, total] = assess(item);
+        const label = checkResult === 'Counts align' ? 'Totals match' :
+          checkResult === 'Potential overlap' ? 'Possible double count' : checkResult;
+        return [name(item.id),
+          [...item.claims].map(([source, count]) => display(source) + ' ' + format.format(count)).join(', ') || '—',
+          item.claims.size ? format.format(total) : '—', item.register === null ? 'Missing' : format.format(item.register),
+          badge(label, ['Counts align', 'Register only'].includes(checkResult) ? 'neutral' : 'warn')];
+      }), true));
+    details.open = openId === group.id;
+    details.addEventListener('toggle', () => { if (details.isConnected && details.open) expanded = group.id; });
+    if (!group.reviewed && complete) {
+      const review = action('Mark reviewed', () => {
+        try {
+          reviewWeek(state, group.id);
+          expanded = '';
+          const remainingIndex = current.findIndex(item => !state.reviews.has(item.id));
+          if (remainingIndex !== -1) reviewPage = Math.floor(remainingIndex / 20);
+          render();
+          status(display(group.church) + ' reviewed.');
+          const target = remainingIndex === -1
+            ? page.querySelector('.field-card input:enabled') : page.querySelector('.review-item[open] summary');
+          target?.focus();
+        } catch (error) { status(error.message, true); }
+      }, true);
+      review.disabled = true;
+      details.append(check('I checked these counts against the church membership record.', checked => {
+        review.disabled = !checked;
+      }), review);
+    } else if (!complete) {
+      details.append(text('Import register evidence for the missing counts before marking this report reviewed.', 'callout'),
+        element('div', 'help', action('Import data', () => navigate('sources'))));
+    }
+    return details;
+  });
+  function changePage(offset) {
+    reviewPage += offset;
+    expanded = '';
+    render();
+    (page.querySelector('.review-item[open] summary') ?? page.querySelector('.review-item summary'))?.focus();
+  }
+  const previous = action('Previous', () => changePage(-1));
+  const next = action('Next', () => changePage(1));
+  previous.disabled = reviewPage === 0;
+  next.disabled = reviewPage === pages - 1;
+  const fieldHeading = element('h2', '', 'Local field summaries');
+  fieldHeading.tabIndex = -1;
+  const fieldCard = card(fieldHeading, text('Check your field’s expected church reports. These submissions stay in this browser tab.'),
+    element('div', 'review-list', ...fields.map(field => {
+      const ready = field.reviewed === field.total;
+      const entry = element('section', 'review-item',
+        element('h3', '', field.name), text(field.reviewed + ' of ' + field.total + ' church weeks checked'),
+        badge(field.submitted ? 'Submitted' : ready ? 'Ready for coverage check' : 'Waiting for review',
+          field.submitted ? '' : 'neutral'));
+      if (field.counts.size) {
+        entry.append(element('details', 'help', element('summary', '', 'View register totals'),
+          table(['Metric', 'Count'], [...field.counts].map(([metric, value]) => [name(metric), format.format(value)]))));
+      }
+      entry.dataset.fieldSummary = '';
+      if (ready && !field.submitted) {
+        let confirmed = false;
+        const submit = action('Submit summary', () => {
+          try {
+            submitFieldQuarter(state, field.key, confirmed);
+            render();
+            status(field.name + ' summary submitted in this workspace.');
+            (page.querySelector('.field-card input:enabled') ??
+              page.querySelector('.approval-card input:enabled') ?? page.querySelector('.field-card h2')).focus();
+          } catch (error) { status(error.message, true); }
+        }, true);
+        submit.disabled = true;
+        entry.append(check('I checked that this field’s expected church reports are accounted for.', checked => {
+          confirmed = checked;
+          submit.disabled = !checked;
+        }), submit);
+      }
+      return entry;
+    })));
+  fieldCard.classList.add('field-card');
+  const coverage = check('I checked all expected field summaries and the union totals for this quarter.', checked => {
+    attested = checked;
+    approve.disabled = !attested || !allSubmitted;
+  });
+  coverage.querySelector('input').disabled = !allSubmitted;
+  const share = action('Open stakeholder report', () => navigate('report'), true);
+  share.dataset.shareReport = '';
+  const unionTotals = allSubmitted && !approved ? reportRows(state, union, false)
+    .filter(row => row.period === quarterId.split('|')[1]) : [];
+  const approvalHeading = element('h2', '', 'Approve the quarter');
+  approvalHeading.tabIndex = -1;
+  const approvalCard = card(element('div', 'card-head', approvalHeading,
+    badge(approved ? 'Approved' : allSubmitted ? 'Ready to approve' : 'Waiting for fields', approved ? '' : 'neutral')),
+    text(approved ? 'The totals approved in this workspace are ready to share.' : !allSubmitted
+      ? 'Submit each local field’s summary before approving.' : 'Compare the received field summaries with your union’s reporting roster.'),
+    ...(unionTotals.length ? [table(['Quarter total', 'Count'], unionTotals.map(row =>
+      [name(row.metric), format.format(row.value)]))] : []),
+    ...(approved ? [element('div', 'help', share)] : [coverage, approve]));
+  approvalCard.classList.add('approval-card');
+  return [
+    heading(title, 'Check each church week, then submit the field summaries for quarter approval.',
+      ...(unionSelect.querySelector('select').options.length > 1 ? [unionSelect] : []), quarterSelect),
+    element('div', 'split',
+      card(element('h2', '', 'Church reports'), text(reviewed + ' of ' + current.length + ' reviewed'), progress,
+        element('div', 'review-list', ...groups),
+        ...(pages > 1 ? [element('div', 'help', toolbar(previous, text('Page ' + (reviewPage + 1) + ' of ' + pages), next))] : [])),
+      element('div', 'approval-stack', fieldCard, approvalCard)),
+  ];
+}
+
+function model() {
+  return [
+    heading('Data model', 'Metric definitions and counting rules for the reporting workspace.'),
+    card(element('h2', '', 'Membership metrics'), table(['Metric', 'Key', 'Definition'],
+      Object.entries(METRICS).map(([key, [label, description]]) => [label, key, description])),
+    text('Keep baptism accessions, former-member baptisms and professions of faith separate. Compare ministry claims with the membership record. The membership record supplies the reported totals.', 'callout')),
+    element('section', 'card stacked', element('h2', '', 'Reporting lineage'),
+      text('Pilot workflow: church-week review → mission or conference summary → union-quarter approval → stakeholder report. New evidence reopens the affected week, field summary and union approval.'),
+      text('These checks are recorded in this workspace. Use the local field’s calendar, reporting roster and official reporting rules for actual submissions.')),
+  ];
+}
+
+function directoryMap() {
+  const snapshot = directory.snapshot;
+  const all = snapshot?.organizations ?? [];
+  const unions = all.filter(item => item.level === 2);
+  if (!unions.some(item => String(item.id) === directory.union)) directory.union = '';
+  const organizations = directory.union ? all.filter(item => String(item.parentId) === directory.union) : all;
+  const offices = mappedOffices(organizations);
+  const scope = select('Union', [['', 'All Philippine unions'], ...unions.map(item => [String(item.id), item.name])],
+    directory.union, value => {
+      directory.union = value;
+      directory.selected = null;
+      render();
+      $('#directory-union').focus({ preventScroll: true });
+    });
+  scope.classList.add('directory-scope');
+  scope.querySelector('select').id = 'directory-union';
+  const stamp = snapshot && dateTime.format(new Date(snapshot.fetchedAt));
+  const refresh = action(directory.loading ? 'Checking directory…' : snapshot ? 'Refresh directory' : 'Load directory', async () => {
+    directory.loading = true;
+    directory.failed = false;
+    refresh.disabled = true;
+    refresh.textContent = 'Checking directory…';
+    freshness.textContent = 'Checking the public Adventist directory.';
+    try {
+      const response = await fetch('/directory.json', { credentials: 'omit' });
+      if (!response.ok) throw new Error('Directory unavailable.');
+      directory.snapshot = await response.json();
+      directory.failed = Boolean(directory.snapshot.stale);
+    } catch {
+      directory.failed = true;
+    } finally {
+      directory.loading = false;
+      if (view === 'directory') {
+        const active = document.activeElement;
+        const focusId = active === document.body ? refresh.id : active?.id;
+        const listOpen = page.querySelector('.directory-list')?.open;
+        render();
+        const list = page.querySelector('.directory-list');
+        if (list) list.open = Boolean(listOpen);
+        if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+      }
+    }
+  }, true);
+  refresh.id = 'directory-refresh';
+  refresh.disabled = directory.loading;
+  const freshness = element('p', 'description',
+    directory.loading ? 'Checking the public Adventist directory.' :
+      directory.failed ? stamp ? 'Refresh failed. Showing the directory checked ' + stamp + '.' :
+        'The directory is unavailable. Try again.' :
+        stamp ? 'Directory checked ' + stamp + '.' : 'Load the latest available directory from Adventist OrgMast.');
+  freshness.id = 'directory-freshness';
+  freshness.setAttribute('role', 'status');
+  refresh.setAttribute('aria-describedby', freshness.id);
+  const sourceLink = element('a', '', 'Adventist OrgMast');
+  sourceLink.id = 'directory-source';
+  sourceLink.href = 'https://orgmast.adventist.info/';
+  sourceLink.target = '_blank';
+  sourceLink.rel = 'noreferrer';
+  const map = element('div', 'directory-map-frame');
+  const officeInfo = element('div', 'directory-office-info');
+  officeInfo.id = 'directory-office-info';
+  officeInfo.tabIndex = -1;
+  function selectOffice(id) {
+    showOffice(id);
+    officeInfo.focus({ preventScroll: true });
+    officeInfo.scrollIntoView({ block: 'nearest' });
+  }
+  const officeButtons = offices.map((office, index) => {
+    const button = action((index + 1) + '. ' + office.name, () => selectOffice(office.id));
+    button.setAttribute('aria-controls', officeInfo.id);
+    button.classList.add('directory-office');
+    button.id = 'directory-office-' + office.id;
+    return button;
+  });
+  function showOffice(id) {
+    directory.selected = id;
+    const selected = offices.find(office => office.id === id);
+    map.replaceChildren(officeMap(offices, id, selectOffice));
+    officeButtons.forEach((button, index) => {
+      button.setAttribute('aria-pressed', String(offices[index].id === id));
+    });
+    if (!selected) {
+      officeInfo.replaceChildren(text(offices.length ? 'Choose an office to see its source.' :
+        snapshot ? 'No published office locations are mapped for this selection. See the directory list for coverage.' :
+          'Load the directory to see mapped offices.'));
+      return;
+    }
+    const link = element('a', '', 'View office in Adventist Directory');
+    link.id = 'directory-office-source';
+    link.href = 'https://www.adventistdirectory.org/ViewAdmField.aspx?AdmFieldID=' + selected.code;
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    officeInfo.replaceChildren(element('strong', '', selected.name),
+      text(selected.parentName + ' · Address-derived location'),
+      text('Office record updated ' + selected.updated + '.'), link);
+  }
+  showOffice(directory.selected);
+  const groupName = directory.union ? 'Conferences and missions (' + organizations.length + ')'
+    : 'Browse unions, conferences and missions';
+  const summary = element('summary', '', groupName);
+  const localFields = organizations.filter(item => item.level === 3).length;
+  const scopeCount = (directory.union ? '' : unions.length + ' Philippine unions · ') +
+    localFields + ' local conferences and missions';
+  summary.id = 'directory-list-summary';
+  const list = element('details', 'directory-list', summary,
+    table(['Organization', 'Code', 'Reports to'],
+      organizations.map(item => [item.name, item.code, item.parentName]), true));
+  list.open = Boolean(directory.union);
+  return [
+    heading('Map & sources', 'Find which missions and conferences report to each union.',
+      action('View institutions', () => navigate('institutions')), refresh),
+    element('div', 'directory-grid',
+      card(element('h2', '', 'Philippines'), map,
+        text('Office locations · Natural Earth basemap'), officeInfo),
+      card(element('h2', '', 'Organization directory'), freshness,
+        element('p', 'description', 'Source ', sourceLink),
+        ...(snapshot ? [scope, text(scopeCount + ' · ' + offices.length + ' mapped offices'),
+          ...(offices.length ? [element('div', 'directory-office-list', ...officeButtons)] : []), list] : []))),
+  ];
+}
+
+function institutionDirectory() {
+  const snapshot = institutionData.snapshot;
+  const stamp = snapshot && dateTime.format(new Date(snapshot.fetchedAt));
+  const refresh = action(institutionData.loading ? 'Checking institutions…' : snapshot ? 'Refresh institutions' : 'Load institutions',
+    async () => {
+      institutionData.loading = true;
+      institutionData.failed = false;
+      refresh.disabled = true;
+      refresh.textContent = 'Checking institutions…';
+      freshness.textContent = 'Checking the public institution records.';
+      try {
+        const response = await fetch('/institutions.json', { credentials: 'omit' });
+        if (!response.ok) throw new Error('Institution directory unavailable.');
+        institutionData.snapshot = await response.json();
+        institutionData.failed = Boolean(institutionData.snapshot.stale);
+      } catch {
+        institutionData.failed = true;
+      } finally {
+        institutionData.loading = false;
+        if (view === 'institutions') {
+          const active = document.activeElement;
+          const focusId = active === document.body ? refresh.id : active?.id;
+          render();
+          if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+        }
+      }
+    }, true);
+  refresh.id = 'institution-refresh';
+  refresh.disabled = institutionData.loading;
+  const freshness = element('p', 'description',
+    institutionData.loading ? 'Checking the public institution records.' :
+      institutionData.failed ? stamp ? 'Refresh failed. Showing OrgMast records checked ' + stamp + '.' :
+        'The institution directory is unavailable. Try again.' :
+        stamp ? 'OrgMast records checked ' + stamp + '.' : 'Load four selected institutions from Adventist OrgMast.');
+  freshness.id = 'institution-freshness';
+  freshness.setAttribute('role', 'status');
+  refresh.setAttribute('aria-describedby', freshness.id);
+
+  function sourceLink(label, url, id) {
+    const link = element('a', '', label);
+    link.href = url;
+    link.id = id;
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    return link;
+  }
+
+  const results = snapshot?.institutions.map(item => {
+    const identity = sourceLink(item.name, 'https://www.adventistdirectory.org/viewEntity.aspx?EntityID=' + item.id,
+      'institution-record-' + item.id);
+    const location = sourceLink('Location source', item.locationUrl, 'institution-location-' + item.id);
+    location.setAttribute('aria-label', 'Location source for ' + item.name);
+    return [
+      element('div', '', identity, text(item.sector)),
+      element('div', '', item.locality, element('div', 'description', location)),
+      item.orgUnitName,
+    ];
+  });
+  const section = card(element('h2', '', 'Selected Philippine institutions'), freshness,
+    ...(results ? [table(['Institution', 'Location', 'Listed under in OrgMast'], results, true)] : []));
+  section.classList.add('institution-directory');
+  const back = action('Back to map', () => navigate('directory'));
+  back.id = 'institution-back';
+  return [
+    heading('Institutions', 'Compare published locations and directory affiliations.', back, refresh),
+    section,
+  ];
+}
+
+function library() {
+  const filter = unionFilter();
+  const rows = reportRows(state, union, true);
+  const snapshots = state.library.filter(snapshot => snapshot.union === union);
+  const save = action('Save approved snapshot', () => {
+    state.library.unshift({ schemaVersion: 1, created: new Date().toISOString(), workspace: mode, union, rows });
+    record(state, 'Approved snapshot saved', display(union) + ' · ' + rows.length + ' metric totals');
+    render();
+    status('Snapshot saved in this tab. Download a copy to keep it.');
+  }, true);
+  save.disabled = !rows.length || state.library.length >= 20;
+  return [
+    heading('Library & history', 'Keep approved snapshots and inspect the checks performed in this session.', filter),
+    card(element('h2', '', 'Approved snapshots'),
+      text('Snapshots retain the approved totals as they were at capture time. Download a copy before closing the tab.'),
+      element('div', 'help', save),
+      ...(state.library.length >= 20 ? [text('The session library has reached its limit of 20 snapshots.')] : []),
+      ...(snapshots.length ? [table(['Saved at', 'Union', 'Totals', 'File'], snapshots.map(snapshot => [
+        snapshot.created, display(snapshot.union), String(snapshot.rows.length), action('Download JSON', () =>
+          downloadText('open-knots-snapshot.json', JSON.stringify(snapshot, null, 2) + '\n', 'application/json')),
+      ]))] : [text('No approved snapshots for the selected union.')])),
+    element('section', 'card stacked', element('h2', '', 'Session activity'),
+      ...(state.history.length ? [table(['Time', 'Action', 'Detail'],
+        state.history.map(event => [event.time, event.label, event.detail]))] : [text('No import or review activity yet.')])),
+  ];
+}
+
+function render() {
+  const directoryView = view === 'directory' || view === 'institutions';
+  const activeView = directoryView ? 'directory' : view === 'report' ? 'overview' : view;
+  const selected = navigation.find(button => button.dataset.view === activeView);
+  for (const button of navigation) {
+    if (button === selected) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  tools.classList.toggle('active', tools.contains(selected));
+  $('#environment').textContent = directoryView ? 'Public directory' :
+    mode === 'demo' ? 'Demo data' : 'On this device';
+  page.replaceChildren(...({ overview, report: () => overview(true), sources: intake,
+    reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
+  page.querySelector('h1').tabIndex = -1;
+}
+
+render();
+try {
+  const response = await fetch('/demo.csv');
+  if (response.ok && response.status !== 204) {
+    const demo = createState();
+    ingest(demo, await response.text());
+    if (demoAllowed && mode === 'empty') {
+      state = demo;
+      mode = 'demo';
+      render();
+    }
+  } else if (response.status !== 204) {
+    throw new Error('The local demo is unavailable.');
+  }
+} catch (error) {
+  if (demoAllowed && mode === 'empty') status(error.message, true);
+}

@@ -1,0 +1,200 @@
+export const MAX_BYTES = 512_000;
+export const HEADER = 'date,church,mission,union,metric,reporter,event_ref,count';
+export const METRICS = Object.freeze({
+  baptism: ['Baptism accessions', 'Membership additions by baptism, with former-member baptisms recorded separately.'],
+  former_member_baptism: ['Former-member baptisms', 'Previously removed Adventist members received back into membership by baptism.'],
+  profession_of_faith: ['Professions of faith', 'Distinct accessions by profession of faith.'],
+  membership_removed: ['Membership removals', 'A pilot measure for recorded membership removals. Official reports use distinct loss categories.'],
+  transfer_in: ['Transfers in', 'Recorded incoming membership transfers.'],
+  transfer_out: ['Transfers out', 'Recorded outgoing membership transfers.'],
+  death: ['Deaths', 'Recorded membership losses due to death.'],
+});
+const slug = /^[a-z][a-z0-9-]{0,39}$/;
+const ref = /^evt-[a-z0-9][a-z0-9-]{0,59}$/;
+const number = /^(0|[1-9]\d{0,5})$/;
+
+export function quarter(date) {
+  return date.slice(0, 4) + ' Q' + Math.ceil(Number(date.slice(5, 7)) / 3);
+}
+
+export function monday(date) {
+  const day = new Date(date + 'T00:00:00Z');
+  day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
+  return day.toISOString().slice(0, 10);
+}
+
+export function parseImport(input) {
+  if (new TextEncoder().encode(input).length > MAX_BYTES) throw new Error('CSV exceeds 512 KB.');
+  const [header, ...lines] = input.replace(/^\uFEFF/, '').trimEnd().split(/\r?\n/);
+  if (header !== HEADER) throw new Error('Use the exact column header from the CSV template.');
+  if (!lines.length || lines.length > 5000) throw new Error('Provide 1 to 5,000 rows per file.');
+  return lines.map((line, index) => {
+    const [date, church, mission, union, metric, reporter, eventRef, count, ...extra] = line.split(',');
+    const bad = message => { throw new Error('Row ' + (index + 2) + ' · ' + message); };
+    if (extra.length || count === undefined) bad('Expected eight comma-separated fields.');
+    const parsedDate = new Date(date + 'T00:00:00Z');
+    if (!/^20\d\d-\d\d-\d\d$/.test(date) || !Number.isFinite(+parsedDate) ||
+        parsedDate.toISOString().slice(0, 10) !== date) bad('Provide a valid date in YYYY-MM-DD.');
+    if (![church, mission, union, reporter].every(value => slug.test(value))) {
+      bad('Use lowercase identifiers for church, mission, union and reporter.');
+    }
+    if (!Object.hasOwn(METRICS, metric) || !number.test(count)) bad('Unknown metric or invalid whole-number count.');
+    if (reporter === 'register') {
+      if (!(ref.test(eventRef) && count === '1') && !(eventRef === '' && count === '0')) {
+        bad('A register event needs an opaque evt- reference and count 1. A zero needs a blank reference.');
+      }
+    } else if (eventRef) {
+      bad('Ministry claims must leave event_ref blank.');
+    }
+    return { date, church, mission, union, metric, reporter, eventRef, count: Number(count) };
+  });
+}
+
+export function createState() {
+  return { rows: [], reviews: new Set(), fieldSubmissions: new Set(), approvals: new Set(), history: [], library: [] };
+}
+
+export const reviewKey = row => [row.union, row.mission, row.church, quarter(row.date), monday(row.date)].join('|');
+export const quarterKey = row => [row.union, quarter(row.date)].join('|');
+const fieldQuarterKey = row => quarterKey(row) + '|' + row.mission;
+const rowKey = row => row.eventRef
+  ? [row.church, row.eventRef].join('|')
+  : [row.church, row.date, row.metric, row.reporter].join('|');
+const zeroKey = row => [reviewKey(row), row.metric].join('|');
+
+export function record(state, label, detail) {
+  state.history.unshift({ label, detail, time: new Date().toISOString() });
+  if (state.history.length > 100) state.history.pop();
+}
+
+export function ingest(state, input) {
+  const incoming = parseImport(input);
+  const registry = new Map();
+  const missions = new Map();
+  const rows = new Map();
+  const zeros = new Set();
+  const events = new Set();
+  const added = [];
+  for (const row of [...state.rows, ...incoming]) {
+    const existing = rows.get(rowKey(row));
+    if (existing) {
+      if (JSON.stringify(existing) !== JSON.stringify(row)) throw new Error('A report or register reference conflicts with an existing row.');
+      continue;
+    }
+    const parent = row.union + '|' + row.mission;
+    if ((registry.has(row.church) && registry.get(row.church) !== parent) ||
+        (missions.has(row.mission) && missions.get(row.mission) !== row.union)) {
+      throw new Error('A church or mission has conflicting parent organizations.');
+    }
+    registry.set(row.church, parent);
+    missions.set(row.mission, row.union);
+    rows.set(rowKey(row), row);
+    if (row.reporter === 'register') (row.count === 0 ? zeros : events).add(zeroKey(row));
+  }
+  for (const key of zeros) {
+    if (events.has(key)) throw new Error('A register zero conflicts with register events in the same reporting week and quarter.');
+  }
+  if (rows.size > 15000) throw new Error('This session is limited to 15,000 rows.');
+  const known = new Set(state.rows.map(rowKey));
+  for (const [key, row] of rows) {
+    if (!known.has(key)) added.push(row);
+  }
+  const reopened = new Set();
+  const reopenedFields = new Set();
+  for (const row of added) {
+    state.reviews.delete(reviewKey(row));
+    const fieldKey = fieldQuarterKey(row);
+    if (state.fieldSubmissions.delete(fieldKey)) reopenedFields.add(fieldKey);
+    const key = quarterKey(row);
+    if (state.approvals.delete(key)) reopened.add(key);
+  }
+  state.rows = [...rows.values()];
+  const duplicates = incoming.length - added.length;
+  record(state, 'CSV checked', added.length + ' added · ' + duplicates + ' exact replays · ' +
+    reopenedFields.size + ' field summaries reopened · ' + reopened.size + ' approvals reopened');
+  return { added: added.length, duplicates, reopenedFields: reopenedFields.size, reopened: reopened.size };
+}
+
+export function reconcile(state) {
+  const groups = new Map();
+  for (const row of state.rows) {
+    const id = reviewKey(row);
+    if (!groups.has(id)) {
+      groups.set(id, {
+        id, quarterId: quarterKey(row), fieldQuarterId: fieldQuarterKey(row),
+        quarter: quarter(row.date), week: monday(row.date),
+        church: row.church, mission: row.mission, union: row.union, metrics: new Map(),
+        reviewed: state.reviews.has(id),
+      });
+    }
+    const group = groups.get(id);
+    if (!group.metrics.has(row.metric)) {
+      group.metrics.set(row.metric, { id: row.metric, register: null, claims: new Map() });
+    }
+    const metric = group.metrics.get(row.metric);
+    if (row.reporter === 'register') metric.register = (metric.register ?? 0) + row.count;
+    else metric.claims.set(row.reporter, (metric.claims.get(row.reporter) ?? 0) + row.count);
+  }
+  return [...groups.values()].sort((a, b) => b.week.localeCompare(a.week) || a.church.localeCompare(b.church));
+}
+
+export function assess(metric) {
+  const claimTotal = [...metric.claims.values()].reduce((sum, count) => sum + count, 0);
+  if (metric.register === null) return ['Register missing', claimTotal];
+  if (claimTotal > metric.register) return ['Potential overlap', claimTotal];
+  if (metric.claims.size && claimTotal < metric.register) return ['Count differs', claimTotal];
+  return [metric.claims.size ? 'Counts align' : 'Register only', claimTotal];
+}
+
+export function reviewWeek(state, id) {
+  const group = reconcile(state).find(item => item.id === id);
+  if (!group || [...group.metrics.values()].some(metric => metric.register === null)) {
+    throw new Error('Every reported metric needs register evidence before review.');
+  }
+  state.reviews.add(id);
+  record(state, 'Church week checked', group.church + ' · week of ' + group.week + ' · ' + group.quarter);
+}
+
+export function submitFieldQuarter(state, key, attested) {
+  const groups = reconcile(state).filter(group => group.fieldQuarterId === key);
+  if (!attested || !groups.length || groups.some(group => !group.reviewed)) {
+    throw new Error('Review all received church weeks and confirm field coverage first.');
+  }
+  state.fieldSubmissions.add(key);
+  record(state, 'Local field summary submitted', key.split('|').join(' · '));
+}
+
+export function approveQuarter(state, key, attested) {
+  const groups = reconcile(state).filter(group => group.quarterId === key);
+  if (!attested || !groups.length || groups.some(group => !state.fieldSubmissions.has(group.fieldQuarterId))) {
+    throw new Error('Submit all local field summaries and confirm union coverage first.');
+  }
+  state.approvals.add(key);
+  record(state, 'Union approval recorded', key.replace('|', ' · '));
+}
+
+export function reportRows(state, union, approvedOnly) {
+  const summaries = new Map();
+  for (const row of state.rows) {
+    if (row.union !== union || row.reporter !== 'register') continue;
+    const approved = state.approvals.has(quarterKey(row));
+    if (approvedOnly && !approved) continue;
+    const period = quarter(row.date);
+    const id = period + '|' + row.metric;
+    if (!summaries.has(id)) {
+      summaries.set(id, { union, period, metric: row.metric, value: 0, approval: approved ? 'approved' : 'pending' });
+    }
+    summaries.get(id).value += row.count;
+  }
+  return [...summaries.values()].sort((a, b) => a.period.localeCompare(b.period) || a.metric.localeCompare(b.metric));
+}
+
+export function reportCsv(rows, { demo = false } = {}) {
+  const header = 'union,quarter,metric,count,approval' + (demo ? ',source' : '');
+  const lines = rows.map(({ union, period, metric, value, approval }) => {
+    const fields = [union, period, metric, value, approval];
+    if (demo) fields.push('synthetic-demo');
+    return fields.join(',');
+  });
+  return [header, ...lines].join('\r\n') + '\r\n';
+}

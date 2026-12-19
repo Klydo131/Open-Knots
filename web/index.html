@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Knots · Reporting workspace</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to workspace</a>
+  <header class="app-header">
+    <div class="app-bar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+        <strong>Open Knots</strong>
+      </div>
+      <nav aria-label="Workspace">
+        <button type="button" data-view="overview" aria-current="page">Overview</button>
+        <button type="button" data-view="reviews">Review reports</button>
+        <button type="button" data-view="sources">Import data</button>
+        <details class="tools">
+          <summary>More</summary>
+          <div class="tools-menu">
+            <button type="button" data-view="directory">Map &amp; sources</button>
+            <button type="button" data-view="model">Data model</button>
+            <button type="button" data-view="library">Library &amp; history</button>
+          </div>
+        </details>
+      </nav>
+      <span class="workspace-status" id="environment">On this device</span>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="workspace">
+      <p id="notice" role="status" aria-live="polite" hidden></p>
+      <div id="page"></div>
+    </div>
+  </main>
+</body>
+</html>

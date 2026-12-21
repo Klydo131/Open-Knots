@@ -47,3 +47,11 @@ Design references: [Chart comparisons](https://analysisfunction.civilservice.gov
 Each chart uses a descriptive headline calculated from its displayed values. Missing months and withheld breakdowns disable trend statements. The quarterly title appears in the footer. Read chart as a table shows the same disclosure limits in plain HTML. Present and Export 4K PNG work as before. Print / Save PDF opens the browser print dialog for the selected slides only. Use landscape, no headers or margins, and Save as PDF if supported. Printed charts are raster images. Use the in-app table for accessible text.
 
 The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. The app is a local prototype with no account boundaries. Reload clears the session.
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, use synthetic data only, and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Open Knots is released under the [MIT License](LICENSE). The bundled Instrument Sans font is under the SIL Open Font License; see `web/instrument-sans-LICENSE.txt`.

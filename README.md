@@ -42,6 +42,10 @@ Leaving **Import data** while a file is being read cancels that import. Demo CSV
 
 The overview banner is an original composition rendered locally with [Shaders 4.0.5](https://github.com/Klydo131/shaders). The app serves the rendered WebP and an Instrument Sans font subset locally. The font license accompanies the font file.
 
+## Keep a session
+
+Reloading the page clears the workspace. On **Import data**, use **Download session backup** to save the imported rows, reviews, field submissions, approvals and history as a JSON file, and **Restore backup** to continue later. Restoring checks every row again and reopens any review or approval the rows no longer support. Nothing is kept in browser storage. A backup holds every imported row, so store it as privately as the original reports.
+
 ## Data contract
 
 - Columns are `date,church,mission,union,metric,reporter,event_ref,count`. Files use UTF-8 and unquoted fields. Use the reporting date confirmed by the field in YYYY-MM-DD. The `mission` column holds the local field code, including conferences. Organization and reporter fields use lowercase slugs, and counts are whole numbers.

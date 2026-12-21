@@ -257,3 +257,55 @@ export function slideData(rows, scope) {
       values: hidden ? null : values, partial: values.includes(null) };
   });
 }
+
+// Session backups: a file the operator downloads and restores. Nothing is kept in browser storage.
+export const SESSION_FORMAT = 'open-knots-session';
+export const MAX_SESSION_BYTES = 4_000_000;
+const csvRow = row => [row.date, row.church, row.mission, row.union, row.metric, row.reporter, row.eventRef, row.count].join(',');
+
+export function exportSession(state) {
+  return JSON.stringify({
+    format: SESSION_FORMAT, schemaVersion: 1, saved: new Date().toISOString(),
+    rows: state.rows.map(csvRow),
+    reviews: [...state.reviews], fieldSubmissions: [...state.fieldSubmissions], approvals: [...state.approvals],
+    history: state.history,
+  }) + '\n';
+}
+
+export function importSession(input) {
+  if (typeof input !== 'string' || new TextEncoder().encode(input).length > MAX_SESSION_BYTES) {
+    throw new Error('Session backup is missing or larger than 4 MB.');
+  }
+  let data;
+  try { data = JSON.parse(input); } catch { throw new Error('This file is not an Open Knots session backup.'); }
+  if (!data || data.format !== SESSION_FORMAT || data.schemaVersion !== 1) {
+    throw new Error('This file is not an Open Knots session backup.');
+  }
+  const list = value => Array.isArray(value) && value.every(item => typeof item === 'string') ? value : null;
+  const [rows, reviews, fields, approvals] = [data.rows, data.reviews, data.fieldSubmissions, data.approvals].map(list);
+  if (!rows || !reviews || !fields || !approvals || rows.length > 15000) throw new Error('The session backup is damaged.');
+  const state = createState();
+  for (let start = 0; start < rows.length; start += 5000) {
+    ingest(state, [HEADER, ...rows.slice(start, start + 5000)].join('\n'));
+  }
+  // Re-check every step against the rows, so a backup cannot mark unfinished work as reviewed or approved.
+  const groups = reconcile(state);
+  const evidenced = new Set(groups.filter(group => [...group.metrics.values()].every(metric => metric.register !== null)).map(group => group.id));
+  for (const id of reviews) if (evidenced.has(id)) state.reviews.add(id);
+  for (const key of fields) {
+    const members = groups.filter(group => group.fieldQuarterId === key);
+    if (members.length && members.every(group => state.reviews.has(group.id))) state.fieldSubmissions.add(key);
+  }
+  for (const key of approvals) {
+    const members = groups.filter(group => group.quarterId === key);
+    if (members.length && members.every(group => state.fieldSubmissions.has(group.fieldQuarterId))) state.approvals.add(key);
+  }
+  state.history = (Array.isArray(data.history) ? data.history : [])
+    .filter(item => item && typeof item.label === 'string' && typeof item.detail === 'string' && typeof item.time === 'string')
+    .slice(0, 99).map(({ label, detail, time }) => ({ label: label.slice(0, 200), detail: detail.slice(0, 500), time: time.slice(0, 40) }));
+  const dropped = reviews.length + fields.length + approvals.length -
+    (state.reviews.size + state.fieldSubmissions.size + state.approvals.size);
+  record(state, 'Session restored', state.rows.length + ' rows · ' + state.approvals.size + ' quarter approvals' +
+    (dropped ? ' · ' + dropped + ' steps no longer matched the rows and were reopened' : ''));
+  return { state, dropped };
+}

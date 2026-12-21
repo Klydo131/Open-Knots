@@ -1,4 +1,4 @@
-import { stories,previous,moveSlide,narration,makeDeck } from './story.mjs';
+import { stories,previous,moveSlide,narration,makeDeck,presentAction,stepIndex,speakerNotes } from './story.mjs';
 import { icon } from './icons.mjs';
 import { atlas } from './atlas.mjs';
 import { officeLocations } from './directory-map.mjs';
@@ -1041,11 +1041,12 @@ function studio() {
     let index = e.index;
     const counter = element('span');
     counter.setAttribute('aria-live','polite');
-    let frame;
-    function move(step) {
-      index = (index + step + slides.length) % slides.length;
+    const cover = element('div','cover');
+    cover.hidden = true;
+    let frame, presenter = null, started = Date.now(), clock;
+    function show(previousIndex) {
       cancelAnimationFrame(frame);
-      if(look.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if(index!==previousIndex&&look.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
         const start=performance.now();
         function tick(time){
           if(!dialog.isConnected)return;
@@ -1057,21 +1058,73 @@ function studio() {
         screen.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:260});
       }else paint(screen,index);
       counter.textContent = (index+1)+' / '+slides.length;
+      updatePresenter();
     }
-    const controls = toolbar(action('← Previous',()=>move(-1)),counter,
-      action('Next →',()=>move(1)),action('Exit',()=>dialog.close()));
-    const player = element('div','player',screen,controls);
+    function go(act) {
+      if (act === 'black' || act === 'white') {
+        const same = !cover.hidden && cover.dataset.shade === act;
+        cover.dataset.shade = act;
+        cover.hidden = same;
+        return;
+      }
+      cover.hidden = true;
+      const before = index;
+      index = stepIndex(index,act,slides.length);
+      if (index !== before) show(before);
+    }
+    // Presenter view: a second window for the presenter's screen, with notes, the next slide and a timer.
+    function updatePresenter() {
+      if (!presenter || presenter.closed) return;
+      const doc = presenter.document;
+      const item = slides[index], next = slides[index+1];
+      doc.title = 'Presenter view · '+(index+1)+' of '+slides.length;
+      doc.querySelector('[data-p=slide]').textContent = 'Slide '+(index+1)+' of '+slides.length+': '+name(item.key);
+      doc.querySelector('[data-p=notes]').textContent = speakerNotes(item,e.period,look.compare,e.notes[item.key]||'');
+      doc.querySelector('[data-p=next]').textContent = next ? 'Next: '+name(next.key) : 'Last slide';
+    }
+    function openPresenter() {
+      if (presenter && !presenter.closed) { presenter.focus(); return; }
+      presenter = window.open('','open-knots-presenter','width=720,height=560');
+      if (!presenter) return status('Your browser blocked the presenter window. Allow pop-ups for this page, or use the Notes tab before presenting.',true);
+      const doc = presenter.document;
+      doc.title = 'Presenter view';
+      const style = doc.createElement('link');
+      style.rel = 'stylesheet'; style.href = new URL('/styles.css',location.href).href;
+      doc.head.append(style);
+      doc.body.className = 'presenter-view';
+      const part = (tag,key) => { const node = doc.createElement(tag); node.dataset.p = key; return node; };
+      const time = part('p','time');
+      doc.body.replaceChildren(part('h1','slide'),time,part('p','notes'),part('p','next'));
+      const help = doc.createElement('p');
+      help.textContent = 'Keys work in either window: arrows, Page Up and Page Down to move, B for a black screen, Esc to finish.';
+      doc.body.append(help);
+      doc.addEventListener('keydown',keys);
+      clearInterval(clock);
+      clock = setInterval(() => {
+        if (presenter.closed) return clearInterval(clock);
+        const s = Math.floor((Date.now()-started)/1000);
+        time.textContent = 'Elapsed '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+      },1000);
+      updatePresenter();
+    }
+    function keys(event) {
+      if (event.key === 'Escape' && event.currentTarget !== dialog) { dialog.close(); return; }
+      const act = presentAction(event.key);
+      if (!act) return;
+      event.preventDefault();
+      go(act);
+    }
+    const controls = toolbar(action('← Previous',()=>go('previous')),counter,
+      action('Next →',()=>go('next')),action('Presenter view',openPresenter),action('Exit',()=>dialog.close()));
+    const player = element('div','player',screen,cover,controls);
     dialog.setAttribute('aria-label','Quarterly presentation');
     dialog.append(player);
     document.body.append(dialog);
-    dialog.onkeydown = event => {
-      if (event.key === 'ArrowRight') move(1);
-      if (event.key === 'ArrowLeft') move(-1);
-    };
-    dialog.onclose = () => { dialog.remove(); play.focus(); };
+    dialog.onkeydown = keys;
+    dialog.onclose = () => { clearInterval(clock); if (presenter && !presenter.closed) presenter.close(); dialog.remove(); play.focus(); };
     dialog.showModal();
     player.requestFullscreen?.().catch(()=>{});
-    move(0);
+    show(-1);
   }
   const play = action('Present',present,true);
   const save = action('Export 4K PNG',()=>{

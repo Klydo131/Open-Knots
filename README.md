@@ -14,6 +14,10 @@ Use a supported, patched Node runtime. From this folder run `node --test` and `n
 4. Use Notes for suggested talking points. Custom notes are optional in PowerPoint. The PowerPoint version uses a consistent editable layout, 2D charts, text for incomplete data and no embedded chart for suppressed values. Use PDF for closer visual fidelity and 4K PNG for a single slide. The Philippines map uses six office points and an extruded Natural Earth outline. It is independent of register totals and excluded from exports.
 5. In the server edition, use the side panel Review tab to create a snapshot for one scope. The top navigation Review is the original church and field approval workflow. These are distinct.
 
+## Presenting
+
+Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, the next slide and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
+
 ## Review service boundaries
 
 The default server runs in practice mode. One viewer code allows reading the fixed totals. A separate reviewer code permits changing the decision. Owner controls can revoke future access. The 15-minute snapshots are kept in server memory. Restarting the server clears all of them. Imports, corrections and editor refresh do not update or revoke existing snapshots. Revoke them before changing data. Already copied content cannot be recalled. Organization codes are included. This is feedback, not official approval.

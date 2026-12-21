@@ -1,0 +1,50 @@
+# Privacy impact assessment (draft)
+
+This is a starting draft, not a completed assessment. Any church organization that wants to use Open Knots with real member records needs to complete and sign off its own assessment first. It follows the three parts that the Philippine National Privacy Commission asks a privacy impact assessment to cover: the personal data flow, the data privacy principles, and the risks with the measures that address them ([NPC guide](https://www.privacy.gov.ph/wp-content/uploads/2017/08/02-Privacy-Impact-Assessment.pdf)).
+
+Until that is done, use synthetic data only.
+
+## Why this matters
+
+Church membership records show a person's religious affiliation. The Data Privacy Act of 2012 treats religious affiliation as sensitive personal information (Section 3(l)), and Section 13 limits when it may be processed ([RA 10173](https://www.privacy.gov.ph/data-privacy-act/)). A count of one baptism in a small church in one week can point to a single person.
+
+## 1. Personal data flow
+
+| Stage | What the app handles | Where it is kept | Who can see it |
+| --- | --- | --- | --- |
+| Import | Reporting date, church, mission and union codes, measure, reporter type, an opaque `evt-` reference and a count. The CSV has no names, contact details or membership IDs by design. | The browser tab's memory | Anyone using that tab |
+| Review and approval | Which church weeks were checked, which field summaries were submitted and which quarters were approved | The browser tab's memory | Anyone using that tab |
+| Session backup | Every imported row plus the review and approval steps | A JSON file wherever the operator saves it | Anyone who can open that file |
+| Exports | Stakeholder CSV, PNG, PDF and PowerPoint slides | Files the operator saves | Anyone who receives them |
+| Review snapshots | Quarterly totals for one organization, with counts of 1 to 4 refused | The local server's memory for 15 minutes | Holders of the viewer, reviewer or owner code on the same computer |
+| Directory map | Public office and institution records from Adventist OrgMast | Server memory, 60 seconds | Anyone using the app. No member data is sent out. |
+
+## 2. Data privacy principles
+
+- **Transparency:** members should be told that their register events are counted for quarterly reports, by whom and for how long.
+- **Legitimate purpose:** the purpose is aggregate membership reporting within the church structure. Any other use needs its own basis.
+- **Proportionality:** the import format already leaves out names and membership IDs. Keep `evt-` references opaque, so they cannot be traced back to a person without the source register.
+
+## 3. Risks and measures
+
+| Risk | Current measure in the app | Gap to close before real data |
+| --- | --- | --- |
+| Small counts point to one person | Studio hides counts of 1 to 4 and withholds the monthly breakdown; review snapshots refuse them | Stakeholder CSV exports do not apply this rule. Overlapping tables can reveal hidden cells, and rounding protects better than hiding against that ([UK guidance](https://analysisfunction.civilservice.gov.uk/policy-store/sdc-for-tables-produced-from-administrative-data/)). |
+| Anyone at the computer sees everything | The server listens only on 127.0.0.1 and refuses cross-site requests | No sign-in, roles or per-organization separation in the editor |
+| Backup and export files are copied or lost | Backups are only created when the operator asks; nothing is kept in browser storage | No encryption of backup files; retention and deletion rules are up to the organization |
+| Approvals cannot be traced to a person | The history records each step with a time | No named approver or tamper-evident audit trail |
+| Review codes are shared too widely | Codes expire after 15 minutes and the owner can revoke them | Codes are not tied to a person unless roster mode is used |
+
+## Questions for the organization
+
+1. Who is the personal information controller, and who is the data protection officer?
+2. On what basis under Section 13 will member records be processed?
+3. Who may import, review, approve and export, and how will each person sign in?
+4. How long will backups and exports be kept, and how will they be deleted?
+5. Which outputs leave the church structure, and what small-count rule applies to each?
+
+## Corrections log
+
+| Date | Earlier text | Now | Reason |
+| --- | --- | --- | --- |
+| — | — | — | No corrections yet |

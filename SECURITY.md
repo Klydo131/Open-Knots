@@ -2,6 +2,8 @@
 
 Open Knots is a local prototype. It is meant to run only on 127.0.0.1 with synthetic data, and it is not ready for real church membership records.
 
+Before using real member records, complete the [privacy impact assessment](docs/privacy-impact-assessment.md).
+
 ## Reporting a problem
 
 Please report security problems privately to the maintainer, through GitHub's private vulnerability reporting where it is turned on for this repository. Do not open a public issue for a security problem.

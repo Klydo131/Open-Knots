@@ -4,7 +4,7 @@ A local reporting prototype for reconciling organization submissions, reviewing 
 
 ## Run locally
 
-Use Node.js 22 LTS or a later supported release with current security updates. Run `node server.mjs` and open `http://127.0.0.1:4876`. Run `node --test` to check the reconciliation rules. No third-party packages are required.
+Use a fully patched Node.js LTS release (22.24.0 or 24.24.0 minimum for those lines). See the [December security releases](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases). Run `node server.mjs` and open `http://127.0.0.1:4876`. Run `node --test` to check the reconciliation rules. No third-party packages are required.
 
 1. Open **Import data** and download the CSV template.
 2. Import prepared reporting data. Use synthetic data for prototype evaluation.
@@ -31,3 +31,19 @@ The server binds to loopback. The browser keeps imports, activity and approvals 
 The directory refresh requests public organization records from [Adventist OrgMast](https://orgmast.adventist.info/) on demand. When a refresh fails, the latest result retained in memory is marked with its earlier check time. Office points use separately dated address-derived coordinates from the [Adventist Directory](https://www.adventistdirectory.org/). The basemap uses [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). Directory records have no membership totals and are independent of imported reports. Institution records use the same on-demand pattern. The pilot lists selected education, healthcare and publishing records. Locations cite institution sources separately from the OrgMast directory listing.
 
 An operator can start the app with `node server.mjs --demo PATH_TO_SYNTHETIC_CSV` to load a separate private lab fixture. Keep fixture and output data outside the repository.
+
+## Presentation studio
+
+Start in Studio with a fictional example, or import a CSV. Select a calendar quarter, union and reporting level. Choose a local field or church when applicable. Studio uses register events only, grouped by reporting date. A missing month means no register rows for that measure. An explicit zero is distinct from missing data. A month with some rows does not establish complete coverage.
+
+Studio hides organization names by default for imported slides. Turning names on affects previews, presentations and PNGs. Changing scope resets the choice. Avoid identifying information in custom titles. Use Slide design to change the deck title, theme, chart type, column depth and included measures. Bars are the default for comparisons. The optional 3D treatment shades the columns without rotating the axes. Present uses arrow keys or on-screen controls. Export 4K PNG saves the selected slide at 3840 × 2160. Imported slides require union-quarter approval before presentation or export. New evidence can reopen approval. Session data and slide choices disappear on refresh.
+
+**Use synthetic records only.** Scope filters are for a single operator. Anyone with this workspace can switch entities and inspect source data. Studio hides positive totals below five and suppresses a measure’s monthly breakdown if a monthly count is 1–4. This design choice is not a guarantee of anonymity. Related reports, organization names and custom titles can reveal information. The existing stakeholder report and CSV exports are separate and do not use this suppression. Before real deployments, add server-side organization permissions and review disclosure across all outputs.
+
+Design references: [Chart comparisons](https://analysisfunction.civilservice.gov.uk/support/communicating-analysis/introduction-to-data-visualisation-e-learning/module-5-bar-charts/), [Philippine Data Privacy Act](https://privacy.gov.ph/Data-Privacy-Act/), [ONS disclosure controls](https://cy.ons.gov.uk/methodology/methodologytopicsandstatisticalconcepts/disclosurecontrol/policyonprotectingconfidentialityintablesofbirthanddeathstatistics).
+
+## Studio 0.3
+
+Each chart uses a descriptive headline calculated from its displayed values. Missing months and withheld breakdowns disable trend statements. The quarterly title appears in the footer. Read chart as a table shows the same disclosure limits in plain HTML. Present and Export 4K PNG work as before. Print / Save PDF opens the browser print dialog for the selected slides only. Use landscape, no headers or margins, and Save as PDF if supported. Printed charts are raster images. Use the in-app table for accessible text.
+
+The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. The app is a local prototype with no account boundaries. Reload clears the session.

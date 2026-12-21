@@ -1,8 +1,9 @@
 {
   "name": "open-knots",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": { "node": "^22.24.0 || ^24.24.0 || >=26.15.0" },
   "scripts": { "start": "node server.mjs", "test": "node --test" }
 }

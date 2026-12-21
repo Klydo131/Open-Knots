@@ -1,3 +1,5 @@
+import { quarter, slideData } from './model.mjs';
+import { drawSlide, themes, monthlyStory } from './slides.mjs';
 import {
   HEADER, MAX_BYTES, METRICS, createState, ingest, reconcile, assess, reviewWeek,
   submitFieldQuarter, approveQuarter, reportRows, reportCsv, record,
@@ -13,7 +15,7 @@ const notice = $('#notice');
 const tools = $('.tools');
 const navigation = [...document.querySelectorAll('[data-view]')];
 let state = createState();
-let view = 'overview';
+let view = 'studio';
 let mode = 'empty';
 let demoAllowed = true;
 let activeImport = null;
@@ -377,6 +379,7 @@ function intake() {
       result = ingest(target, csv);
       state = target;
       mode = 'import';
+      editing = {};
     } catch (error) {
       if (activeImport !== attempt) return;
       record(state, 'Import rejected', 'The submitted batch did not change the register or approvals.');
@@ -402,6 +405,7 @@ function intake() {
   return [
     heading('Import data', 'Add church register counts and ministry reports from a prepared CSV.'),
     card(element('h2', '', 'Upload a CSV'),
+      text('Synthetic data only. Anyone with this tab can view all imported reports. Reloading clears the session.','callout'),
       text(mode === 'demo'
         ? 'A successful upload replaces the demo and starts a fresh workspace.'
         : 'Use the template to match the expected columns. Your file is processed in this tab.'),
@@ -559,7 +563,7 @@ function reconciliation() {
       ? 'Submit each local field’s summary before approving.' : 'Compare the received field summaries with your union’s reporting roster.'),
     ...(unionTotals.length ? [table(['Quarter total', 'Count'], unionTotals.map(row =>
       [name(row.metric), format.format(row.value)]))] : []),
-    ...(approved ? [element('div', 'help', share)] : [coverage, approve]));
+    ...(approved ? [element('div', 'help', share, action('Create slides', () => { editing = { union, period: quarterId.split('|')[1] }; navigate('studio'); })) ] : [coverage, approve]));
   approvalCard.classList.add('approval-card');
   return [
     heading(title, 'Check each church week, then submit the field summaries for quarter approval.',
@@ -801,6 +805,202 @@ function library() {
   ];
 }
 
+let editing = {};
+const look = { theme: 'Aurora', style: 'Bars', depth: 18 };
+const levels = { union:'Union', mission:'Mission / Conference', church:'Local church' };
+
+function sampleRows() {
+  const rows = [];
+  for (const month of [4,5,6,7,8,9]) {
+    ['lakeside','hillcrest','brookside'].forEach((church,i) => {
+      ['baptism','profession_of_faith','transfer_in','transfer_out'].forEach((metric,k) => {
+        rows.push({ church, mission:i ? 'east-conference' : 'west-mission', union:'coastal-union',
+          reporter:'register', date:'2026-0'+month+'-15', metric,
+          count: 5 + (month*(i+3)+k*7+month*k)%13 + (month-4)*(4-k) });
+      });
+    });
+  }
+  return rows;
+}
+const samples = sampleRows();
+
+function studio() {
+  const example = !state.rows.length;
+  const rows = example ? samples : state.rows;
+  const e = editing;
+  const distinct = list => [...new Set(list)].sort();
+  const periods = distinct(rows.map(row => quarter(row.date))).reverse();
+  if (!periods.includes(e.period)) e.period = periods[0];
+  const current = rows.filter(row => quarter(row.date) === e.period);
+  const unions = distinct(current.map(row => row.union));
+  if (!unions.includes(e.union)) e.union = unions[0];
+  e.level ||= 'union';
+  const entities = distinct(current.filter(row => row.union === e.union).map(row => row[e.level]));
+  if (!entities.includes(e.entity)) e.entity = entities[0];
+  const approved = state.approvals.has(e.union+'|'+e.period);
+  const demo = example || mode === 'demo';
+  const ready = example || approved;
+  const source = demo ? 'Sample data' : approved ? 'Approved' : 'Draft';
+  const available = slideData(rows,e);
+  e.omit ||= new Set();
+  const slides = available.filter(s => !e.omit.has(s.key));
+  function choose(key,values,caption,formatValue = v => v) {
+    return select(caption,values.map(v => [v,formatValue(v)]),e[key],value => {
+      e[key] = value;
+      if (key !== 'entity') delete e.entity;
+      delete e.title;
+      delete e.showName;
+      delete e.omit;
+      e.index = 0;
+      render();
+    });
+  }
+  const filters = element('div','scopebar',choose('period',periods,'Quarter'),
+    choose('union',unions,'Union',display),choose('level',Object.keys(levels),'Report level',v=>levels[v]),
+    ...(e.level === 'union' ? [] : [choose('entity',entities,levels[e.level],display)]));
+  const top = heading('Presentation studio',example ? 'Explore a sample quarter or import your church reports.' :
+    'Use synthetic data only. This tab has no user access controls.',action('Import CSV',()=>navigate('sources')));
+  if (!slides.length) return [top,filters,card(element('h2','','No register data'),
+    text('Ministry claims need supporting register entries.'),action('Review reports',()=>navigate('reviews')))];
+  e.index = Math.min(e.index || 0,slides.length-1);
+  const stage = element('canvas','projection');
+  const title = element('input','action');
+  title.autocomplete = 'off';
+  title.spellcheck = false;
+  title.maxLength = 42;
+  title.value = e.title ?? 'Membership report';
+  const panel = element('div','design');
+  const strip = element('div','film');
+  const depth = element('input');
+  depth.type = 'range'; depth.min = 1; depth.max = 30; depth.value = look.depth;
+  const depthControl = element('label','field','3D depth',depth);
+  const identity = check('Show organization name on slides', checked => {
+    e.showName = checked;
+    refresh();
+  });
+  const showName = identity.querySelector('input');
+  showName.checked = e.showName ?? example;
+  function paint(target,index,width) {
+    drawSlide(target,slides[index],{ ...look, title:title.value.trim(), period:e.period,
+      label:showName.checked ? display(e.entity) + (e.level === 'church' ? ' · Local church' : '') : levels[e.level],
+      status:source, number:(index+1)+'  /  '+slides.length },width);
+  }
+  const transcript = element('details','transcript');
+  function refresh() {
+    const item = slides[e.index];
+    const {months,headline} = monthlyStory(item,e.period);
+    const rows = months.map((m,i)=>[m,item.values ? String(item.values[i] ?? 'No data') : 'Withheld']);
+    rows.push([item.partial ? 'Reported months only' : 'Quarter total',String(item.total ?? 'Withheld')]);
+    transcript.replaceChildren(element('summary','','Read chart as a table'),text(headline),
+      table(['Period',name(item.key)],rows));
+    paint(stage,e.index,1600);
+    depthControl.hidden = look.style !== '3D';
+    [...strip.children].forEach((button,i) => {
+      button.setAttribute('aria-pressed',String(e.index === i));
+      paint(button.firstChild,i,320);
+    });
+    for (const b of panel.querySelectorAll('button')) {
+      b.setAttribute('aria-pressed',String(look[b.dataset.key] === b.title));
+    }
+  }
+  slides.forEach((slide,i) => {
+    const button = action(name(slide.key),()=>{ e.index = i; refresh(); });
+    const thumbnail = element('canvas');
+    thumbnail.setAttribute('aria-hidden','true');
+    button.prepend(thumbnail);
+    strip.append(button);
+  });
+  function choices(key,options) {
+    return element('div','choices',...options.map(value => {
+      const b = action(value,()=>{ look[key] = value; refresh(); });
+      b.title = value; b.dataset.key = key;
+      if (key === 'theme') b.classList.add(value);
+      return b;
+    }));
+  }
+  title.oninput = () => { e.title = title.value; refresh(); };
+  depth.oninput = () => { look.depth = Number(depth.value); refresh(); };
+  panel.append(element('h2','','Slide design'),element('label','field','Deck title',title),
+    element('div','field','Chart style',choices('style',['Bars','Line','3D'])),depthControl,
+    element('div','field','Color theme',choices('theme',Object.keys(themes))),
+    text('The title appears in the footer. Headings describe the visible data. Keep names out of the title.','hint'));
+  const metrics = element('details','slide-options',element('summary','','Choose slides'));
+  for (const item of available) {
+    const included = !e.omit.has(item.key);
+    const option = check(name(item.key),checked => {
+      if (checked) e.omit.delete(item.key);
+      else e.omit.add(item.key);
+      e.index = 0;
+      render();
+      page.querySelector('.slide-options').open = true;
+      page.querySelectorAll('.slide-options input')[available.indexOf(item)].focus();
+    });
+    const input = option.querySelector('input');
+    input.checked = included;
+    input.disabled = included && slides.length === 1;
+    metrics.append(option);
+  }
+  panel.append(identity,metrics);
+  function present() {
+    if (!ready) return;
+    const dialog = element('dialog','theater');
+    const screen = element('canvas','projection');
+    let index = e.index;
+    const counter = element('span');
+    counter.setAttribute('aria-live','polite');
+    function move(step) {
+      index = (index + step + slides.length) % slides.length;
+      paint(screen,index);
+      counter.textContent = (index+1)+' / '+slides.length;
+    }
+    const controls = toolbar(action('← Previous',()=>move(-1)),counter,
+      action('Next →',()=>move(1)),action('Exit',()=>dialog.close()));
+    const player = element('div','player',screen,controls);
+    dialog.setAttribute('aria-label','Quarterly presentation');
+    dialog.append(player);
+    document.body.append(dialog);
+    dialog.onkeydown = event => {
+      if (event.key === 'ArrowRight') move(1);
+      if (event.key === 'ArrowLeft') move(-1);
+    };
+    dialog.onclose = () => { dialog.remove(); play.focus(); };
+    dialog.showModal();
+    player.requestFullscreen?.().catch(()=>{});
+    move(0);
+  }
+  const play = action('Present',present,true);
+  const save = action('Export 4K PNG',()=>{
+    if (!ready) return;
+    const frame = element('canvas');
+    paint(frame,e.index);
+    exportChart(frame,(demo?'sample-':'')+'open-knots-'+e.period.replace(' ','-')+'-'+slides[e.index].key+'.png');
+  });
+  const printDeck = action('Print / Save PDF',()=>{
+    if (!ready) return;
+    const pages = element('div','print-deck');
+    slides.forEach((slide,i)=>{
+      const canvas = element('canvas');
+      paint(canvas,i,1920);
+      pages.append(canvas);
+    });
+    document.body.append(pages);
+    const cleanup = () => pages.remove();
+    window.addEventListener('afterprint',cleanup,{once:true});
+    try { window.print(); } catch (error) { cleanup(); throw error; }
+  });
+  play.disabled = save.disabled = printDeck.disabled = !ready;
+  top.lastChild.append(save,play);
+  refresh();
+  document.fonts.ready.then(()=>{ if(stage.isConnected) refresh(); });
+  const note = ready ? text(example ? 'Sample only. Import a CSV to replace these fictional totals.' :
+    'Check the audience and title before sharing. These filters do not restrict access.','hint') :
+    toolbar(text('Approve this union quarter to present or export.','hint'),action('Review reports',()=>{
+      union = e.union; quarterId = union+'|'+e.period; navigate('reviews');
+    }));
+  return [top,filters,element('div','editor',element('section','deck',stage,strip,note,transcript,toolbar(printDeck,text('Selected slides only · landscape 16:9','hint'))),panel),
+    text('Local session only. Counts from 1 to 4 are hidden, along with the monthly breakdown for that measure. Missing months are labeled separately. Use synthetic data for testing.','hint')];
+}
+
 function render() {
   const directoryView = view === 'directory' || view === 'institutions';
   const activeView = directoryView ? 'directory' : view === 'report' ? 'overview' : view;
@@ -812,7 +1012,7 @@ function render() {
   tools.classList.toggle('active', tools.contains(selected));
   $('#environment').textContent = directoryView ? 'Public directory' :
     mode === 'demo' ? 'Demo data' : 'On this device';
-  page.replaceChildren(...({ overview, report: () => overview(true), sources: intake,
+  page.replaceChildren(...({ studio, overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
   page.querySelector('h1').tabIndex = -1;
 }

@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Open Knots · Reporting workspace</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="icon" href="icon-192.png">
   <script src="/powerpoint.js"></script>
   <script type="module" src="/app.mjs"></script>
 </head>
@@ -18,6 +20,7 @@
       </div>
       <nav aria-label="Workspace">
         <button type="button" data-view="studio" aria-current="page">Studio</button>
+        <button type="button" data-view="builder">Builder</button>
         <button type="button" data-view="reviews">Review</button>
         <button type="button" data-view="sources">Import data</button>
         <details class="tools">
@@ -30,6 +33,7 @@
           </div>
         </details>
       </nav>
+      <button type="button" class="action" id="install" hidden>Install app</button>
       <span class="workspace-status" id="environment">On this device</span>
     </div>
   </header>

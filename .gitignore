@@ -10,5 +10,6 @@ node_modules/
 /artifacts/
 *.log
 *.png
+!/web/icon-*.png
 *.key
 /dist/

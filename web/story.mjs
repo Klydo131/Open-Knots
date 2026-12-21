@@ -15,8 +15,22 @@ export function stories(rows,scope,approved) {
     const delta = ok ? s.total-old.total : null;
     const compare = !ok ? '' : delta === 0 ? 'Unchanged from '+period :
       Math.abs(delta)+(delta>0?' more than ':' fewer than ')+period;
-    return {...s,compare};
+    return {...s,compare,priorTotal:ok?old.total:null};
   });
+}
+// Notes, order, title and hidden slides belong to one report. Switching reports puts them away and
+// coming back restores them. A new quarter of the same organization keeps the title.
+const personal = ['title','showName','omit','order','notes'];
+export function enterScope(e) {
+  const who = [e.union,e.level,e.entity].join('|'), scope = e.period+'|'+who;
+  if (e.scope === scope) return false;
+  const before = Object.fromEntries(personal.filter(key=>e[key] !== undefined).map(key=>[key,e[key]]));
+  if (e.scope) (e.kept ||= {})[e.scope] = before;
+  for (const key of personal) delete e[key];
+  const { title, showName } = e.who === who ? before : {};
+  Object.assign(e,e.kept?.[scope] ?? {...(title !== undefined && {title}),...(showName !== undefined && {showName})});
+  e.scope = scope; e.who = who;
+  return true;
 }
 export function moveSlide(keys,from,to) {
   const order = [...keys];
@@ -85,6 +99,10 @@ const keyActions = {
 };
 export function presentAction(key) {
   return Object.keys(keyActions).find(name => keyActions[name].includes(key)) ?? null;
+}
+// Enter and Space press the button that has focus. Only elsewhere do they move the show.
+export function keyAction(event) {
+  return ['Enter',' '].includes(event.key) && event.target?.closest?.('button,video') ? null : presentAction(event.key);
 }
 // Stops at the first and last slide instead of wrapping, as a slide show does.
 export function stepIndex(index, action, count) {

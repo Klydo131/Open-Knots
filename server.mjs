@@ -14,7 +14,9 @@ if (flag && (flag !== '--demo' || !fixture || extra.length)) {
 const host = '127.0.0.1';
 const port = 4876;
 const routes = new Map([
-  ...['powerpoint.js','story.mjs','atlas.mjs','icons.mjs','review.mjs'].map(file=>['/'+file,[file,'text/javascript; charset=utf-8']]),
+  ...['powerpoint.js','story.mjs','atlas.mjs','icons.mjs','review.mjs','table.mjs','project.mjs','office.mjs','builder.mjs','journey.mjs','store.mjs','sw.js'].map(file=>['/'+file,[file,'text/javascript; charset=utf-8']]),
+  ['/app.webmanifest', ['app.webmanifest', 'application/manifest+json']],
+  ...['icon-192.png','icon-512.png'].map(file=>['/'+file,[file,'image/png']]),
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/app.mjs', ['app.mjs', 'text/javascript; charset=utf-8']],
@@ -42,7 +44,7 @@ if (fixture) {
   assets.set('/demo.csv', [body, 'text/csv; charset=utf-8']);
 }
 const security = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Cross-Origin-Opener-Policy': 'same-origin',

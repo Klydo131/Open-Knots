@@ -1,8 +1,10 @@
-import { stories,previous,moveSlide,narration,makeDeck,presentAction,stepIndex,speakerNotes } from './story.mjs';
+import { stories,previous,moveSlide,narration,makeDeck,keyAction,stepIndex,speakerNotes,enterScope } from './story.mjs';
 import { icon } from './icons.mjs';
 import { atlas } from './atlas.mjs';
 import { officeLocations } from './directory-map.mjs';
 import { reviewPanel } from './review.mjs';
+import { builder, restoreBuilder } from './builder.mjs';
+import { launch } from './journey.mjs';
 import { quarter } from './model.mjs';
 import { drawSlide, themes, monthlyStory } from './slides.mjs';
 import {
@@ -908,6 +910,7 @@ function studio() {
   e.level ||= 'union';
   const entities = distinct(current.filter(row => row.union === e.union).map(row => row[e.level]));
   if (!entities.includes(e.entity)) e.entity = entities[0];
+  enterScope(e);
   const approved = state.approvals.has(e.union+'|'+e.period);
   const demo = example || mode === 'demo';
   const ready = example || approved;
@@ -922,12 +925,11 @@ function studio() {
   function choose(key,values,caption,formatValue = v => v) {
     return select(caption,values.map(v => [v,formatValue(v)]),e[key],value => {
       e[key] = value;
-      if (key !== 'entity') delete e.entity;
-      delete e.title;
-      delete e.showName;
-      delete e.omit; delete e.order; delete e.notes;
+      if (key === 'union' || key === 'level') delete e.entity;
+      const edited = Boolean(e.title !== undefined || e.omit?.size || Object.values(e.notes ?? {}).some(Boolean));
       e.index = 0;
       render();
+      status(edited ? 'Your notes, slide order and title for the other report are kept. Switch back to see them.' : '');
     });
   }
   const filters = element('div','scopebar',choose('period',periods,'Quarter'),
@@ -1126,9 +1128,10 @@ function studio() {
       if (!presenter) return status('Your browser blocked the presenter window. Allow pop-ups for this page, or use the Notes tab before presenting.',true);
       const doc = presenter.document;
       doc.title = 'Presenter view';
-      const style = doc.createElement('link');
-      style.rel = 'stylesheet'; style.href = new URL('/styles.css',location.href).href;
-      doc.head.append(style);
+      // Copy the rules themselves: a link fails in the offline edition and in the installed app without its server.
+      const sheet = new presenter.CSSStyleSheet();
+      sheet.replaceSync([...document.styleSheets].flatMap(source => [...source.cssRules]).map(rule => rule.cssText).join('\n'));
+      doc.adoptedStyleSheets = [sheet];
       doc.body.className = 'presenter-view';
       const part = (tag,key) => { const node = doc.createElement(tag); node.dataset.p = key; return node; };
       const time = part('p','time');
@@ -1147,7 +1150,7 @@ function studio() {
     }
     function keys(event) {
       if (event.key === 'Escape' && event.currentTarget !== dialog) { dialog.close(); return; }
-      const act = presentAction(event.key);
+      const act = keyAction(event);
       if (!act) return;
       event.preventDefault();
       go(act);
@@ -1197,7 +1200,9 @@ function studio() {
   ppt.disabled=!ready;
   ppt.prepend(icon('download'));play.prepend(icon('play'));
   top.lastChild.firstChild.prepend(icon('upload'));
-  top.lastChild.append(ppt,play);
+  const journey=action('Story mode',()=>{ if(ready)launch(slides[e.index],config()); },true);
+  journey.disabled=!ready; journey.id='journey'; play.classList.remove('primary');
+  top.lastChild.append(ppt,play,journey);
   const map=action('Philippines',showAtlas);
   map.prepend(icon('map'));
   earlier.prepend(icon('chevron-left'));later.append(icon('chevron-right'));
@@ -1214,6 +1219,23 @@ function studio() {
     text('Local session only. Counts from 1 to 4 are hidden, along with the monthly breakdown for that measure. Missing months are labeled separately. Use synthetic data for testing.','hint')];
 }
 
+// The figures Studio shows for the chosen quarter, with the same approval and small-count rules.
+function studioFigures() {
+  const e = editing, example = !state.rows.length;
+  if (!e.period) throw new Error('Open Studio and choose a quarter first.');
+  if (!example && !state.approvals.has(e.union + '|' + e.period)) throw new Error('Approve this union quarter before using its figures.');
+  const items = stories(example ? samples : state.rows, e, false);
+  if (!items.length) throw new Error('Studio has no figures for this quarter.');
+  const months = monthlyStory(items[0], e.period).months;
+  const source = (example || mode === 'demo' ? 'Sample ' : '') + e.period;
+  return [
+    { name: source + ' by month', columns: ['Month', ...items.map(s => name(s.key))],
+      rows: months.map((month, i) => [month, ...items.map(s => s.values ? s.values[i] ?? 'No data' : 'Withheld')]) },
+    { name: source + ' totals', columns: ['Measure', 'Total', 'Coverage'],
+      rows: items.map(s => [name(s.key), s.total ?? 'Withheld', s.partial ? 'Reported months only' : 'Full quarter']) },
+  ];
+}
+
 function render() {
   const directoryView = view === 'directory' || view === 'institutions';
   const activeView = directoryView ? 'directory' : view === 'report' ? 'overview' : view;
@@ -1225,11 +1247,14 @@ function render() {
   tools.classList.toggle('active', tools.contains(selected));
   $('#environment').textContent = directoryView ? 'Public directory' :
     mode === 'demo' ? 'Demo data' : 'On this device';
-  page.replaceChildren(...({ studio, overview, report: () => overview(true), sources: intake,
+  page.replaceChildren(...({ studio,
+    builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures }),
+    overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
   page.querySelector('h1').tabIndex = -1;
 }
 
+restoreBuilder().then(() => { if (view === 'builder') render(); });
 render();
 try {
   const response = await fetch('/demo.csv');
@@ -1247,3 +1272,12 @@ try {
 } catch (error) {
   if (demoAllowed && mode === 'empty') status(error.message, true);
 }
+
+// Installing keeps a copy of the app on this computer, so it opens without the server or the internet.
+if (location.protocol !== 'file:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  const button = $('#install');
+  button.hidden = false;
+  button.onclick = async () => { button.hidden = true; await event.prompt(); };
+});

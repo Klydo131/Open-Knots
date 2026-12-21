@@ -52,7 +52,7 @@ with sync_playwright() as pw:
   p.wait_for_timeout(550)
   assert 'Professions' in p.locator('dialog canvas').get_attribute('aria-label')
   click('Exit')
-  with p.expect_download() as d:click('Export 4K PNG')
+  with p.expect_download(timeout=15000) as d:click('Export 4K PNG')
   assert struct.unpack('>II',open(d.value.path(),'rb').read(24)[16:])==(3840,2160)
   if url.startswith('http'):
    p.locator('.tabs button').last.click()

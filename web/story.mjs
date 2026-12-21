@@ -63,7 +63,8 @@ export async function makeDeck(slides,config,notes) {
           valAxisMinVal:0,valAxisHidden:true,valGridLine:{style:'none'},
           showCatName:false,dataLabelColor:fg,dataLabelPosition:config.style==='Line'?'t':'outEnd',
           dataLabelFormatCode:'0',dataLabelFontBold:true,dataLabelFontSize:18,
-          valAxisMaxVal:Math.max(1,...s.values)*1.32,showMarker:true,lineSize:3});
+          valAxisMaxVal:Math.max(1,...s.values)*1.32,showMarker:true,lineSize:3,
+          altText:chartAltText(s,config.period)});
     } else if (s.values) {
       months.forEach((month,k)=>text(month+'    '+(s.values[k]??'No data'),6,2.7+k,6,.75,24));
     } else text('Monthly figures withheld',6,3.25,6,1,22);
@@ -72,4 +73,33 @@ export async function makeDeck(slides,config,notes) {
     page.addNotes([narration({...s,compare:config.compare?s.compare:''},config.period),notes[s.key]||''].join('\n'));
   });
   return ppt.write({outputType:'blob',compression:true});
+}
+
+// Keys follow PowerPoint's slide show shortcuts, so a clicker or habit carries over:
+// https://support.microsoft.com/en-us/topic/use-keyboard-shortcuts-to-deliver-powerpoint-presentations-1524ffce-bd2a-45f4-9a7f-f18b992b93a0
+const keyActions = {
+  next: ['ArrowRight','ArrowDown','PageDown',' ','Enter','n','N'],
+  previous: ['ArrowLeft','ArrowUp','PageUp','Backspace','p','P'],
+  first: ['Home'], last: ['End'],
+  black: ['b','B','.'], white: ['w','W',','],
+};
+export function presentAction(key) {
+  return Object.keys(keyActions).find(name => keyActions[name].includes(key)) ?? null;
+}
+// Stops at the first and last slide instead of wrapping, as a slide show does.
+export function stepIndex(index, action, count) {
+  if (!Number.isInteger(count) || count < 1) return 0;
+  const target = action === 'next' ? index + 1 : action === 'previous' ? index - 1 :
+    action === 'first' ? 0 : action === 'last' ? count - 1 : index;
+  return Math.min(count - 1, Math.max(0, target));
+}
+export function speakerNotes(s, period, compare, custom = '') {
+  return [narration({ ...s, compare: compare ? s.compare : '' }, period), custom.trim()].filter(Boolean).join('\n\n');
+}
+// A text alternative for an exported chart, built only from values that are shown.
+export function chartAltText(s, period) {
+  const { months, headline } = monthlyStory(s, period);
+  if (!s.values) return METRICS[s.key][0] + ', ' + period + ': monthly figures withheld.';
+  const parts = months.map((month, i) => month + ' ' + (s.values[i] ?? 'no data'));
+  return METRICS[s.key][0] + ', ' + period + '. ' + headline + '. ' + parts.join(', ') + '.';
 }

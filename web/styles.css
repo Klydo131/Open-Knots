@@ -310,3 +310,12 @@ body:has(.editor) .page-title{margin-bottom:20px;align-items:center}
   .design .tabs .action{min-height:44px}
 }
 .review-panel [hidden]{display:none}
+.player { position:relative; }
+.cover { position:absolute; inset:0; background:#000; }
+.cover[data-shade="white"] { background:#fff; }
+.cover[hidden] { display:none; }
+.presenter-view { margin:0; padding:28px 32px; background:#0b1222; color:#f4f7ff; font:18px/1.5 "Instrument Sans", system-ui, sans-serif; }
+.presenter-view h1 { font-size:22px; margin:0 0 6px; }
+.presenter-view [data-p="time"] { color:#9fe8d6; font-variant-numeric:tabular-nums; margin:0 0 18px; }
+.presenter-view [data-p="notes"] { font-size:24px; line-height:1.45; white-space:pre-wrap; max-width:60ch; }
+.presenter-view [data-p="next"] { color:#c9d4ec; border-top:1px solid #33405e; padding-top:12px; margin-top:24px; }

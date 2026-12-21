@@ -1,0 +1,17 @@
+# Security policy
+
+Open Knots is a local prototype. It is meant to run only on 127.0.0.1 with synthetic data, and it is not ready for real church membership records.
+
+## Reporting a problem
+
+Please report security problems privately to the maintainer, through GitHub's private vulnerability reporting where it is turned on for this repository. Do not open a public issue for a security problem.
+
+## Supported versions
+
+Only the latest commit on `main` receives fixes.
+
+## Scope
+
+In scope: the local server (`server.mjs`), the CSV importer and exports (`web/model.mjs`), and the OrgMast directory reader (`directory.mjs`).
+
+Out of scope: running the app on a public network, which the project does not support.

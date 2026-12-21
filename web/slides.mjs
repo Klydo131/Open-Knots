@@ -45,6 +45,11 @@ export function drawSlide(canvas, slide, config, width = 3840) {
   }
   c.fillStyle = gradient(0,0,1550,920,base,base,glow);
   c.fillRect(0,0,1600,900);
+  if(theme!=='Paper'){
+    const light=c.createRadialGradient(1380,260,0,1380,260,780);
+    light.addColorStop(0,mint+'2b');light.addColorStop(1,blue+'00');
+    c.fillStyle=light;c.fillRect(0,0,1600,900);
+  }
   // Layered contours frame the data without passing through its labels.
   for (let i=0;i<65;i++) {
     c.beginPath();
@@ -57,8 +62,10 @@ export function drawSlide(canvas, slide, config, width = 3840) {
   write(period.toUpperCase()+'    /    '+status.toUpperCase(),90,94,30,mint,650);
   write(label,1510,94,32,ink,550,'right',750);
   const {months,headline} = monthlyStory(slide,period);
-  write(headline,90,218,62,ink,650,'left',1420);
-  write(METRICS[slide.key][0],92,355,41,mint,550,'left',590);
+  const focus=config.layout==='Focus',ledger=config.layout==='Ledger';
+  write(focus?METRICS[slide.key][0]:headline,90,218,62,ink,650,'left',1420);
+  write(focus?'Recorded count':METRICS[slide.key][0],92,355,41,mint,550,'left',590);
+  if(config.compare && slide.compare)write(slide.compare,96,695,34,mint,600,'left',590);
   write(slide.total === null ? 'Withheld' : slide.total.toLocaleString('en'),82,553,
     slide.total === null ? 98 : 212,ink,700,'left',570);
   write(slide.partial ? 'Reported months only' : 'Quarter total',96,624,36,ink,500);
@@ -66,12 +73,26 @@ export function drawSlide(canvas, slide, config, width = 3840) {
   const alt = [status,period,label,title,headline,METRICS[slide.key][0],slide.total ?? 'Withheld',
     slide.partial ? 'Partial period' : 'Quarter total'];
   const values = slide.values;
-  if (!values) {
+  if (focus && values) {
+    write(headline,1100,431,43,ink,650,'center',770);
+    values.forEach((v,i)=>{
+      const label=months[i]+'  '+(v??'No data');
+      write(label,837+i*260,544,34,mint,600,'center',240);alt.push(label);
+    });
+  } else if(ledger && values){
+    values.forEach((v,i)=>{
+      const y=360+i*136;
+      write(months[i],790,y,40,ink,550);
+      write(v??'No data',1470,y,46,mint,650,'right');
+      c.fillStyle=ink+'55';c.fillRect(790,y+33,680,2);
+      alt.push(months[i]+' '+(v??'No data'));
+    });
+  } else if (!values) {
     write('Monthly figures withheld',1110,460,44,ink,600,'center');
     alt.push('Monthly figures withheld');
   } else {
     const max = Math.max(1,...values);
-    const points = values.map((v,i) => [845+i*253,630-290*v/max]);
+    const points = values.map((v,i) => [845+i*253,630-290*v/max*(config.progress??1)]);
     c.fillStyle = ink+'64';
     c.fillRect(723,630,750,2);
     if (style === 'Line') {
@@ -111,6 +132,7 @@ export function drawSlide(canvas, slide, config, width = 3840) {
   write(title || 'Membership report',90,854,31,ink,600,'left',715);
   write('Open Knots   /   Church register',1310,854,26,ink,500,'right',470);
   write(number,1510,857,30,ink,600,'right');
+  if(config.compare && slide.compare)alt.push(slide.compare);
   canvas.setAttribute('role','img');
   canvas.setAttribute('aria-label',alt.join(' · '));
 }

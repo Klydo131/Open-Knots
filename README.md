@@ -2,9 +2,35 @@
 
 A local reporting prototype for reconciling organization submissions, reviewing evidence and exporting approved totals. The first workflow is Adventist membership reporting.
 
+This is release candidate 1.0.0-rc.1, with the quarterly presentation Studio. Use synthetic records only, and keep the MIT and third-party notices with any copy.
+
+## First five minutes
+
+Use a supported, patched Node runtime. From this folder run `node --test` and `node server.mjs`, then open http://127.0.0.1:4876. The offline HTML edition works independently and omits shared review and live directory calls.
+
+1. Start with the fictional Q3 report. Choose an organization and a reporting level. Import CSV replaces the built-in example. Reload clears the editor session, including notes.
+2. Select a thumbnail, drag it to a new position or use Move earlier and Move later. Choose Briefing, Focus or Ledger in Design. The layout, chart, color and animation settings apply across the deck. Each measure has its own presenter notes.
+3. Show quarter differences only for two approved consecutive periods with visible counts and records in each month. This cannot certify every expected weekly submission. The default comparison uses absolute differences. No percentage or causal claim is generated.
+4. Use Notes for suggested talking points. Custom notes are optional in PowerPoint. The PowerPoint version uses a consistent editable layout, 2D charts, text for incomplete data and no embedded chart for suppressed values. Use PDF for closer visual fidelity and 4K PNG for a single slide. The Philippines map uses six office points and an extruded Natural Earth outline. It is independent of register totals and excluded from exports.
+5. In the server edition, use the side panel Review tab to create a snapshot for one scope. The top navigation Review is the original church and field approval workflow. These are distinct.
+
+## Review service boundaries
+
+The default server runs in practice mode. One viewer code allows reading the fixed totals. A separate reviewer code permits changing the decision. Owner controls can revoke future access. The 15-minute snapshots are kept in server memory. Restarting the server clears all of them. Imports, corrections and editor refresh do not update or revoke existing snapshots. Revoke them before changing data. Already copied content cannot be recalled. Organization codes are included. This is feedback, not official approval.
+
+Optional roster mode enforces an additional key for the specified level, organization and role on the review API only. In a fresh private directory outside the project run `node /absolute/path/to/create-roster.mjs mission west`. Keep the generated keys private and separate from the roster. Start the server from the project directory with `OPEN_KNOTS_ROSTER=/absolute/path/to/open-knots-roster.json node server.mjs` in a POSIX shell. Use the matching key for each role. The example issuer handles one organization per invocation. Organization identifiers must be unique within a level. Never commit keys, rosters or confidential files.
+
+The server cannot attest to the accuracy or approval of client-supplied snapshot totals. Roles do not gate the editor, local imports or legacy exports. All local users with access to a tab can inspect its records. There is no hosted multi-user service, directory of identities, durable audit trail or production assurance. Keep the server on loopback. Never import real member information.
+
+## Rebuilding the offline edition and checking it
+
+The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
+
+## Reporting workflow
+
 ## Run locally
 
-Use a fully patched Node.js LTS release (22.24.0 or 24.24.0 minimum for those lines). See the [December security releases](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases). Run `node server.mjs` and open `http://127.0.0.1:4876`. Run `node --test` to check the reconciliation rules. No third-party packages are required.
+Use a fully patched Node.js LTS release (22.24.0 or 24.24.0 minimum for those lines). See the [December security releases](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases). Run `node server.mjs` and open `http://127.0.0.1:4876`. Run `node --test` to check the reconciliation rules. No npm install is needed to run. Local third-party assets are described below.
 
 1. Open **Import data** and download the CSV template.
 2. Import prepared reporting data. Use synthetic data for prototype evaluation.

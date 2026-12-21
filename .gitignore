@@ -9,3 +9,5 @@ node_modules/
 /artifacts/
 *.log
 *.png
+*.key
+/dist/

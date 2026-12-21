@@ -236,3 +236,77 @@ body:has(.editor) h1 { font-size:clamp(2rem,3.4vw,2.9rem); }
   .print-deck canvas {display:block; width:100%; height:auto; break-inside:avoid}
   .print-deck canvas + canvas {break-before:page}
 }
+
+/* Presentation editor */
+:root {--accent:#146553;--accent-dark:#10473d;--wash:#e7f5ef}
+body:has(.editor){background:#f5f7f7;--accent:#106653;--accent-dark:#0b4d40;--muted:#526464;--ink:#132827;color:var(--ink)}
+.brand-mark{background:#116451;border-radius:11px}
+nav button[aria-current],nav button:hover,.tools summary:hover{background:#e4f1ed}
+.workspace-status:before{background:#178065}
+.action{display:inline-flex;align-items:center;gap:7px;justify-content:center;transition:background-color .16s,border-color .16s}
+.action svg{width:17px;height:17px;flex:none}
+.action:active:enabled{transform:translateY(1px)}
+.editor .action[aria-pressed=true]{background:#ecf7f3;color:#095044}
+body:has(.editor) .workspace{padding-top:22px}
+body:has(.editor) h1{font-size:clamp(1.8rem,3.1vw,2.55rem)}
+body:has(.editor) .page-title{margin-bottom:20px;align-items:center}
+.scopebar{padding:14px 18px;margin-bottom:16px;gap:18px}
+.scopebar,.design{border-color:#dce4e1;border-radius:16px}
+.scopebar .field,.design .field{font-size:13px;gap:7px;color:#425754}
+.scopebar select,.design input,.action{border-color:#d4dedb;border-radius:9px}
+.editor{grid-template-columns:minmax(0,1fr) 316px;gap:18px}
+.design{padding:0;gap:0;overflow:hidden;grid-template-columns:minmax(0,1fr)}
+.tabs{display:flex;border-bottom:1px solid #dae6e2;justify-content:space-evenly;padding:8px 4px;gap:2px}
+.tabs .action{font-size:13px;border:0;padding:8px;min-height:38px;gap:5px}
+.tabs .action[aria-pressed=true]{box-shadow:none}
+.tab-pane,.review-panel,.host,.feedback{display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:16px}
+.tab-pane,.review-panel{padding:18px}
+.tab-pane[hidden],.review-panel[hidden]{display:none}
+.tab-pane label.check{margin:0}
+.choices button{font-size:13px;padding:4px 3px}
+.choices:has(.Aurora){grid-template-columns:repeat(4,1fr)}
+.choices:has(.Aurora) button{display:block;font-size:12px}
+.sequence{display:flex;justify-content:space-between;align-items:center;margin:12px 0 4px;gap:5px}
+.sequence strong{font-size:14px}
+.sequence .action{background:transparent;border:0;min-height:36px;padding:4px;font-size:13px}
+.film{margin-top:0;margin-bottom:14px}
+.film button{display:block;cursor:grab;font-size:12px}
+.film canvas{pointer-events:none}
+.speaker{font:inherit;font-size:15px;padding:12px;border:1px solid #c8d7d2;resize:vertical;border-radius:10px;width:100%}
+.script{padding:16px;border-radius:12px;color:#0d5146;background:#ebf6f1;line-height:1.6}
+.atlas{width:min(610px,96vw);border:none;border-radius:18px;padding:16px}
+.atlas::backdrop{background:#08192abf}
+.atlas canvas{display:block;max-height:55vh;max-width:100%;margin:10px auto;border-radius:12px;cursor:pointer}
+.atlas .toolbar{justify-content:space-between}
+.review-panel{overflow-wrap:anywhere}
+@media(max-width:950px){
+ .editor{grid-template-columns:minmax(0,1fr)}
+ .design{grid-row:2}
+ .tab-pane,.review-panel{padding:14px}
+ .app-bar .brand strong{font-size:18px}
+ .scopebar{gap:10px;padding:12px}
+}
+@media(max-width:540px){
+ .deck>.toolbar,.sequence .toolbar{gap:4px}
+ .deck>.toolbar .action,.sequence .action{font-size:12px;padding:6px;gap:2px}
+ .sequence .action{font-size:11px}
+ .sequence strong{font-size:12px}
+ .action svg{width:15px;height:15px}
+ .film button{flex-basis:128px}
+ .scopebar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .scopebar:has(> :nth-child(3):last-child)>:last-child{grid-column:1/-1}
+ .scopebar .field{font-size:12px}
+ body:has(.editor) .workspace{padding-top:10px}
+ .deck>.toolbar .action svg{display:none}
+}
+@media(prefers-reduced-motion:reduce){.action{transition:none}}
+.quick-read {display:none}
+@media(max-width:620px){
+  .quick-read {display:grid;grid-template-columns:1fr auto;gap:5px 8px;margin:14px 2px}
+  .quick-read strong {font-size:16px}
+  .quick-read span {grid-column:1/-1;font-size:14px;color:var(--muted);line-height:1.45}
+  .sequence .action{min-height:42px}
+  .deck>.toolbar .action{font-size:12px}
+  .design .tabs .action{min-height:44px}
+}
+.review-panel [hidden]{display:none}

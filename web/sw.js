@@ -1,4 +1,6 @@
-// Uses the server or website first, so updates arrive at once, and falls back to the saved copy without it.
+// On this computer the running server answers first, so updates arrive at once, with the saved copy as a fallback.
+// The web edition opens from the saved copy and refreshes it for the next visit.
+const savedFirst = false;
 // Only the app itself is saved here. Reports, review codes and directory results never are.
 const NAME = 'open-knots-app';
 const files = ['./', 'styles.css', 'powerpoint.js', 'app.mjs', 'story.mjs', 'atlas.mjs', 'icons.mjs', 'review.mjs', 'table.mjs',
@@ -13,8 +15,11 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   if (pathname === at('demo.csv')) return event.respondWith(fetch(event.request).catch(() => new Response(null, { status: 204 })));
   if (!files.some(file => at(file) === pathname)) return;
-  event.respondWith(fetch(event.request).then(async response => {
+  const fresh = fetch(event.request).then(async response => {
     if (response.ok) await (await caches.open(NAME)).put(pathname, response.clone());
     return response;
-  }).catch(() => caches.match(pathname)));
+  });
+  if (!savedFirst) return event.respondWith(fresh.catch(() => caches.match(pathname)));
+  event.waitUntil(fresh.catch(() => {}));
+  event.respondWith(caches.match(pathname).then(saved => saved ?? fresh));
 });

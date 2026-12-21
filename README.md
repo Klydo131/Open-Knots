@@ -19,10 +19,10 @@ Use a supported, patched Node runtime. From this folder run `node --test` and `n
 | Edition | How to get it | Works without internet |
 | --- | --- | --- |
 | Installed app | Run `node server.mjs`, or open the web edition, then choose **Install app** in Chrome or Edge. In Safari on a Mac use File, Add to Dock. It opens in its own window. | Yes. It keeps a copy of itself on the computer and opens even when the server is off. |
-| Single file | Run `python3 tools/build.py` and open `dist/Open_Knots_Studio_RC1.html`. Nothing to install. | Yes |
-| Web app | Copy the folder `dist/site` to any static host that serves HTTPS, at the root or in a subfolder. | Yes, after the first visit |
+| Single file | Choose **Download** in the web app, or run `python3 tools/build.py` and open `dist/Open_Knots_Studio_RC1.html`. Nothing to install. | Yes |
+| Web app | The Web app workflow tests, builds and publishes `dist/site` to GitHub Pages on each push to `main`, once Pages is set to GitHub Actions. The folder also works on any other HTTPS static host. | Yes, after the first visit |
 
-The web and single-file editions carry a rule that stops the page from sending data to any server, so reports stay in the browser. They leave out review codes and the live directory, which need `server.mjs`. Work saved in one edition does not appear in another by itself: use **Save project** or a cloud copy to move it. Give the web edition its own address where possible, because pages on the same address share browser storage.
+The web and single-file editions carry a rule that stops the page from sending data to any server, so reports stay in the browser. The site host still sees ordinary visits, such as the address a visitor connects from. They leave out review codes and the live directory, which need `server.mjs`. Work saved in one edition does not appear in another by itself: use **Save project** or a cloud copy to move it. Give the web edition its own address where possible, because pages on the same address share browser storage.
 
 ## Builder
 

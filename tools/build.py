@@ -1,23 +1,55 @@
+import base64, hashlib, re, subprocess
 from pathlib import Path
-Path("dist").mkdir(exist_ok=True)
-from pathlib import Path
-import base64,re,subprocess
-def inline(p):return base64.b64encode(Path(p).read_bytes()).decode()
-css=Path('web/styles.css').read_text().replace('/instrument-sans.woff2','data:font/woff2;base64,'+inline('web/instrument-sans.woff2')).replace('/reporting-shader.webp','data:image/webp;base64,'+inline('web/reporting-shader.webp'))
-js=subprocess.check_output(['tools/node_modules/.bin/esbuild','web/app.mjs','--bundle','--format=esm']).decode().replace('fetch("/demo.csv")','Promise.resolve(new Response(null,{status:204}))')
-lib=Path('web/powerpoint.js').read_text()
-html=Path('web/index.html').read_text().replace('<link rel="stylesheet" href="/styles.css">','<style>'+css+'</style>').replace('<script src="/powerpoint.js"></script>','<script>'+lib+'</script>').replace('<script type="module" src="/app.mjs"></script>','<script type="module">'+js+'</script>').replace('<button type="button" data-view="directory">Map &amp; sources</button>','').replace('<html lang="en">','<html lang="en" data-edition="single">').replace('<head>',"""<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src blob:">""")
-html+='<!--\n'+(Path('LICENSE').read_text()+Path('web/instrument-sans-LICENSE.txt').read_text()+Path('THIRD_PARTY.txt').read_text()).replace('--','- -')+'\n-->'
-links='<link rel="manifest" href="app.webmanifest">','<link rel="icon" href="icon-192.png">'
-one=html
-for link in links:
-    assert link in one
-    one=one.replace(link,'')
-Path('dist/Open_Knots_Studio_RC1.html').write_text(one)
-# The web edition: the same page plus what a browser needs to install it. Copy dist/site to any HTTPS static host, at the root or in a subfolder.
-# No connect-src: the browser itself blocks the page from sending reports anywhere.
-site=Path('dist/site')
+
+read = lambda path: Path(path).read_text(encoding='utf-8')
+inline = lambda path: base64.b64encode(Path(path).read_bytes()).decode()
+def small(source, *options):
+    return subprocess.check_output(['tools/node_modules/.bin/esbuild', source, '--minify', *options]).decode().replace('\r\n', '\n').strip()
+# Only the exact scripts and styles built here may run, so nothing injected into the page can.
+allow = lambda code: "'sha256-" + base64.b64encode(hashlib.sha256(code.encode()).digest()).decode() + "'"
+def swap(text, old, new):
+    assert text.count(old) == 1, old
+    return text.replace(old, new)
+
+css = small('web/styles.css', '--external:/instrument-sans.woff2', '--external:/reporting-shader.webp', '--bundle')
+css = css.replace('/instrument-sans.woff2', 'data:font/woff2;base64,' + inline('web/instrument-sans.woff2')).replace('/reporting-shader.webp', 'data:image/webp;base64,' + inline('web/reporting-shader.webp'))
+js = swap(small('web/app.mjs', '--bundle', '--format=esm'), 'fetch("/demo.csv")', 'Promise.resolve(new Response(null,{status:204}))')
+lib = read('web/powerpoint.js').strip()
+notices = '<!--\n' + (read('LICENSE') + read('web/instrument-sans-LICENSE.txt') + read('THIRD_PARTY.txt')).replace('--', '- -') + '\n-->'
+
+LINKS = ['<link rel="manifest" href="app.webmanifest">', '<link rel="icon" href="icon-192.png">']
+LIBRARY = '<script src="/powerpoint.js"></script>'
+APP = '<script type="module" src="/app.mjs"></script>'
+def page(scripts, extra='', images=''):
+    # No connect-src: the browser itself blocks the page from sending reports anywhere.
+    policy = ("default-src 'none'; script-src " + scripts + "; style-src " + allow(css) + "; font-src data:; img-src " + images +
+              "data: blob:; media-src blob:; base-uri 'none'; form-action 'none'" + extra)
+    html = swap(read('web/index.html'), '<html lang="en">', '<html lang="en" data-edition="single">')
+    html = swap(html, '<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + policy + '"><meta name="referrer" content="no-referrer">')
+    html = swap(html, '<link rel="stylesheet" href="/styles.css">', '<style>' + css + '</style>')
+    html = swap(html, '<button type="button" data-view="directory">Map &amp; sources</button>', '')
+    return swap(html, APP, '<script type="module">' + js + '</script>') + notices
+
+# One file that works from a download, a USB stick or an email attachment.
+one = swap(page(allow(js) + ' ' + allow(lib)), LIBRARY, '<script>' + lib + '</script>')
+for link in LINKS: one = swap(one, link, '')
+Path('dist').mkdir(exist_ok=True)
+Path('dist/Open_Knots_Studio_RC1.html').write_text(one, encoding='utf-8')
+
+# The web edition: copy dist/site to any HTTPS static host, at the root or in a subfolder.
+site = Path('dist/site')
 site.mkdir(exist_ok=True)
-(site/'index.html').write_text(html.replace('media-src blob:"',"media-src blob:; manifest-src 'self'; worker-src 'self'\"").replace('img-src data: blob:',"img-src 'self' data: blob:"))
-for file in ['app.webmanifest','icon-192.png','icon-512.png']:(site/file).write_bytes(Path('web',file).read_bytes())
-(site/'sw.js').write_text(re.sub(r"const files = \[.*?\];","const files = ['./', 'app.webmanifest', 'icon-192.png', 'icon-512.png'];",Path('web/sw.js').read_text(),flags=re.S))
+web = page(allow(js) + " 'self'", "; manifest-src 'self'; worker-src 'self'", "'self' ")
+# The PowerPoint library is half the page, so it loads after the app is on screen.
+web = swap(web, LIBRARY, '')
+web = swap(web, '</head>', '<script defer src="powerpoint.js"></script></head>')
+web = swap(web, '<button type="button" class="action" id="install" hidden>Install app</button>',
+           '<span class="get"><button type="button" class="action" id="install" hidden>Install app</button>'
+           '<a class="action" href="Open_Knots.html" download title="One file that opens without internet. Nothing to install.">Download</a></span>')
+(site / 'index.html').write_text(web, encoding='utf-8')
+(site / 'Open_Knots.html').write_text(one, encoding='utf-8')
+(site / 'powerpoint.js').write_text(lib, encoding='utf-8')
+KEPT = ['app.webmanifest', 'icon-192.png', 'icon-512.png']
+for file in KEPT: (site / file).write_bytes(Path('web', file).read_bytes())
+worker = re.sub(r'const files = \[.*?\];', 'const files = ' + str(['./', 'powerpoint.js', *KEPT]) + ';', read('web/sw.js'), count=1, flags=re.S)
+(site / 'sw.js').write_text(swap(worker, 'const savedFirst = false;', 'const savedFirst = true;'), encoding='utf-8')

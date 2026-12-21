@@ -1,0 +1,27 @@
+{
+  "enabledPlugins": {
+    "pstack@cursor-plugins": true,
+    "caveman@caveman": true,
+    "ponytail@ponytail": true
+  },
+  "extraKnownMarketplaces": {
+    "cursor-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "Klydo131/plugins"
+      }
+    },
+    "caveman": {
+      "source": {
+        "source": "github",
+        "repo": "Klydo131/caveman"
+      }
+    },
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "Klydo131/ponytail"
+      }
+    }
+  }
+}

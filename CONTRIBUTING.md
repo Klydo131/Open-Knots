@@ -20,4 +20,19 @@ Never put real member names, register records, CSV exports or screenshots of rea
 4. Keep the app local: it must stay bound to 127.0.0.1 and make no new outside requests.
 5. Keep the change focused, and explain what a user would notice in the pull request.
 
+## Working with Claude Code (optional)
+
+`.claude/settings.json` lists the three plugins we develop with: pstack (engineering playbooks), ponytail (smallest complete change) and caveman (short replies). Claude Code does not install them by itself. After you trust the folder, run once:
+
+```bash
+claude plugin marketplace add Klydo131/plugins --scope project
+claude plugin marketplace add Klydo131/ponytail --scope project
+claude plugin marketplace add Klydo131/caveman --scope project
+claude plugin install pstack@cursor-plugins --scope project
+claude plugin install ponytail@ponytail --scope project
+claude plugin install caveman@caveman --scope project
+```
+
+Ponytail and caveman run hook scripts on your computer when a session starts and on each prompt, so read them first if you are unsure. Start a task with `/pstack:poteto-mode`. Caveman shortens chat only: code, documentation, commits and pull requests stay in plain English.
+
 By contributing, you agree that your work is released under the [MIT License](LICENSE), and you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).

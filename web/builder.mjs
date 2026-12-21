@@ -1,0 +1,774 @@
+import { parseDelimited, makeTable, toCsv, sortRows, filterRows, groupRows, columnsToRows, move, cellValue, uniqueName,
+  FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS } from './table.mjs';
+import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES,
+  LAYOUTS, palette, textItem, dataItem, newId, sampleProject, chartData, slideTable, describe, renameColumn, saveProject, openProject, show } from './project.mjs';
+import { makePowerPoint, makeWorkbook, readWorkbook } from './office.mjs';
+import { themes } from './slides.mjs';
+import { icon } from './icons.mjs';
+import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile } from './store.mjs';
+import { keyAction, stepIndex } from './story.mjs';
+
+let project = sampleProject(), step = 'slides', slideAt = 0, tableAt = 0, chosen = null, pageAt = 0;
+let past = [], lastEdit = null;
+const urls = new Map();
+const PAGE = 50;
+
+// Menus close on a click elsewhere or on Escape.
+const closeMenus = keep => document.querySelectorAll('.menu[open]').forEach(menu => { if (menu !== keep) menu.open = false; });
+document.addEventListener('click', event => closeMenus(event.target.closest('.menu')));
+document.addEventListener('keydown', event => {
+  const menu = event.key === 'Escape' && event.target.closest?.('.menu[open]');
+  if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
+});
+
+// Saving. Each change goes to this browser within half a second, then to the chosen cloud folder.
+let owner = false, unsaved = false, localSaved = '', localTimer, cloudTimer, cloud = null, announce = () => {};
+const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+addEventListener('beforeunload', event => { if (unsaved) event.preventDefault(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (unsaved) keepLocal(); if (cloud?.waiting) keepCloud(); } });
+async function keepLocal() {
+  clearTimeout(localTimer);
+  if (!owner) return;
+  const saving = project;
+  try {
+    await saveLocal(saving);
+    if (saving === project) unsaved = false;
+    localSaved = 'Saved on this computer at ' + clock();
+  } catch { localSaved = 'This browser could not save your work. Use Save project now.'; }
+  announce();
+}
+async function keepCloud(force = false) {
+  clearTimeout(cloudTimer);
+  const target = cloud;
+  if (!target || target.busy || (!force && ['ask', 'conflict'].includes(target.state))) return;
+  const saving = project;
+  target.busy = true;
+  try {
+    target.state = await writeFile(target, saveProject(saving), force) ? 'saved' : 'conflict';
+    target.time = clock();
+    if (saving === project) target.waiting = false;
+    if (target === cloud) await writeKey('cloud', { handle: target.handle, seen: target.seen });
+  } catch (error) { target.state = error.name === 'NotAllowedError' ? 'ask' : 'failed'; }
+  target.busy = false;
+  if (target.waiting && ['saved', 'failed'].includes(target.state)) laterCloud();
+  announce();
+}
+// Large projects wait longer, so a video is not uploaded again after every small change.
+const laterCloud = () => { clearTimeout(cloudTimer); cloudTimer = setTimeout(keepCloud, Object.values(project.media).reduce((n, m) => n + m.data.length, 0) > 10e6 ? 60000 : 4000); };
+function touched() {
+  unsaved = true;
+  clearTimeout(localTimer); localTimer = setTimeout(keepLocal, 500);
+  if (cloud) { cloud.waiting = true; laterCloud(); }
+}
+function replaceProject(next, target = null) {
+  project = next; past = []; lastEdit = null; slideAt = tableAt = pageAt = 0; chosen = null;
+  clearTimeout(cloudTimer);
+  cloud = target;
+  unsaved = true; keepLocal();
+  writeKey('cloud', target && { handle: target.handle, seen: target.seen }).catch(() => {});
+}
+// One tab owns the saved copy, so two tabs cannot overwrite each other.
+export async function restoreBuilder() {
+  if (!globalThis.indexedDB || !navigator.locks) { localSaved = 'This browser cannot save automatically. Use Save project.'; return; }
+  await new Promise(done => navigator.locks.request('open-knots-builder', { ifAvailable: true }, lock => {
+    owner = Boolean(lock);
+    done();
+    return lock && new Promise(() => {});
+  }));
+  if (!owner) { localSaved = 'The Builder is open in another tab. Changes here are not saved automatically.'; return; }
+  try {
+    const kept = await loadLocal();
+    if (!kept) return;
+    project = openProject(saveProject(kept));
+    localSaved = 'Restored from this computer';
+    const target = await readKey('cloud');
+    if (target) cloud = { ...target, waiting: true, state: await target.handle.queryPermission({ mode: 'readwrite' }) === 'granted' ? 'saved' : 'ask' };
+    if (cloud?.state === 'saved') laterCloud();
+  } catch { localSaved = 'The last saved copy could not be opened.'; owner = false; }
+}
+
+// Repeated edits to one field count as a single undo step.
+function edit(next, key = null) {
+  if (!key || key !== lastEdit) past = [...past.slice(-49), project];
+  lastEdit = key;
+  project = { ...project, ...next };
+  touched();
+}
+const table = () => project.tables[tableAt];
+const slide = () => project.slides[slideAt];
+const setTable = (next, key) => edit({ tables: project.tables.map((t, i) => i === tableAt ? next : t) }, key);
+const setSlide = (next, key) => edit({ slides: project.slides.map((s, i) => i === slideAt ? { ...s, ...next } : s) }, key);
+const setItem = (id, next, key) => setSlide({ items: slide().items.map(item => item.id === id ? { ...item, ...next } : item) }, key);
+function addTables(list) {
+  const tables = [...project.tables];
+  for (const t of list) tables.push({ ...t, name: uniqueName(t.name, tables.map(x => x.name), 'Table', 31) });
+  if (tables.length > 50) throw new Error('A project can have up to 50 tables.');
+  edit({ tables });
+  tableAt = project.tables.length - list.length; pageAt = 0;
+}
+
+const toBase64 = blob => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+  reader.onerror = () => reject(new Error('The file could not be read.'));
+  reader.readAsDataURL(blob);
+});
+function mediaUrl(id, poster = false) {
+  const m = project.media[id], source = poster ? m.poster : m.data;
+  if (!urls.has(source)) urls.set(source, URL.createObjectURL(new Blob([Uint8Array.from(atob(source), c => c.charCodeAt(0))], { type: poster ? 'image/png' : m.type })));
+  return urls.get(source);
+}
+const picture = (source, w, h, type, draw) => new Promise(resolve => {
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  draw(canvas.getContext('2d'));
+  canvas.toBlob(resolve, type, .9);
+});
+async function readImage(file) {
+  if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type)) throw new Error('Choose a PNG, JPEG, GIF or WebP picture.');
+  if (file.size > MAX_IMAGE) throw new Error('Pictures can be up to 15 MB.');
+  let image;
+  try { image = await createImageBitmap(file); } catch { throw new Error('This picture could not be opened.'); }
+  // Older Office and Keynote versions cannot read WebP.
+  const blob = file.type === 'image/webp' ? await picture(image, image.width, image.height, 'image/png', c => c.drawImage(image, 0, 0)) : file;
+  return { name: file.name, type: blob.type, data: await toBase64(blob), w: image.width, h: image.height };
+}
+async function readVideo(file) {
+  if (file.type !== 'video/mp4') throw new Error('Choose an MP4 video. MP4 with H.264 plays on Windows, Mac and Linux.');
+  if (file.size > MAX_VIDEO) throw new Error('Videos can be up to 80 MB.');
+  const video = document.createElement('video'), url = URL.createObjectURL(file);
+  const media = { name: file.name, type: file.type, data: await toBase64(file), w: 1280, h: 720 };
+  video.muted = true; video.preload = 'auto'; video.src = url;
+  const ready = await new Promise(resolve => {
+    video.onloadeddata = () => { video.currentTime = Math.min(1, video.duration / 2 || 0); };
+    video.onseeked = () => resolve(true);
+    video.onerror = () => resolve(false);
+    setTimeout(resolve, 8000, false);
+  });
+  if (ready && video.videoWidth) {
+    media.w = video.videoWidth; media.h = video.videoHeight;
+    media.poster = await toBase64(await picture(video, media.w, media.h, 'image/png', c => c.drawImage(video, 0, 0)));
+  }
+  video.removeAttribute('src');
+  URL.revokeObjectURL(url);
+  return { media, playable: ready };
+}
+
+const svgNode = (tag, attributes, text) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+// Drawn in points, so text matches the size used in the exported files.
+function chartSvg(item, data, colors) {
+  const w = item.w * 72, h = item.h * 72, svg = svgNode('svg', { viewBox: `0 0 ${w} ${h}` });
+  const add = (tag, attributes, text) => { const node = svgNode(tag, attributes, text); svg.append(node); return node; };
+  const label = (text, x, y, size, anchor = 'middle', weight = 400) => add('text', { x, y, 'font-size': size, 'text-anchor': anchor, 'font-weight': weight, 'font-family': 'Arial, sans-serif', fill: colors.ink }, text);
+  const count = data.labels.length, across = item.kind === 'bar', line = item.kind === 'line', valued = count * data.series.length <= 12;
+  const all = data.series.flatMap(s => s.values).filter(v => v !== null);
+  const rough = Math.max(0, ...all) - Math.min(0, ...all) || 1, power = 10 ** Math.floor(Math.log10(rough / 4));
+  const gap = [1, 2, 5, 10].find(n => n * power * 4 >= rough) * power;
+  const low = Math.floor(Math.min(0, ...all) / gap) * gap, high = Math.ceil((Math.max(0, ...all) + (valued ? rough * .06 : 0)) / gap) * gap || gap;
+  const legend = data.series.length > 1, cut = (text, room) => text.length > room ? text.slice(0, Math.max(1, room - 1)) + '…' : text;
+  const left = across ? Math.min(w * .3, 14 + 7.5 * Math.max(...data.labels.map(l => l.length))) : valued ? 8 : 48;
+  const box = { x: left, y: 40, w: w - left - (across && valued ? 48 : 12), h: h - 40 - (legend ? 54 : 30) };
+  if (box.w < 20 || box.h < 20) return svg;
+  const spot = value => across ? box.x + (value - low) / (high - low) * box.w : box.y + box.h - (value - low) / (high - low) * box.h;
+  label(cut(data.title, Math.floor(w / 9)), w / 2, 22, 18, 'middle', 700);
+  if (!valued) for (let v = low; v <= high + gap / 2; v += gap) {
+    const at = spot(v), value = Number(v.toPrecision(12));
+    add('line', across ? { x1: at, x2: at, y1: box.y, y2: box.y + box.h, stroke: '#808080', 'stroke-width': .5 } : { x1: box.x, x2: box.x + box.w, y1: at, y2: at, stroke: '#808080', 'stroke-width': .5 });
+    across ? label(show(value), at, box.y + box.h + 16, 12) : label(show(value), box.x - 6, at + 4, 12, 'end');
+  }
+  const band = (across ? box.h : box.w) / count, n = data.series.length, thick = band / 1.6 / n, every = Math.ceil((across ? 16 : Math.max(46, 8 + 7.5 * Math.min(12, ...[Math.max(...data.labels.map(l => l.length))]))) / band);
+  data.labels.forEach((text, i) => {
+    if (i % every) return;
+    const middle = (i + .5) * band;
+    across ? label(cut(text, Math.floor((left - 8) / 7.5)), box.x - 8, box.y + middle + 5, 14, 'end') : label(cut(text, Math.floor(band * every / 7.5)), box.x + middle, box.y + box.h + 19, 14);
+  });
+  data.series.forEach((s, k) => {
+    const color = colors.series[k];
+    let path = '';
+    s.values.forEach((value, i) => {
+      if (value === null) return;
+      const start = (i + .5) * band + (k - n / 2) * thick, zero = spot(0), at = spot(value);
+      let mark, x, y;
+      if (line) {
+        x = box.x + (i + .5) * band; y = at;
+        path += (path && s.values[i - 1] != null ? 'L' : 'M') + x + ' ' + y;
+        mark = add('circle', { cx: x, cy: y, r: 4.5, fill: color });
+      } else {
+        mark = add('rect', { ...(across ? { x: Math.min(zero, at), y: box.y + start + .75, width: Math.abs(at - zero), height: Math.max(.5, thick - 1.5) }
+          : { x: box.x + start + .75, y: Math.min(zero, at), width: Math.max(.5, thick - 1.5), height: Math.abs(at - zero) }), fill: color });
+        x = across ? at : box.x + start + thick / 2; y = across ? box.y + start + thick / 2 : at;
+      }
+      mark.append(svgNode('title', {}, data.labels[i] + ', ' + s.name + ': ' + show(value)));
+      if (valued) across ? label(show(value), x + (value < 0 ? -5 : 5), y + 5, 14, value < 0 ? 'end' : 'start') : label(show(value), x, y + (value < 0 && !line ? 16 : -8), 14);
+    });
+    if (path) svg.insertBefore(svgNode('path', { d: path, fill: 'none', stroke: color, 'stroke-width': 2 }), svg.firstChild);
+    if (legend) {
+      const x = w / 2 + (k - n / 2) * Math.min(170, w / n);
+      add('rect', { x, y: h - 18, width: 11, height: 11, fill: color });
+      label(cut(s.name, 18), x + 17, h - 8, 14, 'start');
+    }
+  });
+  const zero = spot(0);
+  add('line', across ? { x1: zero, x2: zero, y1: box.y, y2: box.y + box.h, stroke: '#808080' } : { x1: box.x, x2: box.x + box.w, y1: zero, y2: zero, stroke: '#808080' });
+  return svg;
+}
+
+// Sizes use container units (100cqw is the slide width), so one drawing serves the editor, the show and print.
+const pt = size => size / 9.6 + 'cqw';
+function place(node, item) {
+  Object.assign(node.style, { left: item.x / WIDTH * 100 + '%', top: item.y / HEIGHT * 100 + '%', width: item.w / WIDTH * 100 + '%', height: item.h / HEIGHT * 100 + '%' });
+}
+function drawItem(item, playing = false) {
+  const node = document.createElement('div'), colors = palette(project.theme);
+  node.className = 'piece ' + item.type;
+  node.dataset.id = item.id;
+  place(node, item);
+  if (item.type === 'text') {
+    const color = colors[item.color], box = item.effect === 'box';
+    node.textContent = item.text;
+    Object.assign(node.style, { fontSize: pt(item.size), fontFamily: `"${item.font}", ${item.font === 'Arial' ? 'sans-serif' : 'serif'}`,
+      fontWeight: item.bold ? 700 : 400, fontStyle: item.italic ? 'italic' : 'normal', textAlign: item.align, color: box || item.effect === 'outline' ? colors.bg : color });
+    if (box) { node.style.background = color; node.classList.add('boxed'); }
+    if (item.effect === 'glow') node.style.textShadow = `0 0 ${pt(14)} ${color}99`;
+    if (item.effect === 'outline') node.style.webkitTextStroke = pt(1.5) + ' ' + color;
+  } else if (item.type === 'chart' || item.type === 'table') {
+    const data = item.type === 'chart' ? chartData(project, item) : slideTable(project, item);
+    node.style.color = colors.ink;
+    if (!data) { node.classList.add('empty'); node.textContent = 'Choose a table and columns'; }
+    else if (item.type === 'chart') node.append(chartSvg(item, data, colors));
+    else {
+      const grid = document.createElement('table');
+      grid.style.fontSize = pt(14);
+      [data.columns, ...data.rows].forEach((row, r) => {
+        const tr = grid.insertRow();
+        row.forEach((value, i) => {
+          const cell = document.createElement(r ? 'td' : 'th');
+          cell.textContent = value;
+          if (data.right[i]) cell.className = 'right';
+          tr.append(cell);
+        });
+      });
+      node.append(grid);
+    }
+  } else {
+    const media = project.media[item.media], still = item.type === 'image' || (media.poster && !playing);
+    const view = document.createElement(still ? 'img' : 'video');
+    view.src = mediaUrl(item.media, still && item.type === 'video');
+    if (still) { view.alt = describe(project, item); view.draggable = false; }
+    else { view.controls = playing; view.preload = 'metadata'; view.setAttribute('aria-label', describe(project, item)); }
+    node.append(view);
+  }
+  return node;
+}
+const drawSlideAt = (index, playing) => drawSlide(project.slides[index], playing);
+function drawSlide(slide, playing = false) {
+  const node = document.createElement('div');
+  node.className = 'canvas-slide';
+  node.style.background = palette(project.theme).bg;
+  node.append(...slide.items.map(item => drawItem(item, playing)));
+  return node;
+}
+
+export function builder({ element, action, text, toolbar, select, check, card, status, download, render, figures }) {
+  const attempt = task => async (...input) => {
+    try { status(''); await task(...input); } catch (error) { status(error.message || 'That did not work. Try again.', true); }
+  };
+  const field = (label, control) => element('label', 'field', label, control);
+  const redraw = focus => { render(); if (focus) document.querySelector(focus)?.focus({ preventScroll: true }); };
+  const button = (label, task, primary) => action(label, attempt(task), primary);
+  const named = (control, label) => { control.setAttribute('aria-label', label); return control; };
+  function pickFile(label, accept, task) {
+    const input = element('input', 'visually-hidden');
+    input.type = 'file'; input.accept = accept; input.tabIndex = -1;
+    input.setAttribute('aria-label', label);
+    input.onchange = attempt(async () => { const file = input.files[0]; input.value = ''; if (file) await task(file); });
+    return element('span', '', input, action(label, () => input.click()));
+  }
+  const fileName = extension => (project.title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'presentation').replace(/\s+/g, '-') + extension;
+
+  function busy(label, task, primary) {
+    const b = button(label, async () => {
+      b.disabled = true;
+      status('Preparing ' + label + '…');
+      try { await task(); status(label + ' is ready.'); } finally { b.disabled = false; }
+    }, primary);
+    return b;
+  }
+  const iconed = (node, name) => { node.prepend(icon(name)); return node; };
+  // An icon alone still needs words for screen readers and a tooltip for everyone else.
+  const iconButton = (name, label, task) => { const b = iconed(button('', task), name); b.classList.add('icon'); b.title = label; return named(b, label); };
+  function menu(label, name, ...items) {
+    const summary = iconed(element('summary', 'action', label), name), list = element('div', 'menu-list', ...items);
+    list.addEventListener('click', event => { if (event.target.closest('button')) closeMenus(); });
+    return element('details', 'menu', summary, list);
+  }
+  const undo = iconButton('undo-2', 'Undo', () => {
+    project = past.at(-1); past = past.slice(0, -1); lastEdit = null; chosen = null; touched();
+    slideAt = Math.min(slideAt, project.slides.length - 1);
+    tableAt = Math.max(0, Math.min(tableAt, project.tables.length - 1));
+    redraw();
+  });
+  undo.disabled = !past.length;
+  const changed = () => { undo.disabled = !past.length; };
+  const replacing = 'This replaces the presentation that is open now. Save it first if you want to keep it. Continue?';
+  const saveFile = () => download(fileName('.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
+  const kinds = [{ description: 'Open Knots presentation', accept: { 'application/json': ['.json'] } }];
+  // Closing the file window is a choice, not an error.
+  const picking = async open => { try { return await open(); } catch (error) { if (error.name === 'AbortError') return null; throw error; } };
+  const saving = element('div', 'saving');
+  async function openCloudFile(target) {
+    const file = await target.handle.getFile();
+    if (file.size > MAX_PROJECT) throw new Error('This project file is too large.');
+    replaceProject(openProject(await file.text()), { handle: target.handle, seen: file.lastModified, state: 'saved', time: clock() });
+    redraw();
+  }
+  announce = () => {
+    const parts = [iconed(element('span', 'saved', localSaved || 'Your work saves on this computer as you go.'), 'save')];
+    if (!cloudSupported()) parts.push(element('span', '', 'Cloud copy: use Save project and put the file in your Google Drive, OneDrive or Dropbox folder. Chrome and Edge can do this by themselves.'));
+    else if (!cloud) parts.push(button('Keep a cloud copy', async () => {
+      const handle = await picking(() => showSaveFilePicker({ suggestedName: fileName('.open-knots.json'), types: kinds }));
+      if (!handle) return;
+      cloud = { handle, state: 'saved', waiting: true };
+      await keepCloud(true);
+    }), button('Open cloud copy', async () => {
+      const picked = await picking(() => showOpenFilePicker({ types: kinds }));
+      if (!picked || !confirm(replacing)) return;
+      if (await picked[0].requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('Allow editing so your changes can be saved back to this file.');
+      await openCloudFile({ handle: picked[0] });
+    }), element('span', '', 'Pick your Google Drive, OneDrive or Dropbox folder.'));
+    else {
+      const { name } = cloud.handle;
+      parts.push(element('span', '', { saved: cloud.waiting ? 'Cloud copy: saving to ' + name + '…' : 'Cloud copy: saved to ' + name + (cloud.time ? ' at ' + cloud.time : ''),
+        ask: 'Cloud copy is paused until you allow it again.', failed: 'Cloud copy could not be saved. It will try again.',
+        conflict: name + ' was changed somewhere else. Your work here is safe on this computer.' }[cloud.state]));
+      if (cloud.state === 'ask') parts.push(button('Resume cloud copy', async () => {
+        if (await cloud.handle.requestPermission({ mode: 'readwrite' }) === 'granted') { cloud.state = 'saved'; await keepCloud(); }
+      }));
+      if (cloud.state === 'conflict') parts.push(button('Open the other version', () => confirm(replacing) && openCloudFile(cloud)), button('Keep mine', () => keepCloud(true)));
+      parts.push(button('Stop cloud copy', async () => { cloud = null; await writeKey('cloud', null); announce(); }));
+    }
+    saving.replaceChildren(...parts);
+  };
+  announce();
+  const title = named(element('input', 'deck-title'), 'Presentation title');
+  title.value = project.title; title.maxLength = 80; title.spellcheck = false;
+  title.oninput = () => { edit({ title: title.value }, 'title'); changed(); };
+  const openFile = pickFile('Open project', '.json,application/json', async file => {
+    if (file.size > MAX_PROJECT) throw new Error('This project file is too large.');
+    const next = openProject(await file.text());
+    if (!confirm(replacing)) return;
+    replaceProject(next);
+    redraw();
+  });
+  iconed(openFile.lastChild, 'folder-open');
+  const steps = element('div', 'segmented', ...[['data', 'Data', 'sheet'], ['slides', 'Slides', 'presentation'], ['export', 'Share', 'share-2']].map(([key, label, name]) => {
+    const b = iconed(action(label, () => { step = key; status(''); redraw(`[data-step=${key}]`); }), name);
+    b.dataset.step = key;
+    b.setAttribute('aria-pressed', String(step === key));
+    return b;
+  }));
+  const top = element('div', 'builder-bar', element('h1', 'visually-hidden', 'Builder'),
+    element('div', 'bar-start', menu('File', 'file-text',
+      iconed(button('New presentation', () => { if (confirm(replacing)) { replaceProject(sampleProject()); redraw(); } }), 'file-plus-2'),
+      openFile, iconed(button('Save project', saveFile), 'save')), title), steps,
+    element('div', 'bar-end', undo, iconed(action('Present', present, true), 'play')));
+
+  function present() {
+    closeMenus();
+    const dialog = element('dialog', 'theater'), screen = element('div', 'projection-slide'), counter = element('span');
+    const cover = element('div', 'cover');
+    let index = slideAt;
+    cover.hidden = true;
+    counter.setAttribute('aria-live', 'polite');
+    const paint = () => { screen.replaceChildren(drawSlideAt(index, true)); counter.textContent = (index + 1) + ' / ' + project.slides.length; };
+    function go(act) {
+      if (act === 'black' || act === 'white') {
+        cover.hidden = !cover.hidden && cover.dataset.shade === act;
+        cover.dataset.shade = act;
+        return;
+      }
+      cover.hidden = true;
+      const next = stepIndex(index, act, project.slides.length);
+      if (next !== index) { index = next; paint(); }
+    }
+    dialog.onkeydown = event => {
+      const act = keyAction(event);
+      if (act) { event.preventDefault(); go(act); }
+    };
+    const player = element('div', 'player', screen, cover, toolbar(action('← Previous', () => go('previous')), counter, action('Next →', () => go('next')), action('Exit', () => dialog.close())));
+    player.tabIndex = -1;
+    dialog.setAttribute('aria-label', 'Presentation');
+    dialog.append(player);
+    dialog.onclose = () => { dialog.remove(); top.querySelector('.primary')?.focus(); };
+    document.body.append(dialog);
+    dialog.showModal();
+    player.focus();
+    player.requestFullscreen?.().catch(() => {});
+    paint();
+  }
+
+  function dataStep() {
+    const paste = element('textarea', 'speaker');
+    paste.rows = 4; paste.placeholder = 'Copy cells in Excel or Google Sheets, then paste them here.';
+    const sources = card(element('h2', '', 'Add a table'),
+      text('Use synthetic or already public figures. Files stay on this device.', 'callout'),
+      field('Paste cells', paste),
+      toolbar(button('Add pasted table', () => { addTables([makeTable('Pasted table', parseDelimited(paste.value))]); redraw(); }, true),
+        pickFile('Open CSV or Excel', '.csv,.tsv,.txt,.xlsx', async file => {
+          if (file.size > 10e6) throw new Error('Data files can be up to 10 MB.');
+          const name = file.name.replace(/\.[^.]+$/, '');
+          if (/\.(csv|tsv|txt)$/i.test(file.name)) {
+            let words;
+            try { words = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); } catch { throw new Error('Save this file as “CSV UTF-8” and open it again.'); }
+            addTables([makeTable(name, parseDelimited(words))]);
+          } else addTables(await readWorkbook(await file.arrayBuffer()));
+          redraw();
+        }),
+        button('Use Studio figures', () => { addTables(figures()); redraw(); })));
+    if (!project.tables.length) return [element('div', 'builder builder-data', sources)];
+    const t = table();
+    const options = t.columns.map(name => [name, name]);
+    const choice = (label, list, first) => { const node = select(label, list, first ?? list[0]?.[0], () => {}); return { node, get value() { return node.querySelector('select').value; } }; };
+    const numeric = t.columns.find((_, i) => t.rows.some(row => typeof row[i] === 'number')) ?? t.columns[0];
+    const sortBy = choice('Column', options), sortHow = choice('Order', [['up', 'A to Z, low to high'], ['down', 'Z to A, high to low']]);
+    const filterBy = choice('Column', options), filterHow = choice('Rule', Object.entries(FILTERS)), filterTo = element('input', 'action');
+    const groupBy = choice('One row for each', options), groupHow = choice('Show', Object.entries(TOTALS)), groupOf = choice('Of', options, numeric);
+    const stack = choice('Column to keep', options);
+    const tool = (title, hint, ...controls) => element('details', 'tool', element('summary', '', title), text(hint), ...controls);
+    const tools = card(element('h2', '', 'Shape this table'),
+      tool('Sort', 'Reorders this table.', sortBy.node, sortHow.node, button('Sort rows', () => { setTable(sortRows(table(), sortBy.value, sortHow.value === 'down')); redraw(); })),
+      tool('Filter', 'Makes a new table with only the matching rows.', filterBy.node, filterHow.node, field('Value', filterTo),
+        button('Keep matching rows', () => { addTables([{ ...filterRows(table(), filterBy.value, filterHow.value, filterTo.value), name: t.name + ' filtered' }]); redraw(); })),
+      tool('Group and total', 'Makes a new table with one total for each group.', groupBy.node, groupHow.node, groupOf.node,
+        button('Make totals', () => { addTables([{ ...groupRows(table(), groupBy.value, groupHow.value, groupOf.value), name: t.name + ' totals' }]); redraw(); })),
+      tool('Columns into rows', 'Makes a new table with one figure per row. Power BI and pivot tables work best with this shape.', stack.node,
+        button('Turn columns into rows', () => { addTables([{ ...columnsToRows(table(), stack.value), name: t.name + ' rows' }]); redraw(); })));
+
+    const pages = Math.max(1, Math.ceil(t.rows.length / PAGE));
+    pageAt = Math.min(pageAt, pages - 1);
+    const grid = element('table', 'sheet'), header = element('tr');
+    const swapColumns = change => { setTable({ ...table(), columns: change(table().columns), rows: table().rows.map(change) }); redraw(); };
+    t.columns.forEach((name, i) => {
+      const input = named(element('input'), 'Column ' + (i + 1) + ' name');
+      input.value = name;
+      input.onchange = attempt(() => {
+        const next = uniqueName(input.value, table().columns.filter((_, j) => j !== i), 'Column ' + (i + 1));
+        edit(renameColumn(project, t.name, name, next)); redraw();
+      });
+      const left = named(action('←', () => swapColumns(list => move(list, i, i - 1))), 'Move ' + name + ' left'),
+        right = named(action('→', () => swapColumns(list => move(list, i, i + 1))), 'Move ' + name + ' right'),
+        gone = named(action('×', () => swapColumns(list => list.filter((_, j) => j !== i))), 'Delete column ' + name);
+      left.disabled = i === 0; right.disabled = i === t.columns.length - 1; gone.disabled = t.columns.length === 1;
+      const cell = element('th', '', input, element('span', 'mini', left, right, gone));
+      cell.scope = 'col';
+      header.append(cell);
+    });
+    header.append(element('th', '', 'Row'));
+    grid.append(element('thead', '', header));
+    const body = element('tbody');
+    t.rows.slice(pageAt * PAGE, (pageAt + 1) * PAGE).forEach((row, k) => {
+      const r = pageAt * PAGE + k, line = element('tr');
+      row.forEach((value, i) => {
+        const input = named(element('input', typeof value === 'number' ? 'right' : ''), t.columns[i] + ', row ' + (r + 1));
+        input.value = value ?? '';
+        input.onchange = () => {
+          setTable({ ...table(), rows: table().rows.map((old, j) => j === r ? old.with(i, cellValue(input.value)) : old) }, 'cell' + tableAt + '-' + r + '-' + i);
+          input.className = typeof cellValue(input.value) === 'number' ? 'right' : '';
+          changed();
+        };
+        line.append(element('td', '', input));
+      });
+      const up = named(action('↑', () => { setTable({ ...table(), rows: move(table().rows, r, r - 1) }); redraw(); }), 'Move row ' + (r + 1) + ' up'),
+        down = named(action('↓', () => { setTable({ ...table(), rows: move(table().rows, r, r + 1) }); redraw(); }), 'Move row ' + (r + 1) + ' down'),
+        gone = named(action('×', () => { setTable({ ...table(), rows: table().rows.filter((_, j) => j !== r) }); redraw(); }), 'Delete row ' + (r + 1));
+      up.disabled = r === 0; down.disabled = r === t.rows.length - 1;
+      line.append(element('td', 'mini', up, down, gone));
+      body.append(line);
+    });
+    grid.append(body);
+    const previous = action('Previous rows', () => { pageAt--; redraw(); }), next = action('Next rows', () => { pageAt++; redraw(); });
+    previous.disabled = pageAt === 0; next.disabled = pageAt === pages - 1;
+    const title = element('input', 'action');
+    title.value = t.name; title.maxLength = 31;
+    title.onchange = attempt(() => {
+      const name = uniqueName(title.value, project.tables.filter(x => x !== table()).map(x => x.name), 'Table', 31);
+      edit({ tables: project.tables.map((x, i) => i === tableAt ? { ...x, name } : x),
+        slides: project.slides.map(s => ({ ...s, items: s.items.map(item => item.table === t.name ? { ...item, table: name } : item) })) });
+      redraw();
+    });
+    const addRow = button('Add row', () => { if (table().rows.length >= MAX_ROWS) throw new Error('This table is full.'); setTable({ ...table(), rows: [...table().rows, table().columns.map(() => null)] }); pageAt = Infinity; redraw(); });
+    const addColumn = button('Add column', () => {
+      if (table().columns.length >= MAX_COLUMNS) throw new Error('This table is full.');
+      setTable({ ...table(), columns: [...table().columns, uniqueName('New column', table().columns, 'New column')], rows: table().rows.map(row => [...row, null]) }); redraw();
+    });
+    return [element('div', 'builder builder-data', element('div', 'builder-side', sources, tools), card(
+      element('div', 'toolbar', select('Table', project.tables.map((x, i) => [String(i), x.name]), String(tableAt), value => { tableAt = Number(value); pageAt = 0; redraw(); }), field('Table name', title)),
+      element('div', 'table-wrap', grid),
+      toolbar(addRow, addColumn, action('Delete table', () => { edit({ tables: project.tables.filter((_, i) => i !== tableAt) }); tableAt = 0; redraw(); }),
+        ...(pages > 1 ? [previous, text('Rows ' + (pageAt * PAGE + 1) + ' to ' + Math.min(t.rows.length, (pageAt + 1) * PAGE) + ' of ' + t.rows.length, 'hint'), next] : []))))];
+  }
+
+  function slidesStep() {
+    const stage = element('div', 'stage'), film = element('div', 'slides-strip'), panel = element('aside', 'builder-panel');
+    panel.setAttribute('aria-label', 'Properties');
+    const item = () => slide().items.find(x => x.id === chosen);
+    const thumb = i => { const shot = element('span', 'thumb', drawSlideAt(i)); shot.setAttribute('aria-hidden', 'true'); shot.inert = true; return shot; };
+    function paint() {
+      const focused = stage.contains(document.activeElement);
+      const drawn = drawSlideAt(slideAt);
+      for (const node of drawn.children) {
+        const it = slide().items.find(x => x.id === node.dataset.id);
+        node.tabIndex = 0; node.setAttribute('role', 'button');
+        node.setAttribute('aria-label', it.type + ': ' + describe(project, it).slice(0, 200));
+        node.setAttribute('aria-pressed', String(it.id === chosen));
+        if (it.id === chosen) node.append(element('i', 'grip'));
+      }
+      stage.replaceChildren(drawn);
+      film.children[slideAt]?.querySelector('.thumb').replaceWith(thumb(slideAt));
+      if (focused) stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+      changed();
+    }
+    const choose = id => { if (chosen !== id) { chosen = id; lastEdit = null; inspect(); } paint(); };
+    const ratio = it => it.type === 'image' || it.type === 'video' ? it.h / it.w : 0;
+    const limit = (v, low, high) => Math.min(high, Math.max(low, v));
+    const placed = (it, x, y) => ({ x: limit(x, .3 - it.w, WIDTH - .3), y: limit(y, .3 - it.h, HEIGHT - .3) });
+    // Edges and centres settle on the slide's margins and centre lines when they come close.
+    const snap = (at, size, full) => {
+      const found = [[.7, 0], [full / 2 - size / 2, full / 2], [full - .7 - size, 0], [0, 0], [full - size, 0]].find(([to]) => Math.abs(at - to) < .1);
+      return found ? { at: found[0], line: found[1] } : { at, line: 0 };
+    };
+    function guides(x, y) {
+      stage.querySelectorAll('.guide').forEach(node => node.remove());
+      const draw = (kind, side, at, full) => { const line = element('i', 'guide ' + kind); line.style[side] = at / full * 100 + '%'; stage.firstChild.append(line); };
+      if (x) draw('down', 'left', x, WIDTH);
+      if (y) draw('across', 'top', y, HEIGHT);
+    }
+    const sized = (it, w, h) => { const wide = limit(w, .4, WIDTH * 1.5); return { w: wide, h: ratio(it) ? wide * ratio(it) : limit(h, .3, HEIGHT * 1.5) }; };
+    stage.onpointerdown = event => {
+      const node = event.target.closest('.piece');
+      if (!node) { chosen = null; inspect(); paint(); return; }
+      event.preventDefault();
+      const grip = event.target.className === 'grip', start = slide().items.find(x => x.id === node.dataset.id);
+      choose(start.id);
+      stage.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+      stage.setPointerCapture(event.pointerId);
+      const scale = WIDTH / stage.clientWidth, key = 'drag' + event.timeStamp;
+      stage.onpointermove = moveEvent => {
+        const dx = (moveEvent.clientX - event.clientX) * scale, dy = (moveEvent.clientY - event.clientY) * scale;
+        if (Math.hypot(dx, dy) < .04 && lastEdit !== key) return;
+        if (grip) setItem(start.id, sized(start, start.w + dx, start.h + dy), key);
+        else {
+          const x = snap(start.x + dx, start.w, WIDTH), y = snap(start.y + dy, start.h, HEIGHT);
+          setItem(start.id, placed(start, x.at, y.at), key);
+          guides(x.line, y.line);
+        }
+        place(stage.querySelector('[aria-pressed=true]'), item());
+      };
+      stage.onpointerup = stage.onpointercancel = () => { stage.onpointermove = stage.onpointerup = stage.onpointercancel = null; if (lastEdit === key) { paint(); inspect(); } };
+    };
+    stage.addEventListener('focusin', event => { const node = event.target.closest('.piece'); if (node && node.dataset.id !== chosen) choose(node.dataset.id); });
+    stage.onkeydown = event => {
+      const it = item(), step = { ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1] }[event.key];
+      if (!it) return;
+      if (step) {
+        event.preventDefault();
+        setItem(it.id, event.shiftKey ? sized(it, it.w + step[0] + (ratio(it) ? step[1] : 0), it.h + step[1]) : placed(it, it.x + step[0], it.y + step[1]), 'keys' + it.id);
+        paint();
+      } else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); remove(); }
+    };
+    const remove = () => { setSlide({ items: slide().items.filter(x => x.id !== chosen) }); chosen = null; inspect(); paint(); };
+    const add = next => { setSlide({ items: [...slide().items, next] }); chosen = next.id; redraw('.stage [aria-pressed=true]'); };
+    function addMedia(media, type) {
+      if (Object.values({ ...project.media, new: media }).reduce((sum, m) => sum + m.data.length * .75, 0) > MAX_MEDIA) throw new Error('Pictures and videos in one project can add up to 120 MB.');
+      const id = newId(), fit = Math.min(8 / media.w, 5 / media.h), w = media.w * fit, h = media.h * fit;
+      edit({ media: { ...project.media, [id]: media } });
+      add({ id: newId(), type, media: id, alt: '', x: (WIDTH - w) / 2, y: (HEIGHT - h) / 2, w, h });
+    }
+    const needTable = type => { if (!project.tables.length) throw new Error('Add a table in Data first.'); add(dataItem(type, table())); };
+
+    // One control bound to one property. Typing redraws the slide and leaves the panel alone.
+    function inspect() {
+      const it = item();
+      panel.replaceChildren();
+      if (!it) {
+        const swatches = element('div', 'swatches', ...Object.keys(themes).map(name => {
+          const b = action(name, () => { edit({ theme: name }); redraw('.swatches [aria-pressed=true]'); }), { bg, accent, second } = palette(name);
+          const chip = element('span', 'chip', element('i'), element('i'));
+          chip.style.background = bg; chip.children[0].style.background = accent; chip.children[1].style.background = second;
+          b.prepend(chip);
+          b.setAttribute('aria-pressed', String(project.theme === name));
+          return b;
+        }));
+        panel.append(element('section', 'panel-body', element('h2', '', 'Presentation'), element('div', 'field', 'Color theme', swatches),
+          element('div', 'tips', element('strong', '', 'Editing'), element('ul', '', element('li', '', 'Click anything on the slide to change it.'),
+            element('li', '', 'Drag to move. Pull the corner to resize.'), element('li', '', 'Arrow keys move, Shift and arrow keys resize, Delete removes.')))));
+        return;
+      }
+      const bind = (key, value) => { setItem(it.id, { [key]: value }, key + it.id); paint(); };
+      const typed = (label, key, area) => {
+        const input = element(area ? 'textarea' : 'input', area ? 'speaker' : 'action');
+        if (area) input.rows = 3;
+        input.maxLength = area ? 5000 : key === 'title' ? 200 : 500; input.value = item()[key];
+        input.oninput = () => bind(key, input.value);
+        return field(label, input);
+      };
+      const segment = (key, options) => {
+        const row = element('div', 'segmented', ...options.map(([value, title, name]) => {
+          const b = iconButton(name, title, () => { bind(key, value ?? !item()[key]); mark(); });
+          return b;
+        }));
+        const mark = () => options.forEach(([value], i) => row.children[i].setAttribute('aria-pressed', String(value === undefined ? item()[key] : item()[key] === value)));
+        mark();
+        return row;
+      };
+      const pickOne = (label, key, options) => select(label, options, it[key], value => bind(key, value));
+      const controls = [];
+      if (it.type === 'text') {
+        const size = element('input', 'action');
+        size.type = 'number'; size.min = 8; size.max = 200; size.value = it.size;
+        size.oninput = () => { if (size.value >= 8 && size.value <= 200) bind('size', Number(size.value)); };
+        const colors = palette(project.theme);
+        const inks = element('div', 'inks', ...Object.entries(COLORS).map(([key, label]) => {
+          const b = named(action('', () => { bind('color', key); [...inks.children].forEach(x => x.setAttribute('aria-pressed', String(x === b))); }), label + ' color');
+          b.style.background = colors[key]; b.title = label;
+          b.setAttribute('aria-pressed', String(it.color === key));
+          return b;
+        }));
+        controls.push(typed('Words', 'text', true),
+          element('div', 'pair', pickOne('Font', 'font', FONTS.map(f => [f, f])), field('Size', size)),
+          element('div', 'row', segment('bold', [[undefined, 'Bold', 'bold']]), segment('italic', [[undefined, 'Italic', 'italic']]),
+            segment('align', [['left', 'Align left', 'align-left'], ['center', 'Align center', 'align-center'], ['right', 'Align right', 'align-right']])),
+          element('div', 'pair', element('div', 'field', 'Color', inks), pickOne('Effect', 'effect', Object.entries(EFFECTS))));
+      } else if (it.type === 'chart' || it.type === 'table') {
+        controls.push(select('Table', project.tables.map(t => [t.name, t.name]), it.table, name => {
+          const { table: next, label, values } = dataItem(it.type, project.tables.find(t => t.name === name));
+          setItem(it.id, { table: next, ...(it.type === 'chart' && { label, values }) }); inspect(); paint();
+        }));
+        const source = project.tables.find(t => t.name === it.table);
+        if (it.type === 'chart' && source) {
+          const boxes = source.columns.filter((_, i) => source.rows.some(row => typeof row[i] === 'number')).map(name => {
+            const box = check(name, checked => {
+              const values = checked ? [...item().values, name] : item().values.filter(v => v !== name);
+              if (values.length > MAX_SERIES) { box.firstChild.checked = false; return status('A chart stays readable with up to three columns. Add a second chart for more.', true); }
+              bind('values', source.columns.filter(c => values.includes(c)));
+            });
+            box.firstChild.checked = it.values.includes(name);
+            return box;
+          });
+          controls.push(pickOne('Chart', 'kind', Object.entries(CHARTS)), pickOne('Labels', 'label', source.columns.map(c => [c, c])),
+            element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'));
+        }
+      } else {
+        controls.push(typed('Description for people who cannot see it', 'alt'));
+        if (it.type === 'image') controls.push(button('Fill the slide', async () => {
+          const media = project.media[it.media];
+          const image = await createImageBitmap(await (async () => new Blob([Uint8Array.from(atob(media.data), c => c.charCodeAt(0))], { type: media.type }))());
+          const w = Math.min(image.width, image.height * WIDTH / HEIGHT), h = w * HEIGHT / WIDTH, type = media.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+          const out = Math.min(1920, Math.round(w)), high = Math.round(out * HEIGHT / WIDTH);
+          const blob = await picture(image, out, high, type, c => c.drawImage(image, (image.width - w) / 2, (image.height - h) / 2, w, h, 0, 0, out, high));
+          const id = newId(), next = { ...it, media: id, x: 0, y: 0, w: WIDTH, h: HEIGHT };
+          edit({ media: { ...project.media, [id]: { name: media.name, type, data: await toBase64(blob), w: out, h: high } },
+            slides: project.slides.map((s, i) => i === slideAt ? { ...s, items: [next, ...s.items.filter(x => x.id !== it.id)] } : s) });
+          paint();
+        }));
+      }
+      const at = () => slide().items.findIndex(x => x.id === it.id), shift = to => { setSlide({ items: move(slide().items, at(), to) }); paint(); };
+      // Numbers give a way to place things without dragging.
+      const measure = (label, key) => {
+        const input = element('input', 'action');
+        input.type = 'number'; input.step = .1; input.value = Math.round(it[key] * 100) / 100;
+        input.onchange = () => {
+          const value = Number(input.value), now = item();
+          if (input.value !== '') setItem(it.id, key === 'x' ? placed(now, value, now.y) : key === 'y' ? placed(now, now.x, value) :
+            key === 'w' ? sized(now, value, now.h) : sized(now, ratio(now) ? value / ratio(now) : now.w, value), key + it.id);
+          paint(); inspect();
+        };
+        return field(label, input);
+      };
+      panel.append(element('section', 'panel-body', element('div', 'panel-head', element('h2', '', { text: 'Text', chart: 'Chart', table: 'Data table', image: 'Picture', video: 'Video' }[it.type]),
+        element('span', 'icons', iconButton('bring-to-front', 'Bring to front', () => shift(slide().items.length - 1)), iconButton('send-to-back', 'Send to back', () => shift(0)),
+          iconButton('copy', 'Duplicate', () => add({ ...item(), id: newId(), x: it.x + .3, y: it.y + .3 })), iconButton('trash-2', 'Delete', remove))), ...controls,
+        element('details', 'tool', element('summary', '', 'Position and size'), element('div', 'pair', measure('Left (in)', 'x'), measure('Top (in)', 'y')),
+          element('div', 'pair', measure('Width (in)', 'w'), measure('Height (in)', 'h')))));
+    }
+
+    project.slides.forEach((_, i) => {
+      const b = named(action('', () => { slideAt = i; chosen = null; redraw('.slides-strip [aria-pressed=true]'); }), 'Slide ' + (i + 1));
+      b.append(element('span', 'number', String(i + 1)), thumb(i));
+      b.setAttribute('aria-pressed', String(i === slideAt));
+      b.draggable = true;
+      b.ondragstart = event => event.dataTransfer.setData('text/plain', String(i));
+      b.ondragover = event => event.preventDefault();
+      b.ondrop = event => { event.preventDefault(); const from = Number(event.dataTransfer.getData('text/plain')); if (project.slides[from] && from !== i) { slideAt = from; reorder(i); } };
+      film.append(b);
+    });
+    const focusSlide = () => redraw('.slides-strip [aria-pressed=true]');
+    const reorder = to => { edit({ slides: move(project.slides, slideAt, to) }); slideAt = to; focusSlide(); };
+    const insert = next => { if (project.slides.length >= 200) throw new Error('A presentation can have up to 200 slides.'); edit({ slides: project.slides.toSpliced(slideAt + 1, 0, next) }); slideAt++; chosen = null; focusSlide(); };
+    const earlier = iconButton('chevron-up', 'Move slide earlier', () => reorder(slideAt - 1)), later = iconButton('chevron-down', 'Move slide later', () => reorder(slideAt + 1)),
+      gone = iconButton('trash-2', 'Delete slide', () => { edit({ slides: project.slides.filter((_, i) => i !== slideAt) }); slideAt = Math.max(0, slideAt - 1); chosen = null; focusSlide(); });
+    earlier.disabled = slideAt === 0; later.disabled = slideAt === project.slides.length - 1; gone.disabled = project.slides.length === 1;
+    const layouts = Object.entries(LAYOUTS).filter(([, make]) => make(table())).map(([name, make]) => {
+      const b = button(name, () => insert({ notes: '', items: make(table()) }));
+      const shot = element('span', 'thumb', drawSlide({ items: make(table()) }));
+      shot.inert = true;
+      b.prepend(shot);
+      return b;
+    });
+    const styles = Object.keys(TEXT_STYLES).map(name => {
+      const b = button(name, () => add(textItem(name, { x: 1 + slide().items.length % 5 * .3, y: 1 + slide().items.length % 5 * .5 })));
+      b.classList.add('style-' + name.toLowerCase().replace(' ', '-'));
+      return b;
+    });
+    const newSlide = menu('New slide', 'plus', ...layouts), addPicture = pickFile('Picture', 'image/png,image/jpeg,image/gif,image/webp', async file => addMedia(await readImage(file), 'image')),
+      addVideo = pickFile('Video', 'video/mp4', async file => {
+        status('Reading video…');
+        const { media, playable } = await readVideo(file);
+        addMedia(media, 'video');
+        status(playable ? '' : 'Video added, but this browser cannot show a preview. For the widest support, save it as MP4 with H.264 video.');
+      });
+    newSlide.classList.add('layouts'); iconed(addPicture.lastChild, 'image'); iconed(addVideo.lastChild, 'video');
+    const notes = element('textarea', 'speaker');
+    notes.rows = 2; notes.maxLength = 5000; notes.value = slide().notes; notes.placeholder = 'What you want to say. Only you see this; it goes into PowerPoint notes.';
+    notes.oninput = () => { setSlide({ notes: notes.value }, 'notes' + slideAt); changed(); };
+    inspect(); paint();
+    // Keep the open slide in view in a long deck without moving the page.
+    requestAnimationFrame(() => { const now = film.children[slideAt]; if (now) film.scrollTo({ top: now.offsetTop - film.clientHeight / 2 + now.offsetHeight / 2, left: now.offsetLeft - film.clientWidth / 2 + now.offsetWidth / 2 }); });
+    return [element('div', 'builder', element('section', 'strip-side', newSlide, film,
+      element('div', 'icons', earlier, later, iconButton('copy', 'Duplicate slide', () => insert({ ...slide(), items: slide().items.map(x => ({ ...x, id: newId() })) })), gone)),
+    element('section', 'canvas-side', element('div', 'insert-bar', menu('Text', 'type', ...styles), addPicture, addVideo,
+      iconed(button('Chart', () => needTable('chart')), 'chart-column'), iconed(button('Table', () => needTable('table')), 'table')), stage, field('Presenter notes', notes)), panel)];
+  }
+
+  function exportStep() {
+    const way = (name, works, limits, control) => card(element('h2', '', name), text(works), text(limits, 'hint'), toolbar(control));
+    const print = busy('PDF', async () => {
+      const pages = element('div', 'print-deck', ...project.slides.map((_, i) => drawSlideAt(i)));
+      document.body.append(pages);
+      await Promise.all([...pages.querySelectorAll('img')].map(image => image.decode().catch(() => {})));
+      addEventListener('afterprint', () => pages.remove(), { once: true });
+      window.print();
+    });
+    return [element('div', 'builder ways',
+      way('PowerPoint (.pptx)', 'For PowerPoint, Keynote, LibreOffice Impress and Google Slides. Words, charts and tables stay editable, and videos are inside the file.',
+        'Google Slides may drop embedded videos or turn charts into pictures. Add videos there from Google Drive.',
+        busy('PowerPoint', async () => download(fileName('.pptx'), await makePowerPoint(project)), true)),
+      way('Excel (.xlsx)', 'For Excel, Google Sheets, Numbers, LibreOffice Calc and Power BI. Each table is a sheet with a named table, and each slide is a sheet with its words, pictures and live charts.',
+        'Spreadsheets cannot play video, so its first picture is used. Google Sheets may leave out words and pictures placed over cells.',
+        busy('Excel', async () => download(fileName('.xlsx'), await makeWorkbook(project)), true)),
+      way('Power BI', 'In Power BI choose Get data, then Excel workbook, open the Excel file and tick the tables named Table_1, Table_2 and so on.',
+        'Power BI takes the data and builds its own visuals. Words, pictures and video do not carry over. Power BI Desktop runs on Windows only, so on Mac and Linux upload the file to Power BI in a browser.',
+        busy('Excel for Power BI', async () => download(fileName('.xlsx'), await makeWorkbook({ ...project, slides: [] })))),
+      way('CSV', 'One plain table that almost any data app can open.', 'Saves the table selected in Data. Words, charts and media are left out.',
+        button('CSV', () => { if (!project.tables.length) throw new Error('Add a table in Data first.'); download(fileName('-' + table().name.replace(/[^\p{L}\p{N}]+/gu, '-') + '.csv'), new Blob([toCsv(table())], { type: 'text/csv;charset=utf-8' })); })),
+      way('PDF', 'Looks the same on every computer and prints well.', 'Choose Save as PDF, landscape, no margins, and turn on background graphics. Videos appear as pictures.', print),
+      way('Project file', 'Keep this to edit later in Open Knots on Windows, Mac or Linux.', 'Holds your tables, slides, pictures and videos. Store it as privately as the data inside it.',
+        button('Project file', saveFile)))];
+  }
+  return [top, saving, ...{ data: dataStep, slides: slidesStep, export: exportStep }[step]()];
+}

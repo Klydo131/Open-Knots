@@ -5,9 +5,11 @@ node_modules/
 *.json
 !package.json
 !package-lock.json
+!/.claude/settings.json
 /private/
 /artifacts/
 *.log
 *.png
+!/web/icon-*.png
 *.key
 /dist/

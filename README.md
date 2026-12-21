@@ -14,6 +14,43 @@ Use a supported, patched Node runtime. From this folder run `node --test` and `n
 4. Use Notes for suggested talking points. Custom notes are optional in PowerPoint. The PowerPoint version uses a consistent editable layout, 2D charts, text for incomplete data and no embedded chart for suppressed values. Use PDF for closer visual fidelity and 4K PNG for a single slide. The Philippines map uses six office points and an extruded Natural Earth outline. It is independent of register totals and excluded from exports.
 5. In the server edition, use the side panel Review tab to create a snapshot for one scope. The top navigation Review is the original church and field approval workflow. These are distinct.
 
+## Three ways to use it
+
+| Edition | How to get it | Works without internet |
+| --- | --- | --- |
+| Installed app | Run `node server.mjs`, or open the web edition, then choose **Install app** in Chrome or Edge. In Safari on a Mac use File, Add to Dock. It opens in its own window. | Yes. It keeps a copy of itself on the computer and opens even when the server is off. |
+| Single file | Choose **Download** in the web app, or run `python3 tools/build.py` and open `dist/Open_Knots_Studio_RC1.html`. Nothing to install. | Yes |
+| Web app | The Web app workflow tests, builds and publishes `dist/site` to GitHub Pages on each push to `main`, once Pages is set to GitHub Actions. The folder also works on any other HTTPS static host. | Yes, after the first visit |
+
+The web and single-file editions carry a rule that stops the page from sending data to any server, so reports stay in the browser. The site host still sees ordinary visits, such as the address a visitor connects from. They leave out review codes and the live directory, which need `server.mjs`. Work saved in one edition does not appear in another by itself: use **Save project** or a cloud copy to move it. Give the web edition its own address where possible, because pages on the same address share browser storage.
+
+## Builder
+
+Builder turns tables, words, pictures and video into a presentation.
+
+1. **Data:** open an Excel or CSV file, paste from a spreadsheet, use the figures approved in Studio, or type. Sort, filter, total by group, swap rows and columns, and move or rename columns.
+2. **Slides:** start from a layout, then add text, pictures, MP4 video, charts and tables. Drag to place things, with guides for the margins and center, or use the arrow keys or the exact measurements.
+3. **Share:** the notes on each choice say what does not carry over.
+
+| Export | Opens in | Limits |
+| --- | --- | --- |
+| PowerPoint | PowerPoint, Keynote, LibreOffice, Google Slides | Text, charts and tables stay editable. Google Slides may drop video. |
+| Excel | Excel, Google Sheets, Numbers, LibreOffice, Power BI | Spreadsheets cannot play video, so its picture is used. Power BI reads the tables only. |
+| CSV | Almost any data tool | One table |
+| PDF | Any device | Video becomes a picture |
+
+Exports were checked in LibreOffice and against the Office file format rules. They have not been opened in Microsoft Office, Power BI, Google or Apple apps yet.
+
+### Saving
+
+Builder saves each change in this browser within a second and brings it back after a shutdown. In Chrome or Edge, **Keep a cloud copy** also writes the project to a file you choose. Put it in your Google Drive, OneDrive, Dropbox or iCloud folder and that service uploads it; Open Knots itself sends nothing. **Open cloud copy** gets it back on any computer. If the file changed somewhere else, Open Knots asks before replacing it. In Firefox and Safari, use **File, Save project** and store the file yourself. Clearing browser data removes the copy in the browser.
+
+Studio does not save imported reports this way. Figures you choose to copy into Builder are saved with the project.
+
+## Story mode
+
+**Story mode** in Studio tells one measure in four steps: total, months, comparison and discussion. A presentation clicker moves through the steps, keys 1 to 3 highlight a month, and B or W blanks the screen.
+
 ## Presenting
 
 Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, the next slide and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
@@ -28,7 +65,7 @@ The server cannot attest to the accuracy or approval of client-supplied snapshot
 
 ## Rebuilding the offline edition and checking it
 
-The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
+The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file and the web edition in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
 
 ## Reporting workflow
 
@@ -48,7 +85,7 @@ The overview banner is an original composition rendered locally with [Shaders 4.
 
 ## Keep a session
 
-Reloading the page clears the workspace. On **Import data**, use **Download session backup** to save the imported rows, reviews, field submissions, approvals and history as a JSON file, and **Restore backup** to continue later. Restoring checks every row again and reopens any review or approval the rows no longer support. Nothing is kept in browser storage. A backup holds every imported row, so store it as privately as the original reports.
+Reloading the page clears the workspace. On **Import data**, use **Download session backup** to save the imported rows, reviews, field submissions, approvals and history as a JSON file, and **Restore backup** to continue later. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. A backup holds every imported row, so store it as privately as the original reports.
 
 ## Data contract
 

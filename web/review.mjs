@@ -8,7 +8,7 @@ async function send(op,data){
 export function reviewPanel({element,action,text,toolbar},scope,slides,ready){
   const panel=element('section','review-panel');
   panel.append(text('Local review · synthetic data only','stat-label'));
-  if(location.protocol==='file:'){
+  if(document.documentElement.dataset.edition){
     panel.append(text('Start the server edition for 15-minute viewer and reviewer codes on this computer.'));return panel;
   }
   const key=element('input','action');

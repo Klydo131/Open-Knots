@@ -17,6 +17,7 @@ Church membership records show a person's religious affiliation. The Data Privac
 | Session backup | Every imported row plus the review and approval steps | A JSON file wherever the operator saves it | Anyone who can open that file |
 | Exports | Stakeholder CSV, PNG, PDF and PowerPoint slides | Files the operator saves | Anyone who receives them |
 | Review snapshots | Quarterly totals for one organization, with counts of 1 to 4 refused | The local server's memory for 15 minutes | Holders of the viewer, reviewer or owner code on the same computer |
+| Builder presentations | Tables, words, pictures and video the operator adds, including figures copied from Studio | Browser storage until replaced or cleared; a file in a cloud folder if chosen | Anyone using this browser profile, and anyone with access to that file |
 | Directory map | Public office and institution records from Adventist OrgMast | Server memory, 60 seconds | Anyone using the app. No member data is sent out. |
 
 ## 2. Data privacy principles
@@ -31,7 +32,7 @@ Church membership records show a person's religious affiliation. The Data Privac
 | --- | --- | --- |
 | Small counts point to one person | Studio hides counts of 1 to 4 and withholds the monthly breakdown; review snapshots refuse them | Stakeholder CSV exports do not apply this rule. Overlapping tables can reveal hidden cells, and rounding protects better than hiding against that ([UK guidance](https://analysisfunction.civilservice.gov.uk/policy-store/sdc-for-tables-produced-from-administrative-data/)). |
 | Anyone at the computer sees everything | The server listens only on 127.0.0.1 and refuses cross-site requests | No sign-in, roles or per-organization separation in the editor |
-| Backup and export files are copied or lost | Backups are only created when the operator asks; nothing is kept in browser storage | No encryption of backup files; retention and deletion rules are up to the organization |
+| Backup and export files are copied or lost | Backups are only created when the operator asks; imported reports are not kept in browser storage. Builder presentations are saved in the browser, and in a cloud folder only if the operator chooses one | No encryption of backup files, saved presentations or cloud copies; retention and deletion rules are up to the organization |
 | Approvals cannot be traced to a person | The history records each step with a time | No named approver or tamper-evident audit trail |
 | Review codes are shared too widely | Codes expire after 15 minutes and the owner can revoke them | Codes are not tied to a person unless roster mode is used |
 
@@ -47,4 +48,4 @@ Church membership records show a person's religious affiliation. The Data Privac
 
 | Date | Earlier text | Now | Reason |
 | --- | --- | --- | --- |
-| — | — | — | No corrections yet |
+| 2026-12-21 | Nothing is kept in browser storage | Builder presentations are; imported reports are not | Builder was added with automatic saving |

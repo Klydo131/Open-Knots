@@ -2,7 +2,7 @@ import { philippines } from './philippines.mjs';
 
 // Address-derived office points from the General Conference Adventist Directory.
 // Both identifiers must match the current OrgMast structure before a point is shown.
-const officeLocations = [
+export const officeLocations = [
   { id: 54621, code: 'CAVE', lat: 14.2029, lon: 120.9881, offset: [-42, -30], updated: '2025-11-09' },
   { id: 13073, code: 'SCLM', lat: 14.0552, lon: 121.3298, offset: [39, -9], updated: '2024-12-16' },
   { id: 13078, code: 'SLZM', lat: 13.1383, lon: 123.7409, offset: [36, 12], updated: '2024-12-16' },

@@ -1,4 +1,9 @@
-import { quarter, slideData } from './model.mjs';
+import { stories,previous,moveSlide,narration,makeDeck } from './story.mjs';
+import { icon } from './icons.mjs';
+import { atlas } from './atlas.mjs';
+import { officeLocations } from './directory-map.mjs';
+import { reviewPanel } from './review.mjs';
+import { quarter } from './model.mjs';
 import { drawSlide, themes, monthlyStory } from './slides.mjs';
 import {
   HEADER, MAX_BYTES, METRICS, createState, ingest, reconcile, assess, reviewWeek,
@@ -806,7 +811,7 @@ function library() {
 }
 
 let editing = {};
-const look = { theme: 'Aurora', style: 'Bars', depth: 18 };
+const look = { theme: 'Aurora', style: 'Bars', depth: 18, compare:true, layout:'Briefing', motion:true };
 const levels = { union:'Union', mission:'Mission / Conference', church:'Local church' };
 
 function sampleRows() {
@@ -823,6 +828,34 @@ function sampleRows() {
   return rows;
 }
 const samples = sampleRows();
+
+function showAtlas(){
+  const d=element('dialog','atlas');
+  const canvas=element('canvas');
+  const title=element('h2','','Philippine offices');
+  const desc=text('Directory reference only · independent of membership reports. Select a pin or office code.','hint');
+  const tilt=element('input');tilt.type='range';tilt.min=0;tilt.max=65;tilt.value=38;
+  const turn=element('input');turn.type='range';turn.min=-80;turn.max=80;turn.value=0;
+  let idx=0,hits;
+  const place=text('');
+  const locations=select('Office code',officeLocations.map((o,i)=>[String(i),o.code]),'0',v=>{idx=Number(v);draw();});
+  function draw(){
+    hits=atlas(canvas,+turn.value,idx,+tilt.value);
+    const loc=officeLocations[idx];
+    place.textContent=loc.code+' · '+loc.lat+'° N, '+loc.lon+'° E · Reference date '+loc.updated;
+    locations.lastChild.value=String(idx);
+  }
+  tilt.oninput=turn.oninput=draw;
+  canvas.onclick=event=>{
+    const x=event.offsetX*960/canvas.clientWidth,y=event.offsetY*880/canvas.clientHeight;
+    const i=hits.findIndex(p=>Math.hypot(p.x-x,p.y-y)<32);
+    if(i>=0){idx=i;draw();}
+  };
+  d.append(toolbar(title,action('Close',()=>d.close())),desc,canvas,
+    toolbar(locations,element('label','field','Tilt',tilt),element('label','field','Rotate',turn)),place);
+  d.onclose=()=>d.remove();
+  document.body.append(d);d.showModal();draw();
+}
 
 function studio() {
   const example = !state.rows.length;
@@ -841,7 +874,11 @@ function studio() {
   const demo = example || mode === 'demo';
   const ready = example || approved;
   const source = demo ? 'Sample data' : approved ? 'Approved' : 'Draft';
-  const available = slideData(rows,e);
+  const canCompare = example || (approved && state.approvals.has(e.union+'|'+previous(e.period)));
+  const available = stories(rows,e,canCompare);
+  e.order ||= available.map(s=>s.key);
+  e.notes ||= {};
+  available.sort((a,b)=>e.order.indexOf(a.key)-e.order.indexOf(b.key));
   e.omit ||= new Set();
   const slides = available.filter(s => !e.omit.has(s.key));
   function choose(key,values,caption,formatValue = v => v) {
@@ -850,7 +887,7 @@ function studio() {
       if (key !== 'entity') delete e.entity;
       delete e.title;
       delete e.showName;
-      delete e.omit;
+      delete e.omit; delete e.order; delete e.notes;
       e.index = 0;
       render();
     });
@@ -858,12 +895,13 @@ function studio() {
   const filters = element('div','scopebar',choose('period',periods,'Quarter'),
     choose('union',unions,'Union',display),choose('level',Object.keys(levels),'Report level',v=>levels[v]),
     ...(e.level === 'union' ? [] : [choose('entity',entities,levels[e.level],display)]));
-  const top = heading('Presentation studio',example ? 'Explore a sample quarter or import your church reports.' :
+  const top = heading('Quarterly briefing',example ? 'Sample data · Replace these figures with a practice CSV.' :
     'Use synthetic data only. This tab has no user access controls.',action('Import CSV',()=>navigate('sources')));
   if (!slides.length) return [top,filters,card(element('h2','','No register data'),
     text('Ministry claims need supporting register entries.'),action('Review reports',()=>navigate('reviews')))];
   e.index = Math.min(e.index || 0,slides.length-1);
   const stage = element('canvas','projection');
+  stage.setAttribute('aria-live','polite');
   const title = element('input','action');
   title.autocomplete = 'off';
   title.spellcheck = false;
@@ -880,34 +918,65 @@ function studio() {
   });
   const showName = identity.querySelector('input');
   showName.checked = e.showName ?? example;
-  function paint(target,index,width) {
-    drawSlide(target,slides[index],{ ...look, title:title.value.trim(), period:e.period,
+  const config=()=>({...look,title:title.value.trim(),period:e.period,status:source,
+    label:showName.checked ? display(e.entity) + (e.level==='church'?' · Local church':'') : levels[e.level]});
+  function paint(target,index,width,progress=1) {
+    drawSlide(target,slides[index],{ ...look, progress, title:title.value.trim(), period:e.period,
       label:showName.checked ? display(e.entity) + (e.level === 'church' ? ' · Local church' : '') : levels[e.level],
       status:source, number:(index+1)+'  /  '+slides.length },width);
   }
   const transcript = element('details','transcript');
+  const notes=element('textarea','speaker');
+  notes.maxLength=500; notes.rows=4;notes.spellcheck=false;
+  notes.placeholder='Add a question or next step…';
+  notes.oninput=()=>{e.notes[slides[e.index].key]=notes.value;};
+  const talk=text('','script');
+  const position=element('strong','');
+  const quick=element('div','quick-read');
+  const earlier=action('Move earlier',()=>reorder(e.index,e.index-1));
+  const later=action('Move later',()=>reorder(e.index,e.index+1));
+  function reorder(from,to){
+    if(from===to||to<0||to>=slides.length)return;
+    e.order=moveSlide(e.order,e.order.indexOf(slides[from].key),e.order.indexOf(slides[to].key));
+    e.index=to;render();
+    page.querySelector('.film button[aria-pressed=true]')?.focus();
+  }
   function refresh() {
     const item = slides[e.index];
+    position.textContent='Slide '+(e.index+1)+' of '+slides.length;
+    earlier.disabled=e.index===0;later.disabled=e.index===slides.length-1;
+    notes.value=e.notes[item.key]||'';
+    talk.textContent=narration({...item,compare:look.compare?item.compare:''},e.period);
     const {months,headline} = monthlyStory(item,e.period);
+    quick.replaceChildren(element('strong','',name(item.key)),element('strong','',String(item.total??'Withheld')),
+      element('span','',[headline,look.compare && item.compare,item.partial && 'Reported months only'].filter(Boolean).join(' · ')));
     const rows = months.map((m,i)=>[m,item.values ? String(item.values[i] ?? 'No data') : 'Withheld']);
     rows.push([item.partial ? 'Reported months only' : 'Quarter total',String(item.total ?? 'Withheld')]);
     transcript.replaceChildren(element('summary','','Read chart as a table'),text(headline),
       table(['Period',name(item.key)],rows));
-    paint(stage,e.index,1600);
+    paint(stage,e.index,1920);
+    if(look.compare)transcript.append(text(item.compare||'Comparison unavailable. Both quarters need all three months, visible figures and approval for imports.'));
+    
     depthControl.hidden = look.style !== '3D';
     [...strip.children].forEach((button,i) => {
       button.setAttribute('aria-pressed',String(e.index === i));
       paint(button.firstChild,i,320);
     });
-    for (const b of panel.querySelectorAll('button')) {
+    for (const b of panel.querySelectorAll('button[data-key]')) {
       b.setAttribute('aria-pressed',String(look[b.dataset.key] === b.title));
     }
   }
+  let dragIndex=null;
   slides.forEach((slide,i) => {
     const button = action(name(slide.key),()=>{ e.index = i; refresh(); });
     const thumbnail = element('canvas');
     thumbnail.setAttribute('aria-hidden','true');
     button.prepend(thumbnail);
+    button.draggable=true;
+    button.ondragstart=event=>{dragIndex=i;event.dataTransfer.setData('text/plain',String(i));};
+    button.ondragend=()=>{dragIndex=null;};
+    button.ondragover=event=>event.preventDefault();
+    button.ondrop=event=>{event.preventDefault();if(dragIndex!==null)reorder(dragIndex,i);};
     strip.append(button);
   });
   function choices(key,options) {
@@ -920,10 +989,34 @@ function studio() {
   }
   title.oninput = () => { e.title = title.value; refresh(); };
   depth.oninput = () => { look.depth = Number(depth.value); refresh(); };
-  panel.append(element('h2','','Slide design'),element('label','field','Deck title',title),
+  const design=element('section','tab-pane');
+  const includeNotes=check('Include my notes in PowerPoint',()=>{});
+  const speaking=element('section','tab-pane',element('h3','','Talking points'),talk,
+    element('label','field','Presenter notes',notes),
+    includeNotes,text('Automatic talking points are included. Leave personal information out of notes.','hint'));
+  const review=reviewPanel({element,action,text,toolbar},e,slides,ready);
+  const tabs=element('div','tabs');
+  const panes=[design,speaking,review];
+  function activate(i){
+    e.pane=i;
+    panes.forEach((pane,j)=>{pane.hidden=i!==j;tabs.children[j].setAttribute('aria-pressed',String(j===i));});
+  }
+  ['Design','Notes','Review'].forEach((label,i)=>{
+    const b=action(label,()=>activate(i));
+    b.prepend(icon(['settings-2','notebook-pen','share-2'][i]));
+    tabs.append(b);
+  });
+  panel.append(tabs,...panes);
+  activate(e.pane||0);
+  const option=(label,key)=>{
+    const control=check(label,checked=>{look[key]=checked;refresh();});
+    control.firstChild.checked=look[key];return control;
+  };
+  design.append(element('div','field','Layout',choices('layout',['Briefing','Focus','Ledger'])),
     element('div','field','Chart style',choices('style',['Bars','Line','3D'])),depthControl,
     element('div','field','Color theme',choices('theme',Object.keys(themes))),
-    text('The title appears in the footer. Headings describe the visible data. Keep names out of the title.','hint'));
+    element('label','field','Deck title',title),
+    option('Compare previous quarter','compare'),option('Animate in presentation','motion'));
   const metrics = element('details','slide-options',element('summary','','Choose slides'));
   for (const item of available) {
     const included = !e.omit.has(item.key);
@@ -940,7 +1033,7 @@ function studio() {
     input.disabled = included && slides.length === 1;
     metrics.append(option);
   }
-  panel.append(identity,metrics);
+  design.append(identity,metrics);
   function present() {
     if (!ready) return;
     const dialog = element('dialog','theater');
@@ -948,9 +1041,21 @@ function studio() {
     let index = e.index;
     const counter = element('span');
     counter.setAttribute('aria-live','polite');
+    let frame;
     function move(step) {
       index = (index + step + slides.length) % slides.length;
-      paint(screen,index);
+      cancelAnimationFrame(frame);
+      if(look.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        const start=performance.now();
+        function tick(time){
+          if(!dialog.isConnected)return;
+          const f=Math.min(1,Math.max(0,(time-start)/440));
+          paint(screen,index,f===1?3840:1600,1-(1-f)**3);
+          if(f<1)frame=requestAnimationFrame(tick);
+        }
+        tick(start);
+        screen.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:260});
+      }else paint(screen,index);
       counter.textContent = (index+1)+' / '+slides.length;
     }
     const controls = toolbar(action('← Previous',()=>move(-1)),counter,
@@ -989,7 +1094,24 @@ function studio() {
     try { window.print(); } catch (error) { cleanup(); throw error; }
   });
   play.disabled = save.disabled = printDeck.disabled = !ready;
-  top.lastChild.append(save,play);
+  const ppt=action('PowerPoint',async()=>{
+    if(!ready)return;
+    ppt.disabled=true;
+    try{
+      const blob=await makeDeck(slides,config(),includeNotes.firstChild.checked?e.notes:{});
+      download((demo?'sample-':'')+'Open-Knots-'+e.period.replace(' ','-')+'.pptx',blob);
+    }catch{status('PowerPoint export failed. Try printing the deck instead.',true);}
+    finally{ppt.disabled=false;}
+  });
+  ppt.disabled=!ready;
+  ppt.prepend(icon('download'));play.prepend(icon('play'));
+  top.lastChild.firstChild.prepend(icon('upload'));
+  top.lastChild.append(ppt,play);
+  const map=action('Philippines',showAtlas);
+  map.prepend(icon('map'));
+  earlier.prepend(icon('chevron-left'));later.append(icon('chevron-right'));
+  const seq=element('div','sequence',position,toolbar(earlier,later));
+  
   refresh();
   document.fonts.ready.then(()=>{ if(stage.isConnected) refresh(); });
   const note = ready ? text(example ? 'Sample only. Import a CSV to replace these fictional totals.' :
@@ -997,7 +1119,7 @@ function studio() {
     toolbar(text('Approve this union quarter to present or export.','hint'),action('Review reports',()=>{
       union = e.union; quarterId = union+'|'+e.period; navigate('reviews');
     }));
-  return [top,filters,element('div','editor',element('section','deck',stage,strip,note,transcript,toolbar(printDeck,text('Selected slides only · landscape 16:9','hint'))),panel),
+  return [top,filters,element('div','editor',element('section','deck',stage,quick,seq,strip,toolbar(save,printDeck,map),transcript,note),panel),
     text('Local session only. Counts from 1 to 4 are hidden, along with the monthly breakdown for that measure. Missing months are labeled separately. Use synthetic data for testing.','hint')];
 }
 

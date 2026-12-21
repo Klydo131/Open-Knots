@@ -23,14 +23,50 @@ export function monday(date) {
   return day.toISOString().slice(0, 10);
 }
 
+// Splits one CSV line into fields. Accepts RFC 4180 quoting ("a","b") as written by
+// spreadsheets that quote every cell, and "" for a literal quote. Returns null when a
+// quoted field is malformed. Line breaks inside quotes are not accepted.
+export function splitFields(line) {
+  const fields = [];
+  let i = 0;
+  for (;;) {
+    if (line[i] === '"') {
+      let value = '';
+      i += 1;
+      for (;;) {
+        const next = line.indexOf('"', i);
+        if (next === -1) return null;
+        value += line.slice(i, next);
+        if (line[next + 1] === '"') { value += '"'; i = next + 2; continue; }
+        i = next + 1;
+        break;
+      }
+      fields.push(value);
+      if (i === line.length) return fields;
+      if (line[i] !== ',') return null;
+      i += 1;
+    } else {
+      const next = line.indexOf(',', i);
+      const end = next === -1 ? line.length : next;
+      const value = line.slice(i, end);
+      if (value.includes('"')) return null;
+      fields.push(value);
+      if (next === -1) return fields;
+      i = next + 1;
+    }
+  }
+}
+
 export function parseImport(input) {
   if (new TextEncoder().encode(input).length > MAX_BYTES) throw new Error('CSV exceeds 512 KB.');
   const [header, ...lines] = input.replace(/^\uFEFF/, '').trimEnd().split(/\r?\n/);
-  if (header !== HEADER) throw new Error('Use the exact column header from the CSV template.');
+  if (splitFields(header)?.join(',') !== HEADER) throw new Error('Use the exact column header from the CSV template.');
   if (!lines.length || lines.length > 5000) throw new Error('Provide 1 to 5,000 rows per file.');
   return lines.map((line, index) => {
-    const [date, church, mission, union, metric, reporter, eventRef, count, ...extra] = line.split(',');
     const bad = message => { throw new Error('Row ' + (index + 2) + ' · ' + message); };
+    const fields = splitFields(line);
+    if (!fields) bad('Check the quotation marks in this row.');
+    const [date, church, mission, union, metric, reporter, eventRef, count, ...extra] = fields;
     if (extra.length || count === undefined) bad('Expected eight comma-separated fields.');
     const parsedDate = new Date(date + 'T00:00:00Z');
     if (!/^20\d\d-\d\d-\d\d$/.test(date) || !Number.isFinite(+parsedDate) ||

@@ -61,9 +61,11 @@ export function parseImport(input) {
   if (new TextEncoder().encode(input).length > MAX_BYTES) throw new Error('CSV exceeds 512 KB.');
   const [header, ...lines] = input.replace(/^\uFEFF/, '').trimEnd().split(/\r?\n/);
   if (splitFields(header)?.join(',') !== HEADER) throw new Error('Use the exact column header from the CSV template.');
-  if (!lines.length || lines.length > 5000) throw new Error('Provide 1 to 5,000 rows per file.');
-  return lines.map((line, index) => {
-    const bad = message => { throw new Error('Row ' + (index + 2) + ' · ' + message); };
+  // Spreadsheets often save empty rows as blank lines or a run of commas. Skip them, but keep row numbers.
+  const rows = lines.map((line, index) => ({ line, lineNumber: index + 2 })).filter(({ line }) => !/^[\s,"]*$/.test(line));
+  if (!rows.length || rows.length > 5000) throw new Error('Provide 1 to 5,000 rows per file.');
+  return rows.map(({ line, lineNumber }) => {
+    const bad = message => { throw new Error('Row ' + lineNumber + ' · ' + message); };
     const fields = splitFields(line);
     if (!fields) bad('Check the quotation marks in this row.');
     const [date, church, mission, union, metric, reporter, eventRef, count, ...extra] = fields;

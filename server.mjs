@@ -14,6 +14,7 @@ const routes = new Map([
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/app.mjs', ['app.mjs', 'text/javascript; charset=utf-8']],
   ['/model.mjs', ['model.mjs', 'text/javascript; charset=utf-8']],
+  ['/slides.mjs', ['slides.mjs', 'text/javascript; charset=utf-8']],
   ['/chart.mjs', ['chart.mjs', 'text/javascript; charset=utf-8']],
   ['/directory-map.mjs', ['directory-map.mjs', 'text/javascript; charset=utf-8']],
   ['/philippines.mjs', ['philippines.mjs', 'text/javascript; charset=utf-8']],
@@ -39,6 +40,7 @@ const security = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
+  'Cross-Origin-Opener-Policy': 'same-origin',
   'Referrer-Policy': 'no-referrer',
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -49,7 +51,8 @@ const server = createServer({ requestTimeout: 5000, headersTimeout: 4000 }, (req
     response.writeHead(status, { ...security, ...headers, 'Content-Type': type });
     response.end(request.method === 'HEAD' ? undefined : body);
   };
-  if (request.headers.host !== host + ':' + port || request.headers['sec-fetch-site'] === 'cross-site') {
+  if (request.headers.host !== host + ':' + port || !['same-origin', 'none', undefined].includes(request.headers['sec-fetch-site']) ||
+      (request.headers.origin !== undefined && request.headers.origin !== 'http://' + host + ':' + port)) {
     return reply(403, 'text/plain', 'Forbidden');
   }
   if (!['GET', 'HEAD'].includes(request.method)) {

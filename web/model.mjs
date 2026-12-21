@@ -234,3 +234,26 @@ export function reportCsv(rows, { demo = false } = {}) {
   });
   return [header, ...lines].join('\r\n') + '\r\n';
 }
+
+// A slide receives aggregates for exactly one entity and reporting period.
+export function slideData(rows, scope) {
+  const { period, union, level, entity } = scope;
+  if (!['church', 'mission', 'union'].includes(level)) return [];
+  const summary = new Map();
+  for (const row of rows) {
+    if (row.reporter !== 'register' || row.union !== union ||
+        quarter(row.date) !== period || row[level] !== entity) continue;
+    if (!summary.has(row.metric)) summary.set(row.metric, [null, null, null]);
+    const values = summary.get(row.metric);
+    const i = (Number(row.date.slice(5, 7)) - 1) % 3;
+    values[i] = (values[i] ?? 0) + row.count;
+  }
+  return Object.keys(METRICS).filter(key => summary.has(key)).map(key => {
+    const values = summary.get(key);
+    const total = values.reduce((a, b) => a + (b ?? 0), 0);
+    // Withhold the entire breakdown to prevent subtraction within a slide.
+    const hidden = values.some(v => v > 0 && v < 5);
+    return { key, total: total > 0 && total < 5 ? null : total,
+      values: hidden ? null : values, partial: values.includes(null) };
+  });
+}

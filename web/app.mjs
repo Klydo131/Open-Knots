@@ -8,6 +8,7 @@ import { drawSlide, themes, monthlyStory } from './slides.mjs';
 import {
   HEADER, MAX_BYTES, METRICS, createState, ingest, reconcile, assess, reviewWeek,
   submitFieldQuarter, approveQuarter, reportRows, reportCsv, record,
+  exportSession, importSession, MAX_SESSION_BYTES,
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
 import { mappedOffices, officeMap } from './directory-map.mjs';
@@ -422,7 +423,44 @@ function intake() {
       element('details', 'help', element('summary', '', 'CSV format and field rules'),
         text(HEADER, 'description csv-header'), text('Use the reporting date agreed with your local field in YYYY-MM-DD and lowercase slugs. The mission column holds the local field code. Use register as the reporter for individual events with count 1 and an opaque evt- reference. Use count 0 and a blank reference for an explicit weekly register zero. Ministry submissions use an aggregate count and a blank reference.'),
         text('Keep personal names, contact details and membership IDs in the source system. Up to 5,000 rows and 512 KB per file.'))),
+    sessionBackup(),
   ];
+}
+
+function sessionBackup() {
+  const input = element('input', 'file');
+  input.type = 'file';
+  input.id = 'session-file';
+  input.accept = '.json,application/json';
+  const save = action('Download session backup', () => {
+    downloadText('open-knots-session-' + new Date().toISOString().slice(0, 10) + '.json', exportSession(state), 'application/json');
+    status('Session backup downloaded. It holds every imported row, so keep it as private as the original reports.');
+  });
+  save.disabled = mode !== 'import' || !state.rows.length;
+  const restore = action('Restore backup', async () => {
+    const file = input.files[0];
+    if (!file) return status('Choose a session backup first.', true);
+    if (file.size > MAX_SESSION_BYTES) return status('Session backup is missing or larger than 4 MB.', true);
+    if (mode === 'import' && state.rows.length && !window.confirm('Restoring replaces the reports in this tab. Continue?')) return;
+    let result;
+    try {
+      result = importSession(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
+    } catch (error) {
+      return status(error.message, true);
+    }
+    state = result.state;
+    mode = 'import';
+    editing = {};
+    render();
+    status(state.rows.length + ' rows restored.' + (result.dropped
+      ? ' ' + result.dropped + ' review or approval steps no longer matched the rows and were reopened.' : ''));
+  });
+  const label = element('label', 'field', 'Choose a session backup');
+  label.htmlFor = input.id;
+  return card(element('h2', '', 'Keep this session'),
+    text('Reloading the page clears the workspace. Download a backup to continue later, then restore it here. Nothing is stored in the browser.'),
+    text('A backup contains every imported row. Store it as privately as the original reports, and use synthetic data only.', 'callout'),
+    toolbar(save), label, input, toolbar(restore));
 }
 
 function reconciliation() {

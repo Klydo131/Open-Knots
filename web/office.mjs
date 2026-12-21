@@ -1,0 +1,256 @@
+import { makeTable, MAX_ROWS, MAX_COLUMNS, uniqueName } from './table.mjs';
+import { chartData, describe, palette, slideTable, HEIGHT, WIDTH } from './project.mjs';
+
+// PowerPoint and Excel files. JSZip and PptxGenJS come from the vendored powerpoint.js.
+const hex = color => color.slice(1).toUpperCase();
+const labelled = data => data.labels.length * data.series.length <= 12;
+
+export async function makePowerPoint(project, outputType = 'blob') {
+  const ppt = new PptxGenJS();
+  const colors = palette(project.theme), ink = hex(colors.ink);
+  ppt.layout = 'LAYOUT_WIDE';
+  ppt.author = ppt.company = 'Open Knots';
+  ppt.title = project.title || 'Presentation';
+  for (const slide of project.slides) {
+    const page = ppt.addSlide();
+    page.background = { color: hex(colors.bg) };
+    for (const item of slide.items) {
+      const place = { x: item.x, y: item.y, w: item.w, h: item.h };
+      const altText = describe(project, item);
+      if (item.type === 'text') {
+        const color = hex(colors[item.color]), box = item.effect === 'box';
+        page.addText(item.text, { ...place, fontFace: item.font, fontSize: item.size, bold: item.bold, italic: item.italic,
+          align: item.align, valign: box ? 'middle' : 'top', margin: 0, color: box ? hex(colors.bg) : color,
+          ...(box && { fill: { color } }), ...(item.effect === 'glow' && { glow: { size: 12, opacity: .5, color } }),
+          ...(item.effect === 'outline' && { color: hex(colors.bg), outline: { size: 1.5, color } }) });
+      } else if (item.type === 'chart') {
+        const data = chartData(project, item);
+        if (!data) continue;
+        const values = labelled(data);
+        page.addChart(item.kind === 'line' ? ppt.ChartType.line : ppt.ChartType.bar,
+          data.series.map(s => ({ name: s.name, labels: data.labels, values: s.values })), { ...place, altText,
+            barDir: item.kind === 'bar' ? 'bar' : 'col', barGapWidthPct: 60, chartColors: colors.series.slice(0, data.series.length).map(hex),
+            showTitle: true, title: data.title, titleColor: ink, titleFontSize: 18, titleFontFace: 'Arial',
+            showLegend: data.series.length > 1, legendPos: 'b', legendColor: ink, legendFontSize: 14,
+            catAxisLabelColor: ink, catAxisLabelFontSize: 14, ...(item.kind === 'bar' && { catAxisOrientation: 'maxMin' }),
+            valAxisHidden: values, valAxisLabelColor: ink, valAxisLabelFontSize: 12,
+            valGridLine: values ? { style: 'none' } : { color: '808080', size: .5 }, catGridLine: { style: 'none' },
+            showValue: values, dataLabelColor: ink, dataLabelFontSize: 14, dataLabelFormatCode: '#,##0.##;-#,##0.##',
+            dataLabelPosition: item.kind === 'line' ? 't' : 'outEnd', lineSize: 2, lineDataSymbolSize: 8 });
+      } else if (item.type === 'table') {
+        const table = slideTable(project, item);
+        if (!table) continue;
+        const cell = (text, i, bold) => ({ text, options: { bold, align: table.right[i] ? 'right' : 'left',
+          border: [{ type: 'none' }, { type: 'none' }, { type: 'solid', pt: .75, color: '808080' }, { type: 'none' }] } });
+        page.addTable([table.columns.map((c, i) => cell(c, i, true)), ...table.rows.map(row => row.map((c, i) => cell(c, i, false)))],
+          { ...place, fontFace: 'Arial', fontSize: 14, color: ink, rowH: Math.min(.4, item.h / (table.rows.length + 1)), margin: [.04, .08, .04, .08] });
+      } else {
+        const media = project.media[item.media], data = media.type + ';base64,' + media.data;
+        if (item.type === 'image') page.addImage({ ...place, data, altText });
+        else page.addMedia({ ...place, type: 'video', extn: 'mp4', data, objectName: altText,
+          ...(media.poster && { cover: 'data:image/png;base64,' + media.poster }) });
+      }
+    }
+    if (slide.notes) page.addNotes(slide.notes);
+  }
+  return ppt.write({ outputType, compression: true });
+}
+
+const xml = value => String(value).replace(/_x[0-9A-Fa-f]{4}_/g, '_x005F$&')
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+  .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const letters = i => (i > 25 ? letters(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + i % 26);
+const EMU = 914400, COLUMN = 609600, ROW = 190500;
+const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const draw = 'http://schemas.openxmlformats.org/drawingml/2006/';
+const packageTypes = 'application/vnd.openxmlformats-officedocument.';
+const relations = list => head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+  list.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${office}/${type}" Target="${target}"/>`).join('') + '</Relationships>';
+const day = 86400000, epoch = Date.UTC(1899, 11, 30);
+const serial = value => (Date.parse(value) - epoch) / day;
+const isDate = value => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) && value >= '1900-03-01' &&
+  !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+
+function chartXml(item, data, sheet, colors) {
+  const ref = (at, first, end) => `'${sheet.replaceAll("'", "''")}'!$${letters(at)}$${first}${end ? `:$${letters(at)}$${end}` : ''}`;
+  const count = data.labels.length, line = item.kind === 'line', values = labelled(data);
+  const dated = data.labels.every(isDate);
+  const fill = color => `<a:solidFill><a:srgbClr val="${hex(color)}"/></a:solidFill>`;
+  const font = (size, bold = 0) => `<a:defRPr sz="${size}00" b="${bold}">${fill(colors.ink)}<a:latin typeface="Arial"/></a:defRPr>`;
+  const style = size => `<c:txPr><a:bodyPr/><a:p><a:pPr>${font(size)}</a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
+  const points = list => `<c:ptCount val="${count}"/>` + list.map((v, i) => v === null ? '' : `<c:pt idx="${i}"><c:v>${xml(v)}</c:v></c:pt>`).join('');
+  const flags = shown => `<c:showLegendKey val="0"/><c:showVal val="${shown}"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
+  const series = data.series.map((s, i) => {
+    const color = fill(colors.series[i]);
+    return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>${xml(ref(s.at, 1))}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${xml(s.name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>` +
+      (line ? `<c:spPr><a:ln w="25400">${color}</a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="8"/><c:spPr>${color}</c:spPr></c:marker>`
+        : `<c:spPr>${color}</c:spPr><c:invertIfNegative val="0"/>`) +
+      `<c:dLbls>${values ? `<c:numFmt formatCode="#,##0.##" sourceLinked="0"/><c:spPr><a:noFill/></c:spPr>${style(14)}<c:dLblPos val="${line ? 't' : 'outEnd'}"/>` : ''}${flags(+values)}</c:dLbls>` +
+      `<c:cat>${dated ? '<c:numRef>' : '<c:strRef>'}<c:f>${xml(ref(data.labelAt, 2, count + 1))}</c:f>${dated ? `<c:numCache><c:formatCode>yyyy\\-mm\\-dd</c:formatCode>${points(data.labels.map(serial))}</c:numCache></c:numRef>` : `<c:strCache>${points(data.labels)}</c:strCache></c:strRef>`}</c:cat>` +
+      `<c:val><c:numRef><c:f>${xml(ref(s.at, 2, count + 1))}</c:f><c:numCache><c:formatCode>General</c:formatCode>${points(s.values)}</c:numCache></c:numRef></c:val>${line ? '<c:smooth val="0"/>' : ''}</c:ser>`;
+  }).join('');
+  const bar = item.kind === 'bar';
+  const axis = (id, cross, position, extra, hidden, rest, tail) => `<c:${id === 1 ? 'catAx' : 'valAx'}><c:axId val="${id}"/><c:scaling><c:orientation val="${bar && id === 1 ? 'maxMin' : 'minMax'}"/></c:scaling>` +
+    `<c:delete val="${+hidden}"/><c:axPos val="${position}"/>${extra}<c:numFmt formatCode="${dated && id === 1 ? 'yyyy\\-mm\\-dd' : 'General'}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${rest}${style(id === 1 ? 14 : 12)}<c:crossAx val="${cross}"/><c:crosses val="autoZero"/>${tail}</c:${id === 1 ? 'catAx' : 'valAx'}>`;
+  const grey = '<a:ln w="6350"><a:solidFill><a:srgbClr val="808080"/></a:solidFill></a:ln>';
+  return head + `<c:chartSpace xmlns:c="${draw}chart" xmlns:a="${draw}main" xmlns:r="${office}"><c:roundedCorners val="0"/><c:chart>` +
+    `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr>${font(18, 1)}</a:pPr><a:r><a:rPr lang="en-US" sz="1800" b="1">${fill(colors.ink)}<a:latin typeface="Arial"/></a:rPr><a:t>${xml(data.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` +
+    `<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>` +
+    (line ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/>`
+      : `<c:barChart><c:barDir val="${bar ? 'bar' : 'col'}"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:gapWidth val="60"/>`) +
+    `<c:axId val="1"/><c:axId val="2"/></c:${line ? 'lineChart' : 'barChart'}>` +
+    axis(1, 2, bar ? 'l' : 'b', '', false, `<c:spPr>${grey}</c:spPr>`, '<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/>') +
+    axis(2, 1, bar ? 'b' : 'l', values ? '' : `<c:majorGridlines><c:spPr>${grey}</c:spPr></c:majorGridlines>`, values, '', '<c:crossBetween val="between"/>') +
+    `</c:plotArea>${data.series.length > 1 ? `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${style(14)}</c:legend>` : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>` +
+    '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>';
+}
+
+// One sheet per table, as a named Excel Table that Power BI can load, then one sheet per slide
+// with its words, pictures and live charts. Video cannot live in a workbook, so its first picture stands in.
+export async function makeWorkbook(project, outputType = 'blob') {
+  const zip = new JSZip(), colors = palette(project.theme);
+  const types = [], sheets = [], shared = new Map();
+  const add = (path, body, type) => { zip.file(path, body); if (type) types.push(`<Override PartName="/${path}" ContentType="${packageTypes}${type}+xml"/>`); };
+  const string = value => { if (!shared.has(value)) shared.set(value, shared.size); return shared.get(value); };
+  const sheetName = (wanted, fallback) => uniqueName(wanted.replace(/[[\]:*?/\\]/g, ' ').replace(/^[\s']+|[\s']+$/g, '').replace(/^history$/i, 'History data'),
+    sheets.map(s => s.name), fallback, 31);
+  const addSheet = (name, body, rels) => {
+    sheets.push({ name });
+    add(`xl/worksheets/sheet${sheets.length}.xml`, head + `<worksheet xmlns="${main}" xmlns:r="${office}">${body}</worksheet>`, 'spreadsheetml.worksheet');
+    if (rels) zip.file(`xl/worksheets/_rels/sheet${sheets.length}.xml.rels`, relations(rels));
+  };
+  const names = new Map();
+  project.tables.forEach((table, t) => {
+    names.set(table.name, sheetName(table.name, 'Table ' + (t + 1)));
+    const cell = (value, c, r, style = '') => {
+      const at = ` r="${letters(c)}${r}"`;
+      if (value === null) return '';
+      if (typeof value === 'number') return `<c${at}><v>${value}</v></c>`;
+      if (isDate(value) && !style) return `<c${at} s="2"><v>${serial(value)}</v></c>`;
+      return `<c${at}${style} t="s"><v>${string(value)}</v></c>`;
+    };
+    const range = 'A1:' + letters(table.columns.length - 1) + (table.rows.length + 1);
+    const widths = table.columns.map((name, i) => Math.min(48, Math.max(10, ...[name, ...table.rows.slice(0, 200).map(row => row[i])].map(v => String(v ?? '').length + 3))));
+    const linked = table.rows.length > 0;
+    addSheet(names.get(table.name), `<dimension ref="${range}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
+      `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>` +
+      [table.columns, ...table.rows].map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, c, r + 1, r ? '' : ' s="1"')).join('')}</row>`).join('') +
+      `</sheetData>${linked ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : ''}`, linked && [['table', `../tables/table${t + 1}.xml`]]);
+    if (linked) add(`xl/tables/table${t + 1}.xml`, head + `<table xmlns="${main}" id="${t + 1}" name="Table_${t + 1}" displayName="Table_${t + 1}" ref="${range}" totalsRowShown="0"><autoFilter ref="${range}"/>` +
+      `<tableColumns count="${table.columns.length}">${table.columns.map((c, i) => `<tableColumn id="${i + 1}" name="${xml(c)}"/>`).join('')}</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`, 'spreadsheetml.table');
+  });
+  let charts = 0;
+  const pictures = new Map();
+  const picture = (key, extension, data) => {
+    if (!pictures.has(key)) { pictures.set(key, `image${pictures.size + 1}.${extension}`); zip.file('xl/media/' + pictures.get(key), data, { base64: true }); }
+    return '../media/' + pictures.get(key);
+  };
+  project.slides.forEach((slide, n) => {
+    const rels = [], shapes = [];
+    const anchor = (item, body) => {
+      const x = Math.max(0, Math.round((item.x + .2) * EMU)), y = Math.max(0, Math.round((item.y + .2) * EMU));
+      shapes.push(`<xdr:oneCellAnchor><xdr:from><xdr:col>${Math.floor(x / COLUMN)}</xdr:col><xdr:colOff>${x % COLUMN}</xdr:colOff><xdr:row>${Math.floor(y / ROW)}</xdr:row><xdr:rowOff>${y % ROW}</xdr:rowOff></xdr:from>` +
+        `<xdr:ext cx="${Math.round(item.w * EMU)}" cy="${Math.round(item.h * EMU)}"/>${body}<xdr:clientData/></xdr:oneCellAnchor>`);
+    };
+    const names2 = item => `id="${shapes.length + 2}" name="${xml(item.type)} ${shapes.length + 1}" descr="${xml(describe(project, item).slice(0, 1000))}"`;
+    const frame = item => `<a:xfrm><a:off x="0" y="0"/><a:ext cx="${Math.round(item.w * EMU)}" cy="${Math.round(item.h * EMU)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`;
+    const solid = color => `<a:solidFill><a:srgbClr val="${hex(color)}"/></a:solidFill>`;
+    const words = (item, value) => {
+      const color = colors[item.color], box = item.effect === 'box', outline = item.effect === 'outline';
+      const run = `<a:rPr lang="en-US" sz="${Math.round(item.size * 100)}" b="${+item.bold}" i="${+item.italic}">${outline ? `<a:ln w="19050">${solid(color)}</a:ln>` : ''}${solid(box || outline ? colors.bg : color)}` +
+        `${item.effect === 'glow' ? `<a:effectLst><a:glow rad="152400"><a:srgbClr val="${hex(color)}"><a:alpha val="50000"/></a:srgbClr></a:glow></a:effectLst>` : ''}<a:latin typeface="${item.font}"/></a:rPr>`;
+      anchor(item, `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr ${names2(item)}/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr><xdr:spPr>${frame(item)}${box ? solid(color) : '<a:noFill/>'}</xdr:spPr>` +
+        `<xdr:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="${box ? 'ctr' : 't'}"/><a:lstStyle/>` +
+        value.split('\n').map(line => `<a:p><a:pPr algn="${{ left: 'l', center: 'ctr', right: 'r' }[item.align]}"/>${line ? `<a:r>${run}<a:t>${xml(line)}</a:t></a:r>` : ''}</a:p>`).join('') + '</xdr:txBody></xdr:sp>');
+    };
+    const note = (item, value) => words({ ...item, size: 16, color: 'ink', effect: 'none', align: 'left', bold: false, italic: false, font: 'Arial' }, value);
+    const back = { type: 'background', x: 0, y: 0, w: WIDTH, h: HEIGHT, alt: 'Slide background' };
+    anchor(back, `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr ${names2(back)}/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>${frame(back)}${solid(colors.bg)}<a:ln><a:noFill/></a:ln></xdr:spPr></xdr:sp>`);
+    for (const item of slide.items) {
+      const media = project.media[item.media];
+      if (item.type === 'text') words(item, item.text);
+      else if (item.type === 'chart') {
+        const data = chartData(project, item);
+        if (!data) continue;
+        add(`xl/charts/chart${++charts}.xml`, chartXml(item, data, names.get(item.table), colors), 'drawingml.chart');
+        rels.push(['chart', `../charts/chart${charts}.xml`]);
+        anchor(item, `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr ${names2(item)}/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>` +
+          `<a:graphic><a:graphicData uri="${draw}chart"><c:chart xmlns:c="${draw}chart" r:id="rId${rels.length}"/></a:graphicData></a:graphic></xdr:graphicFrame>`);
+      } else if (item.type === 'table') note(item, 'Table: see the sheet “' + (names.get(item.table) ?? item.table) + '”');
+      else if (item.type === 'video' && !media.poster) note(item, 'Video: ' + media.name + ' (plays in the PowerPoint file)');
+      else {
+        const video = item.type === 'video';
+        rels.push(['image', picture(item.media, video ? 'png' : media.type.slice(6), video ? media.poster : media.data)]);
+        anchor(item, `<xdr:pic><xdr:nvPicPr><xdr:cNvPr ${names2(item)}/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${rels.length}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>${frame(item)}</xdr:spPr></xdr:pic>`);
+      }
+    }
+    addSheet(sheetName('Slide ' + (n + 1), 'Slide'), `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><sheetData/><pageSetup orientation="landscape"/><drawing r:id="rId1"/>`, [['drawing', `../drawings/drawing${n + 1}.xml`]]);
+    add(`xl/drawings/drawing${n + 1}.xml`, head + `<xdr:wsDr xmlns:xdr="${draw}spreadsheetDrawing" xmlns:a="${draw}main" xmlns:r="${office}">${shapes.join('')}</xdr:wsDr>`, 'drawing');
+    if (rels.length) zip.file(`xl/drawings/_rels/drawing${n + 1}.xml.rels`, relations(rels));
+  });
+  add('xl/sharedStrings.xml', head + `<sst xmlns="${main}" uniqueCount="${shared.size}">${[...shared.keys()].map(s => `<si><t xml:space="preserve">${xml(s)}</t></si>`).join('')}</sst>`, 'spreadsheetml.sharedStrings');
+  add('xl/styles.xml', head + `<styleSheet xmlns="${main}"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>` +
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E79"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>', 'spreadsheetml.styles');
+  add('xl/workbook.xml', head + `<workbook xmlns="${main}" xmlns:r="${office}"><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`, 'spreadsheetml.sheet.main');
+  zip.file('xl/_rels/workbook.xml.rels', relations([...sheets.map((_, i) => ['worksheet', `worksheets/sheet${i + 1}.xml`]), ['styles', 'styles.xml'], ['sharedStrings', 'sharedStrings.xml']]));
+  zip.file('_rels/.rels', relations([['officeDocument', 'xl/workbook.xml']]));
+  zip.file('[Content_Types].xml', head + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+    ['png', 'jpeg', 'gif'].map(e => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('') + types.join('') + '</Types>');
+  return zip.generateAsync({ type: outputType, compression: 'DEFLATE', mimeType: packageTypes + 'spreadsheetml.sheet' });
+}
+
+// Reads the values in an .xlsx file, including the last saved result of each formula.
+export async function readWorkbook(bytes) {
+  let zip;
+  try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error('Open an .xlsx file. Save older .xls or .ods files as .xlsx first.'); }
+  const unpacked = Object.values(zip.files).reduce((sum, file) => sum + (file._data?.uncompressedSize ?? 0), 0);
+  if (unpacked > 150e6) throw new Error('This workbook is too large to open.');
+  const read = async path => {
+    const file = zip.file(path.replace(/^\//, ''));
+    return file && new DOMParser().parseFromString(await file.async('string'), 'application/xml');
+  };
+  const all = (node, name) => node ? [...node.getElementsByTagNameNS('*', name)] : [];
+  // Phonetic guides (rPh) sit beside the real text and are left out.
+  const words = node => all(node, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('').replace(/_x([0-9A-Fa-f]{4})_/g, (_, code) => String.fromCharCode(parseInt(code, 16)));
+  const book = await read('xl/workbook.xml');
+  if (!book) throw new Error('This file is not an Excel workbook.');
+  const targets = new Map(all(await read('xl/_rels/workbook.xml.rels'), 'Relationship').map(r => [r.getAttribute('Id'), r.getAttribute('Target')]));
+  const strings = all(await read('xl/sharedStrings.xml'), 'si').map(words);
+  const styles = await read('xl/styles.xml');
+  const custom = new Map(all(styles, 'numFmt').map(f => [f.getAttribute('numFmtId'), f.getAttribute('formatCode')]));
+  const dates = all(all(styles, 'cellXfs')[0], 'xf').map(xf => {
+    const id = xf.getAttribute('numFmtId');
+    return (id >= 14 && id <= 17) || id === '22' || /[yd]/i.test((custom.get(id) ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
+  });
+  const shift = ['1', 'true'].includes(all(book, 'workbookPr')[0]?.getAttribute('date1904')) ? 1462 : 0;
+  const tables = [];
+  for (const sheet of all(book, 'sheet')) {
+    const target = targets.get(sheet.getAttributeNS(office, 'id')) ?? '';
+    const page = await read(target.startsWith('/') ? target : 'xl/' + target);
+    const grid = all(page, 'row').map(row => {
+      const line = [];
+      let at = -1;
+      for (const c of all(row, 'c')) {
+        const name = c.getAttribute('r')?.replace(/\d+/g, '');
+        at = name ? [...name].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : at + 1;
+        const type = c.getAttribute('t'), raw = all(c, 'v')[0]?.textContent;
+        let value = type === 'inlineStr' ? words(c) : raw === undefined ? null : type === 's' ? strings[raw] : type === 'b' ? (raw === '1' ? 'Yes' : 'No') : raw;
+        if ((!type || type === 'n') && value) {
+          value = Number(value);
+          if (dates[c.getAttribute('s')] && value + shift >= 61) value = new Date(epoch + Math.floor(value + shift) * day).toISOString().slice(0, 10);
+        }
+        if (value === null || value === '') continue;
+        if (at >= MAX_COLUMNS) throw new Error('A table can have up to ' + MAX_COLUMNS + ' columns.');
+        line[at] = value;
+      }
+      return Array.from(line);
+    }).filter(line => line.length);
+    if (grid.length > MAX_ROWS + 1) throw new Error('A table can have up to ' + MAX_ROWS + ' rows.');
+    if (grid.length > 1) tables.push(makeTable(sheet.getAttribute('name'), grid));
+  }
+  if (!tables.length) throw new Error('No sheet in this workbook has a header row with data under it.');
+  return tables;
+}

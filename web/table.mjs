@@ -1,0 +1,132 @@
+// Tables for the Builder. Every operation returns a new table and leaves its input alone.
+// A table is { name, columns: [unique text], rows: [[number | text | null]] }.
+export const MAX_ROWS = 5000, MAX_COLUMNS = 50, MAX_CELL = 32000;
+
+// Turns "1,234" into 1234. Codes such as 007, very long digits, dates and percentages stay as written.
+export function cellValue(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  const s = String(raw).trim();
+  if (s === '') return null;
+  if (/^-?(0|[1-9]\d*|[1-9]\d{0,2}(,\d{3})+)(\.\d+)?$/.test(s) && s.replace(/\D/g, '').length <= 15) return Number(s.replaceAll(',', ''));
+  return s;
+}
+
+export function uniqueName(wanted, taken, fallback, max = 255) {
+  const base = String(wanted ?? '').replace(/\s+/g, ' ').trim().slice(0, max) || fallback;
+  const used = new Set(taken.map(name => name.toLowerCase()));
+  let name = base;
+  for (let n = 2; used.has(name.toLowerCase()); n++) name = base.slice(0, max - String(n).length - 1) + ' ' + n;
+  return name;
+}
+
+export function makeTable(name, grid) {
+  const lines = grid.map(line => line.map(cellValue)).filter(line => line.some(value => value !== null));
+  if (!lines.length) throw new Error('There is no data in that table.');
+  const width = lines.reduce((most, line) => Math.max(most, line.findLastIndex(value => value !== null) + 1), 0);
+  if (width > MAX_COLUMNS) throw new Error('A table can have up to ' + MAX_COLUMNS + ' columns.');
+  if (lines.length - 1 > MAX_ROWS) throw new Error('A table can have up to ' + MAX_ROWS + ' rows.');
+  if (lines.some(line => line.some(value => String(value ?? '').length > MAX_CELL))) throw new Error('One cell holds too much text.');
+  const columns = [];
+  for (let i = 0; i < width; i++) columns.push(uniqueName(lines[0][i], columns, 'Column ' + (i + 1)));
+  return { name, columns, rows: lines.slice(1).map(line => columns.map((_, i) => line[i] ?? null)) };
+}
+
+// Reads text copied from a spreadsheet (tabs) or a CSV file (commas or semicolons), with quoted cells.
+export function parseDelimited(input) {
+  const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const first = text.slice(0, text.indexOf('\n') + 1 || undefined).replace(/"[^"]*"/g, '');
+  const mark = first.includes('\t') ? '\t' : first.split(';').length > first.split(',').length ? ';' : ',';
+  const grid = [[]];
+  let cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (text[i + 1] === '"') { cell += '"'; i++; }
+      else quoted = false;
+    } else if (c === '"' && cell === '') quoted = true;
+    else if (c === mark || c === '\n') {
+      grid.at(-1).push(cell);
+      cell = '';
+      if (c === '\n') grid.push([]);
+    } else cell += c;
+  }
+  if (quoted) throw new Error('A quoted cell is never closed. Check the quotation marks.');
+  grid.at(-1).push(cell);
+  return grid;
+}
+
+// Text that a spreadsheet would run as a formula gets a leading apostrophe.
+export function toCsv(table) {
+  const field = value => {
+    let s = String(value ?? '');
+    if (typeof value === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
+  };
+  return '\uFEFF' + [table.columns, ...table.rows].map(line => line.map(field).join(',')).join('\r\n') + '\r\n';
+}
+
+const column = (table, name) => {
+  const i = table.columns.indexOf(name);
+  if (i < 0) throw new Error('Choose a column first.');
+  return i;
+};
+
+// Numbers come before text, and empty cells always go last.
+export function sortRows(table, name, descending = false) {
+  const i = column(table, name), sign = descending ? -1 : 1;
+  return { ...table, rows: [...table.rows].sort((x, y) => {
+    const a = x[i], b = y[i];
+    if (a === null || b === null) return (a === null) - (b === null);
+    if (typeof a !== typeof b) return typeof a === 'number' ? -1 : 1;
+    return sign * (typeof a === 'number' ? a - b : a.localeCompare(b, 'en', { numeric: true }));
+  }) };
+}
+
+export const FILTERS = { is: 'is', not: 'is not', contains: 'contains', over: 'is more than', under: 'is less than' };
+export function filterRows(table, name, test, wanted) {
+  const i = column(table, name), target = cellValue(wanted);
+  const same = value => String(value ?? '').toLowerCase() === String(target ?? '').toLowerCase();
+  if ((test === 'over' || test === 'under') && typeof target !== 'number') throw new Error('Type a number to compare with.');
+  const keep = {
+    is: same, not: value => !same(value),
+    contains: value => String(value ?? '').toLowerCase().includes(String(target ?? '').toLowerCase()),
+    over: value => typeof value === 'number' && value > target,
+    under: value => typeof value === 'number' && value < target,
+  }[test];
+  return { ...table, rows: table.rows.filter(line => keep(line[i])) };
+}
+
+export const TOTALS = { sum: 'Total', average: 'Average', count: 'Number of rows' };
+export function groupRows(table, by, how, of) {
+  const i = column(table, by), j = how === 'count' ? -1 : column(table, of);
+  const groups = new Map();
+  for (const line of table.rows) {
+    if (!groups.has(line[i])) groups.set(line[i], []);
+    groups.get(line[i]).push(line);
+  }
+  const rows = [...groups].map(([key, lines]) => {
+    if (how === 'count') return [key, lines.length];
+    const values = lines.map(line => line[j]).filter(value => typeof value === 'number');
+    const sum = Number(values.reduce((a, b) => a + b, 0).toPrecision(15));
+    return [key, !values.length ? null : how === 'sum' ? sum : Math.round(sum / values.length * 100) / 100];
+  });
+  return { ...table, columns: [by, uniqueName(how === 'count' ? TOTALS.count : TOTALS[how] + ' ' + of, [by], 'Value')], rows };
+}
+
+// One row per figure: the shape Power BI and pivot tables expect.
+export function columnsToRows(table, keep) {
+  const k = column(table, keep);
+  const others = table.columns.map((_, i) => i).filter(i => i !== k);
+  if (!others.length) throw new Error('This needs at least two columns.');
+  if (table.rows.length * others.length > MAX_ROWS) throw new Error('That would make more than ' + MAX_ROWS + ' rows.');
+  return { ...table, columns: [keep, uniqueName('Measure', [keep], 'Measure'), uniqueName('Value', [keep], 'Value')],
+    rows: table.rows.flatMap(line => others.map(i => [line[k], table.columns[i], line[i]])) };
+}
+
+export function move(list, from, to) {
+  const next = [...list];
+  if (to >= 0 && to < next.length) next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}

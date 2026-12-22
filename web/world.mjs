@@ -1,5 +1,6 @@
-// The two live pictures of a union. Ribbons: its whole history, one band for each field, as thick as its figure.
+// The three live pictures of a union. Ribbons: its whole history, one band for each field, as thick as its figure.
 // Gathering: everyone who joined, seen from above. The crowd grows through the years, and the newest walk in wearing white.
+// Crossing: what was added to the membership and what was subtracted, with what is left as the growth.
 // Motion follows the figures, stops with still(), and is left out when the device asks for less motion.
 import { say, periodName } from './history.mjs';
 
@@ -19,8 +20,10 @@ const colorOf = band => band.color < 0 ? REST : COLORS[band.color % COLORS.lengt
 const mix = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
 const tone = (color, to, t) => 'rgb(' + [1, 3, 5].map(i => Math.round(mix(parseInt(color.slice(i, i + 2), 16), to, t))).join() + ')';
 const FONT = '"Bricolage Grotesque","Instrument Sans",sans-serif';
-let ruler = null;
+// Several pictures can be in one page, and each needs a clip shape of its own.
+let ruler = null, clips = 0;
 const widthOf = (text, size, weight) => { ruler ??= document.createElement('canvas').getContext('2d'); ruler.font = weight + ' ' + size + 'px ' + FONT; return ruler.measureText(text).width; };
+const fit = (text, size, room) => Math.min(size, size * room / Math.max(1, widthOf(text, size, 800)));
 // Long names often share a beginning, so the ending stays.
 function short(name, size, weight, room) {
   if (widthOf(name, size, weight) <= room) return name;
@@ -52,6 +55,16 @@ export function layRibbons({ bands, before }, width, height, flow) {
   // The names at the front: each has at least one row, and its band bends up to meet it.
   const rows = (t, now) => { let y = base; return column(t).map(([a, b], k) => { if (!bands[k].cells[now]) return null; const tall = Math.max(ROW, b - a), bottom = y; y -= tall + 6; return { y: a, h: b - a, row: bottom - tall, tall }; }); };
   return { x, base, top, block, fan, column, rows, steps: flow ? [0, .3, .4, .5, .6, .7, 1] : [0, 1] };
+}
+
+// Two sides of streams that meet at a bar in the middle, all on one scale from zero. Each stream has a row of its own at the edge, so its name fits.
+export function layCrossing(sides, width, height) {
+  const top = 34, base = height - 8, row = width < 700 ? 42 : ROW, block = Math.min(width * .4, 330), most = Math.max(1e-9, ...sides.map(side => side.reduce((sum, x) => sum + (x.value ?? 0), 0)));
+  const thick = (x, scale) => x.value === null ? 5 : Math.max(1, x.value * scale);
+  let low = 0, high = (base - top) / most;
+  for (let n = 0; n < 24; n++) { const middle = (low + high) / 2; if (sides.every(side => side.reduce((sum, x) => sum + Math.max(row, thick(x, middle)) + 6, 0) <= base - top)) low = middle; else high = middle; }
+  const placed = sides.map(side => { let y = base, at = base; return side.map(x => { const h = thick(x, low), tall = Math.max(row, h), inside = h >= row - .5; at -= h; y -= tall; const spot = { h, tall, row: y, y: inside ? y : y + (tall - h) / 2, bar: at, inside }; y -= 6; return spot; }); });
+  return { placed, block, top: Math.min(...placed.flat().map(spot => spot.bar)), base, middle: width / 2 };
 }
 
 // How many people one figure stands for: a round number that keeps the crowd within what the screen can show.
@@ -114,7 +127,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
   const rowOf = band => view.rows.find(row => row.id === band.id);
 
   function ribbons() {
-    const { bands, before } = view.series, plan = layRibbons(view.series, width, height, view.flow), { x, base, block, fan } = plan, clipId = 'reveal-' + ++ribbons.made, last = before.length - 1;
+    const { bands, before } = view.series, plan = layRibbons(view.series, width, height, view.flow), { x, base, block, fan } = plan, clipId = 'reveal-' + ++clips, last = before.length - 1;
     const clip = svg('rect', { x: 0, y: 0, height, width: 0 }), trail = svg('g', { 'clip-path': 'url(#' + clipId + ')' }), front = svg('g'), axis = svg('g', { class: 'board-axis' }), start = svg('g', { class: 'board-start' });
     drawing.replaceChildren(svg('defs', {}, svg('clipPath', { id: clipId }, clip)), trail, axis, front, start);
     const curve = (from, to, k, open) => { // The outline of one band between two moments. A dashed one stays open at its ends.
@@ -171,7 +184,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
         if (!row) return;
         const inside = row.h >= ROW - .5, left = edge + fan, y = inside ? row.row : row.row + (row.tall - row.h) / 2, bend = (a, b) => 'C' + (edge + fan / 2) + ' ' + a + ' ' + (edge + fan / 2) + ' ' + b + ' ' + left + ' ' + b, end = inside ? left + block + 3 : left + 14, late = group.classList.contains('held');
         line.setAttribute('d', 'M' + (edge - 1) + ' ' + row.y + 'H' + edge + bend(row.y, y) + 'H' + end + 'V' + (y + row.h) + 'H' + left + 'C' + (edge + fan / 2) + ' ' + (y + row.h) + ' ' + (edge + fan / 2) + ' ' + (row.y + row.h) + ' ' + edge + ' ' + (row.y + row.h) + 'H' + (edge - 1) + (late ? '' : 'Z'));
-        const tall = row.h >= 74, middle = row.row + row.tall / 2, big = tall ? Math.min(46, row.h * .42) : 0, start = left + (inside ? 12 : 22);
+        const tall = row.h >= 74, middle = row.row + row.tall / 2, big = tall ? fit(value.textContent, Math.min(46, row.h * .42), block - 28) : 0, start = left + (inside ? 12 : 22);
         name.setAttribute('x', start); name.setAttribute('y', tall ? middle - big * .32 : middle + 5.5);
         value.setAttribute('x', tall ? start : left + block - 16); value.setAttribute('y', tall ? middle + big * .68 : middle + 5.5);
         value.setAttribute('text-anchor', tall ? 'start' : 'end'); value.style.fontSize = (tall ? big : 17) + 'px';
@@ -204,7 +217,33 @@ export function makeWorld(element, { onPick, tip } = {}) {
       rows: () => shown,
     };
   }
-  ribbons.made = ribbons.made ?? 0;
+  function crossing() {
+    const { added, subtracted, net, gap } = view.series, room = Math.max(11, -parseFloat(getComputedStyle(ring).marginRight) / scale || 0), text = width < 700 ? 14 : 17, clipId = 'reveal-' + ++clips;
+    // The difference closes the sum, so both sides are as thick as each other. It is left out when a figure is hidden or missing.
+    const rest = gap === null ? [] : [{ label: 'Growth', value: Math.max(0, net), kind: 'rest' }, { label: 'Decrease', value: Math.max(0, -net), kind: 'rest' }], odd = value => value > 0 ? [{ label: 'Not explained', value, kind: 'held' }] : [];
+    // A side with a hidden figure has no total, because the total would look complete.
+    const sum = (name, side, i) => name + (side.some(x => x.value === null) ? '' : ' ' + say(view.series.totals[i]));
+    const order = side => side.filter(x => x.value !== 0).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+    const sides = [[...order(added).map(x => ({ ...x, kind: 'added' })), ...odd(gap), ...rest.slice(1).filter(x => x.value)], [...rest.slice(0, 1).filter(x => x.value), ...order(subtracted).map(x => ({ ...x, kind: 'subtracted' })), ...odd(-gap)]];
+    const { placed, block, top, base, middle } = layCrossing(sides, width, height), clip = svg('rect', { x: 0, y: 0, height, width: 0 }), all = svg('g', { 'clip-path': 'url(#' + clipId + ')' });
+    drawing.replaceChildren(svg('defs', {}, svg('clipPath', { id: clipId }, clip)), all);
+    sides.forEach((side, s) => side.forEach((x, k) => {
+      const { h, tall, row, y, bar, inside } = placed[s][k], flip = v => s ? width - v : v, words = x.value === null ? 'Hidden' : say(x.value), stub = inside ? -4 : block - 14, end = middle - 4, bend = (end + block) / 2, narrow = tall < 74 && width < 700 || tall >= 74, big = tall >= 74 ? fit(words, Math.min(46, h * .42), block - room) : 17, center = row + tall / 2;
+      const path = svg('path', { class: 'stream ' + x.kind, d: 'M' + flip(end) + ' ' + bar + 'C' + flip(bend) + ' ' + bar + ' ' + flip(bend) + ' ' + y + ' ' + flip(block) + ' ' + y + 'H' + flip(stub) + 'V' + (y + h) + 'H' + flip(block) + 'C' + flip(bend) + ' ' + (y + h) + ' ' + flip(bend) + ' ' + (bar + h) + ' ' + flip(end) + ' ' + (bar + h) + (x.kind === 'held' ? '' : 'Z') });
+      // Names start at the outer edge on the left, and end at it on the right.
+      const space = block - room - (inside ? 8 : 24), name = svg('text', { class: 'band-name', x: flip(room), y: narrow ? center - big * .32 : center + 5.5, 'text-anchor': s ? 'end' : 'start' }, short(x.label, text, 600, narrow ? space : space - widthOf(words, 17, 800) - 10));
+      name.style.fontSize = text + 'px';
+      const value = svg('text', { class: 'band-value', x: flip(narrow ? room : block - (inside ? 8 : 24)), y: narrow ? center + big * .78 : center + 5.5, 'text-anchor': narrow === Boolean(s) ? 'end' : 'start' }, words);
+      value.style.fontSize = big + 'px';
+      const group = svg('g', { class: 'field ' + x.kind + (inside ? ' inside' : '') }, path, name, value, svg('rect', { class: 'hit', x: s ? middle : 0, y: row, width: middle, height: tall }));
+      answers(group, () => [x.label, words]);
+      all.append(group);
+    }));
+    all.append(svg('g', { class: 'board-start' }, svg('rect', { x: middle - 4.5, y: top - 8, width: 9, height: base - top + 12, rx: 4.5 })),
+      svg('text', { class: 'side-name', x: room, y: 20 }, sum('Added', added, 0)), svg('text', { class: 'side-name', x: width - room, y: 20, 'text-anchor': 'end' }, sum('Subtracted', subtracted, 1)));
+    let done = false;
+    return { go(ms) { if (done && !view.pace) return clip.setAttribute('width', width); run((t, e) => { clip.setAttribute('width', width * e); done = t === 1; }, ms); }, rows: () => null };
+  }
 
   function gathering() {
     const list = view.series.bands.filter(band => band.color >= 0), joined = cell => cell?.kind === 'in' ? Math.max(0, cell.value) : 0;
@@ -282,7 +321,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
       cancelAnimationFrame(frame);
       canvas.hidden = view.kind !== 'gathering';
       drawing.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-      picture = Object.assign(view.kind === 'gathering' ? gathering() : ribbons(), { series: view.series });
+      picture = Object.assign(({ gathering, crossing })[view.kind]?.() ?? ribbons(), { series: view.series });
       made = key;
       picture.go(ms, from);
     } else picture.go(ms);

@@ -560,6 +560,17 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .field.opens:hover text { text-decoration:underline; text-underline-offset:3px; }
 .field.fresh .band { stroke:var(--ink); stroke-width:3; animation:just-in 1s ease-in-out 6 alternate; }
 @keyframes just-in { from { stroke-opacity:0; } }
+.board-change { display:grid; gap:16px; margin-bottom:16px; }
+.board-change .card { margin:0; }
+.board-world[data-kind=crossing] :is(.board-reports,.board-caption) { display:none; }
+.stream.added { fill:var(--mark); }
+.stream.subtracted { fill:#ff5638; }
+.stream.rest { fill:var(--ink); }
+.stream.held { fill:var(--ground); stroke:var(--ink); stroke-width:2; stroke-dasharray:7 5; }
+.field.inside:is(.added,.rest) { --on:#fff; }
+.field.inside.subtracted { --on:#1a0a06; }
+.field.inside.held { --on:var(--ink); }
+.side-name { font-size:19px; font-weight:750; fill:var(--ink); }
 .board-axis text { font-size:15px; font-weight:600; fill:var(--ink); }
 .board-axis circle,.board-start rect { fill:var(--ink); }
 .board-start { transition:opacity .4s; }
@@ -637,6 +648,7 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 @media(max-width:700px),(orientation:portrait) {
   .board-world[data-kind=gathering] { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; }
   .board-world[data-kind=gathering] .board-ring { margin:0 calc(-1*var(--edge)); }
+  .board-world[data-kind=crossing] .board-ring { height:400px; }
   .board-hero,.board-world[data-kind=gathering] .board-hero { grid-template-columns:minmax(0,1fr); grid-template-areas:'who' 'sum' 'rest'; grid-template-rows:auto; }
   .board-sum { text-align:left; margin-top:.2em; }
   .theater .board-number,.theater [data-kind=gathering] .board-number { font-size:calc(clamp(3.6rem,17vw,24rem)*var(--fit,1)); }

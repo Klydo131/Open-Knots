@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHistory, valueOf, members, breakdown, reporting, comparison, movesOf, changesBetween, periodOf, periods, stepsIn, topOrgs, measuresOf,
-  approvedTable, historyTable, membersTable, sampleFiles, bandsOf, TEMPLATE } from '../web/history.mjs';
+  approvedTable, historyTable, membersTable, sampleFiles, bandsOf, changeOf, latestChange, gapsIn, changeTable, TEMPLATE } from '../web/history.mjs';
 import { createState, ingest, HEADER } from '../web/model.mjs';
 
 const file = (name, when, columns, ...rows) => ({ name, when, tables: [{ name: 'Sheet', columns, rows }] });
@@ -189,4 +189,43 @@ test('an organization that reports only for itself is one band', () => {
   const h = buildHistory([file('a', 1, HEAD, ['2025 Q1', 'A', 'U', 100, 2], ['2025 Q2', 'A', 'U', 104, 20])]), list = periods(h, 'quarter');
   assert.deepEqual(bandsOf(h, 'a', 'membership', list).bands.map(band => [band.name, band.cells.map(cell => cell.value)]), [['A', [100, 104]]]);
   assert.deepEqual(bandsOf(h, 'a', 'baptism', list).bands[0].cells[0], { kind: 'hidden' });
+});
+const FORM = ['Period', 'Organization', 'Parent', 'Membership', 'Baptisms', 'Professions of faith', 'Transfers in', 'Transfers out', 'Deaths', 'Dropped', 'Missing'];
+test('a year of change goes from one count to the next, and names what is not explained', () => {
+  const year = (last, ...more) => buildHistory([file('a', 1, FORM, ['2025 Q4', 'A', 'U', 1000, 9, 9, 9, 9, 9, 9, 9], ['2026 Q1', 'A', 'U', 1012, 20, 6, 8, 7, 5, 5, 5], ['2026 Q2', 'A', 'U', 1024, 20, 6, 8, 7, 5, 5, 5], ['2026 Q3', 'A', 'U', 1036, 20, 6, 8, 7, 5, 5, 5], ['2026 Q4', 'A', 'U', last, 20, 6, 8, 7, 5, 5, 5], ...more)]);
+  const { opening, closing, net, totals, gap, full, absent } = changeOf(year(1048), 'u', '2026 Q4');
+  assert.deepEqual({ opening, closing, net, totals, gap, full, absent }, { opening: 1000, closing: 1048, net: 48, totals: [136, 88], gap: 0, full: true, absent: [] });
+  const h = year(1041), change = changeOf(h, 'u', '2026 Q4');
+  assert.equal(change.gap, -7);
+  assert.deepEqual(gapsIn(h, 'u', change).map(x => [x.id, x.period, x.gap]), [['a', '2026 Q4', -7]]);
+  assert.deepEqual(changeTable(h, 'u', change).rows.at(-2), ['Not explained', 'Difference', -7]);
+  assert.equal(changeTable(h, 'u', change).rows.slice(0, -1).reduce((total, row) => total + row[2], 0), change.closing);
+});
+test('a change is not told between counts of different fields, and never treats an empty cell as zero', () => {
+  const rows = [['2025', 'A', 'U', 1000, 10], ['2026', 'A', 'U', 1050, 60]];
+  assert.equal(changeOf(buildHistory([file('a', 1, HEAD, ...rows)]), 'u', '2026').gap, -10);
+  assert.equal(changeOf(buildHistory([file('a', 1, HEAD, ...rows, ['2025', 'B', 'V', 500, 9], ['2026', 'B', 'U', 510, 10])]), 'u', '2026'), null, 'B moved here in between');
+  const h = buildHistory([file('a', 1, HEAD, ['2025', 'A', 'U', 1000, 10], ['2025', 'B', 'U', 500, 10], ['2026', 'A', 'U', 1050, 60], ['2026', 'B', 'U', 520, null])]), change = changeOf(h, 'u', '2026');
+  assert.deepEqual([change.full, change.gap], [false, null]);
+  assert.ok(change.absent.includes('Deaths'), 'what nobody reports is named');
+  assert.equal(changeOf(buildHistory([file('a', 1, HEAD, ['2025', 'A', 'U', 1000, null], ['2026', 'A', 'U', 1050, null])]), 'u', '2026'), null);
+});
+test('a hidden count cannot be worked out from the change', () => {
+  const h = buildHistory([file('a', 1, FORM, ['2025', 'A', 'U', 1000, 9, 9, 9, 9, 9, 9, 9], ['2026', 'A', 'U', 1041, 60, 8, 7, 12, 14, 6, 2])]), change = changeOf(h, 'u', '2026');
+  assert.deepEqual([...change.added, ...change.subtracted].filter(x => x.value === null).map(x => x.label), ['Dropped', 'Missing']);
+  assert.equal(change.gap, null);
+  assert.deepEqual(change.totals, [75, 26]);
+  assert.ok(!JSON.stringify(changeTable(h, 'u', change)).includes('-2'));
+  // One small quarter is hidden on the board, so the year may not give it away.
+  const quarters = buildHistory([file('a', 1, HEAD, ['2025 Q4', 'A', 'U', 1000, 9], ...[20, 30, 3, 40].map((n, i) => ['2026 Q' + (i + 1), 'A', 'U', 1000, n]))]);
+  assert.equal(changeOf(quarters, 'u', '2026 Q4').added[0].value, null);
+});
+test('removals are not counted twice when dropped and missing are given too', () => {
+  const h = buildHistory([file('a', 1, ['Period', 'Organization', 'Membership', 'Membership removals', 'Dropped', 'Missing'], ['2025', 'A', 1000, 20, 10, 10], ['2026', 'A', 980, 20, 10, 10])]);
+  assert.deepEqual([changeOf(h, 'a', '2026').totals, changeOf(h, 'a', '2026').gap], [[0, 20], 0]);
+});
+test('the sample shows a correction that no longer fits the membership', () => {
+  const h = buildHistory(sampleFiles()), id = 'coastal_union_mission', change = latestChange(h, id, periods(h, 'quarter'));
+  assert.deepEqual([change.from, change.to, change.full, change.absent], ['2025 Q3', '2026 Q2', true, []]);
+  assert.deepEqual(gapsIn(h, id, change).map(x => [x.name, x.period, x.gap]), [['East Conference', '2026 Q1', 11]]);
 });

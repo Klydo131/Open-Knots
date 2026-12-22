@@ -227,10 +227,13 @@ export function reportRows(state, union, approvedOnly) {
   return [...summaries.values()].sort((a, b) => a.period.localeCompare(b.period) || a.metric.localeCompare(b.metric));
 }
 
+// Files and pictures for others leave out counts of 1 to 4, because they can point to one person.
+export const shareable = rows => rows.map(row => row.value > 0 && row.value < 5 ? { ...row, value: null } : row);
+
 export function reportCsv(rows, { demo = false } = {}) {
   const header = 'union,quarter,metric,count,approval' + (demo ? ',source' : '');
-  const lines = rows.map(({ union, period, metric, value, approval }) => {
-    const fields = [union, period, metric, value, approval];
+  const lines = shareable(rows).map(({ union, period, metric, value, approval }) => {
+    const fields = [union, period, metric, value ?? 'hidden', approval];
     if (demo) fields.push('synthetic-demo');
     return fields.join(',');
   });

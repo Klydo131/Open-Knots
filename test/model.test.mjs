@@ -129,3 +129,8 @@ test('demo CSV carries provenance while imported CSV keeps its schema', () => {
     'union,quarter,metric,count,approval,source\r\nu,2026 Q3,baptism,10,approved,synthetic-demo\r\n',
   );
 });
+
+test('files for others leave out counts of 1 to 4', () => {
+  const row = value => ({ union: 'u', period: '2026 Q3', metric: 'death', value, approval: 'approved' });
+  assert.deepEqual(reportCsv([row(0), row(1), row(4), row(5)]).trim().split('\r\n').slice(1).map(line => line.split(',')[3]), ['0', 'hidden', 'hidden', '5']);
+});

@@ -5,7 +5,7 @@ export function chartCanvas(series, title, context, { compact = false } = {}) {
   canvas.height = compact ? 310 : 410;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', title + '. ' + series.map(point =>
-    point.label + ': ' + point.value + (point.approved ? ' approved' : ' in review')).join(', '));
+    point.label + ': ' + (point.value ?? 'Hidden') + (point.approved ? ' approved' : ' in review')).join(', '));
   const pen = canvas.getContext('2d');
   const font = '"Instrument Sans", "Segoe UI", sans-serif';
   pen.fillStyle = '#ffffff';
@@ -60,7 +60,7 @@ export function chartCanvas(series, title, context, { compact = false } = {}) {
     }
     pen.fillStyle = '#21365e';
     pen.font = 'bold 23px ' + font;
-    pen.fillText(String(point.value), center, bottom - height - 9, column - 6);
+    pen.fillText(String(point.value ?? 'Hidden'), center, bottom - height - 9, column - 6);
     pen.fillStyle = '#4c5a72';
     pen.font = '20px ' + font;
     pen.fillText(point.label, center, bottom + 26, column - 6);

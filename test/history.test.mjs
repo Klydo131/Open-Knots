@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHistory, valueOf, members, breakdown, reporting, comparison, movesOf, changesBetween, periodOf, periods, stepsIn, topOrgs, measuresOf,
-  approvedTable, historyTable, membersTable, sampleFiles, TEMPLATE } from '../web/history.mjs';
+  approvedTable, historyTable, membersTable, sampleFiles, bandsOf, TEMPLATE } from '../web/history.mjs';
 import { createState, ingest, HEADER } from '../web/model.mjs';
 
 const file = (name, when, columns, ...rows) => ({ name, when, tables: [{ name: 'Sheet', columns, rows }] });
@@ -167,4 +167,26 @@ test('gaps deeper down and totals that disagree are said plainly', () => {
   assert.equal(breakdown(own, 'u', 'baptism', '2026 Q1').adds, 45);
   const old = buildHistory([file('a', 1, B, ['1926-07', 'A', 'U', 5], ['2026-07', 'A', 'U', 6])]);
   assert.equal(periods(old, 'month').at(-1), '2026-07');
+});
+test('bands hold the last figure of a late report, and stop when an organization leaves', () => {
+  const h = buildHistory([file('a', 1, HEAD, ['2025 Q1', 'A', 'U', 100, 10], ['2025 Q1', 'B', 'U', 300, 30], ['2025 Q2', 'B', 'U', 310, 30], ['2026 Q3', 'B', 'U', 320, 30], ['2026 Q3', 'C', 'U', 900, 90])]);
+  const list = periods(h, 'quarter'), { bands } = bandsOf(h, 'u', 'membership', list);
+  assert.deepEqual(bands.map(band => band.id), ['c', 'b', 'a'], 'largest now comes first');
+  assert.deepEqual(bands[2].cells.map(cell => cell && [cell.kind, cell.value]), [['in', 100], ['held', 100], ['held', 100], ['held', 100], ['held', 100], null, null], 'held for one year, then gone');
+  assert.deepEqual(bands[0].cells.slice(0, -1), Array(6).fill(null));
+  assert.deepEqual(bands.map(band => band.color), bandsOf(h, 'u', 'baptism', list).bands.map(band => band.color), 'a color stays with its organization');
+});
+test('bands never carry a hidden count, not even as a size', () => {
+  const h = buildHistory([file('a', 1, HEAD, ['2025 Q1', 'A', 'U', 100, 40], ['2025 Q1', 'B', 'U', 300, 3], ['2025 Q1', 'C', 'U', 300, 20], ['2025 Q2', 'A', 'U', 100, 41], ['2025 Q2', 'C', 'U', 300, 20])]);
+  const list = periods(h, 'quarter'), { bands } = bandsOf(h, 'u', 'baptism', list), cells = id => bands.find(band => band.id === id).cells;
+  assert.deepEqual(cells('b')[0], { kind: 'hidden' });
+  assert.deepEqual(cells('b')[1], { kind: 'held', value: 0 }, 'a late report after a hidden figure is named, but not drawn at that figure');
+  for (const [i, p] of list.entries()) for (const row of breakdown(h, 'u', 'baptism', p).rows) if (row.hidden) assert.equal(cells(row.id)[i].value, undefined);
+  const few = bandsOf(h, 'u', 'baptism', list, 1).bands;
+  assert.deepEqual([few[1].name, few[1].cells], ['2 others', [null, { kind: 'in', value: 20 }]], 'hidden counts are left out of the rest too');
+});
+test('an organization that reports only for itself is one band', () => {
+  const h = buildHistory([file('a', 1, HEAD, ['2025 Q1', 'A', 'U', 100, 2], ['2025 Q2', 'A', 'U', 104, 20])]), list = periods(h, 'quarter');
+  assert.deepEqual(bandsOf(h, 'a', 'membership', list).bands.map(band => [band.name, band.cells.map(cell => cell.value)]), [['A', [100, 104]]]);
+  assert.deepEqual(bandsOf(h, 'a', 'baptism', list).bands[0].cells[0], { kind: 'hidden' });
 });

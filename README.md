@@ -173,4 +173,4 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, use sy
 
 ## License
 
-Open Knots is released under the [MIT License](LICENSE). The bundled Instrument Sans font is under the SIL Open Font License; see `web/instrument-sans-LICENSE.txt`.
+Open Knots is released under the [MIT License](LICENSE). The bundled Instrument Sans and Bricolage Grotesque fonts are under the SIL Open Font License; see `web/instrument-sans-LICENSE.txt` and `web/bricolage-grotesque-LICENSE.txt`.

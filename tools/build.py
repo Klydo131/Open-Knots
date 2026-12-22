@@ -11,11 +11,12 @@ def swap(text, old, new):
     assert text.count(old) == 1, old
     return text.replace(old, new)
 
-css = small('web/styles.css', '--external:/instrument-sans.woff2', '--external:/reporting-shader.webp', '--bundle')
-css = css.replace('/instrument-sans.woff2', 'data:font/woff2;base64,' + inline('web/instrument-sans.woff2')).replace('/reporting-shader.webp', 'data:image/webp;base64,' + inline('web/reporting-shader.webp'))
+css = small('web/styles.css', '--external:/*.woff2', '--external:/reporting-shader.webp', '--bundle')
+for font in ['instrument-sans', 'bricolage-grotesque']: css = swap(css, '/' + font + '.woff2', 'data:font/woff2;base64,' + inline('web/' + font + '.woff2'))
+css = css.replace('/reporting-shader.webp', 'data:image/webp;base64,' + inline('web/reporting-shader.webp'))
 js = swap(small('web/app.mjs', '--bundle', '--format=esm'), 'fetch("/demo.csv")', 'Promise.resolve(new Response(null,{status:204}))')
 lib = read('web/powerpoint.js').strip()
-notices = '<!--\n' + (read('LICENSE') + read('web/instrument-sans-LICENSE.txt') + read('THIRD_PARTY.txt')).replace('--', '- -') + '\n-->'
+notices = '<!--\n' + (read('LICENSE') + read('web/instrument-sans-LICENSE.txt') + read('web/bricolage-grotesque-LICENSE.txt') + read('THIRD_PARTY.txt')).replace('--', '- -') + '\n-->'
 
 LINKS = ['<link rel="manifest" href="app.webmanifest">', '<link rel="icon" href="icon-192.png">']
 LIBRARY = '<script src="/powerpoint.js"></script>'

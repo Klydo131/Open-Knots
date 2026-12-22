@@ -229,6 +229,36 @@ export function breakdown(h, id, measure, period) {
   h.cache.set(memo, found);
   return found;
 }
+// The same members through time, as bands for a drawing. Largest first, judged by the newest figures, so nobody changes places while time runs.
+// A cell is null when the organization was not here, or { kind, value }: "in" as reported, "held" at its last shown figure for at most a year, "hidden" without a figure.
+export function bandsOf(h, id, measure, list, most = Infinity) {
+  const memo = ['bands', id, measure, list[0], list.at(-1), list.length, most].join('|');
+  if (h.cache.has(memo)) return h.cache.get(memo);
+  const views = list.map(p => breakdown(h, id, measure, p)), before = views.map(view => view.before), found = new Map();
+  const put = (key, name, i, value, hidden) => { if (!found.has(key)) found.set(key, { id: key, name, cells: list.map(() => null) }); found.get(key).cells[i] = hidden ? { kind: 'hidden' } : value === null ? { kind: 'late' } : { kind: 'in', value }; };
+  views.forEach((view, i) => view.rows.forEach(row => put(row.id, row.name, i, row.value, row.hidden)));
+  // An organization without members, or one that reports only for itself, is one band.
+  if (![...found.values()].some(band => band.cells.some(cell => cell?.kind === 'in' || cell?.kind === 'hidden'))) {
+    found.clear();
+    views.forEach(({ total }, i) => { if (total) put(id, h.orgs.get(id).name, i, total.value, total.hidden); });
+  }
+  const reach = 12 / span(list[0] ?? '2000')[1];
+  for (const { cells } of found.values()) for (let i = 0, last = -Infinity; i < cells.length; i++) {
+    // Someone who belongs here now and has nothing to show is still named, without a thickness.
+    if (cells[i]?.kind === 'late') cells[i] = i - last <= reach ? { kind: 'held', value: cells[last].value } : i === cells.length - 1 ? { kind: 'held', value: 0 } : null;
+    else last = cells[i]?.kind === 'in' ? i : -Infinity;
+  }
+  const size = band => { const cell = band.cells.at(-1); return [cell ? cell.value ?? 0 : -1, Math.max(0, ...band.cells.map(x => x?.value ?? 0))]; };
+  const all = [...found.values()].filter(band => band.cells.some(Boolean)).map(band => ({ band, size: size(band) })).sort((a, b) => b.size[0] - a.size[0] || b.size[1] - a.size[1]).map(x => x.band);
+  const bands = all.slice(0, most), rest = all.slice(most), kids = [...h.kids.get(id) ?? []].map(o => o.id);
+  // The color belongs to the organization and stays when another measure puts it in another place.
+  [...bands].sort((a, b) => kids.indexOf(a.id) - kids.indexOf(b.id)).forEach((band, i) => { band.color = i; });
+  if (rest.length) bands.push({ id: '', name: rest.length + (rest.length === 1 ? ' other' : ' others'), color: -1,
+    cells: list.map((_, i) => { const known = rest.map(band => band.cells[i]).filter(cell => cell?.value !== undefined); return known.length ? { kind: known.some(cell => cell.kind === 'in') ? 'in' : 'held', value: sum(known) } : null; }) });
+  const result = { bands, before };
+  h.cache.set(memo, result);
+  return result;
+}
 // How many ways the hidden figures could add up, for someone who knows that at least one is 1 to 4 and none is above the smallest one shown.
 function answers(secret, most) {
   const all = secret.reduce((total, value) => total + value, 0);

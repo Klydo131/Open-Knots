@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { parseDelimited, makeTable, cellValue, toCsv, sortRows, filterRows, groupRows, columnsToRows, move } from '../web/table.mjs';
-import { sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable } from '../web/project.mjs';
+import { sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable } from '../web/project.mjs';
 import { makeWorkbook, makePowerPoint } from '../web/office.mjs';
 
 globalThis.window = globalThis; // The vendored bundle attaches itself to window, as in the browser.
@@ -84,4 +84,57 @@ test('the PowerPoint file keeps words editable and charts live', async () => {
   assert.match(await zip.file('ppt/slides/slide1.xml').async('string'), /A story worth sharing/);
   assert.match(await zip.file('ppt/charts/chart1.xml').async('string'), /<c:v>143<\/c:v>/);
   assert.ok(Object.keys(zip.files).some(path => path.startsWith('ppt/embeddings/') && path.endsWith('.xlsx')));
+});
+test('a membership slide adds up, and an unexplained gap is shown', () => {
+  const typed = { opening: 1200, baptism: 31, in: 12, out: 9, death: 4, dropped: 11, missing: 6, records: -5 };
+  const made = membership(typed);
+  assert.deepEqual(made.grid.at(-1), ['Closing', 1208]);
+  assert.equal(made.headline, 'Membership rose by 8 to 1,208');
+  assert.match(made.summary, /Added 43\. Removed 30\. Record corrections -5/);
+  assert.deepEqual(membershipValues(makeTable('M', made.grid)), typed);
+  const gap = membership({ ...typed, closing: 1210 });
+  assert.deepEqual(gap.grid.at(-2), ['Not explained', 2]);
+  assert.match(gap.summary, /\+2 is not explained/);
+  assert.deepEqual(membershipValues(makeTable('M', gap.grid)), { ...typed, closing: 1210 });
+  assert.match(membership({ opening: 5, baptism: 1 }).summary, /Removed 0\./);
+  assert.throws(() => membership({ opening: 5, death: -1 }), /without a minus/);
+  assert.throws(() => membership({ opening: 5, death: 6 }), /below zero/);
+  assert.throws(() => membership({ baptism: 6 }), /opening/);
+  assert.equal(membershipValues(sampleProject().tables[0]), null);
+});
+test('the start to end chart says when its scale is cut or its figures do not add up', () => {
+  const chart = grid => chartData({ tables: [makeTable('M', [['Line', 'N'], ...grid])] }, { table: 'M', kind: 'bridge', label: 'Line', values: ['N'], title: 'T' });
+  const cut = chart([['a', 1200], ['b', 40], ['c', -10], ['d', 1230]]);
+  assert.deepEqual(cut.bridge.bars.map(bar => [bar.from, bar.to]), [[0, 1200], [1200, 1240], [1240, 1230], [0, 1230]]);
+  assert.equal(cut.title, 'T (scale starts at 1,180)');
+  assert.equal(chart([['a', 10], ['b', 5], ['c', 15]]).title, 'T');
+  assert.match(chart([['a', 10], ['b', 5], ['c', 18]]).title, /off by 3/);
+  assert.equal(chart([['a', 10], ['b', 5]]), null);
+  assert.equal(chart([['a', 10], ['b', -15], ['c', 1]]), null);
+});
+test('new figures keep the design and mark slides whose words may be wrong', () => {
+  const project = sampleProject(), name = project.tables[0].name;
+  project.slides.push({ notes: 'We were 143 last quarter', items: [] }, { notes: '', items: [] });
+  const next = makeTable('New', [['Church', 'Sabbath School', 'Q4 worship'], ['Hope', 70, 125]]);
+  assert.deepEqual(lostColumns(project, name, next), ['Worship service']);
+  const changed = replaceTable(project, name, next, { 'Worship service': 'Q4 worship' });
+  assert.equal(changed.tables[0].name, name);
+  assert.deepEqual(chartData(changed, changed.slides[1].items[1]).series.map(s => s.values), [[70], [125]]);
+  assert.deepEqual(changed.slides.map(s => s.check === true), [false, true, true, false]);
+  assert.deepEqual(openProject(saveProject(changed)).slides.map(s => s.check === true), [false, true, true, false]);
+  // A column that turned into words would leave an empty chart, so it counts as lost.
+  assert.deepEqual(lostColumns(project, name, makeTable('New', [['Church', 'Sabbath School', 'Worship service'], ['Hope', 70, 'n/a']])), ['Worship service']);
+});
+test('the membership chart stays live in Excel and PowerPoint', async () => {
+  const made = membership({ opening: 1200, baptism: 31, dropped: 11 }), table = makeTable("Pastor's", made.grid);
+  const project = { ...sampleProject(), tables: [table], slides: [{ notes: '', items: [dataItem('chart', table, { kind: 'bridge' })] }] };
+  const book = await JSZip.loadAsync(await makeWorkbook(project, 'nodebuffer'));
+  const steps = await book.file('xl/worksheets/sheet2.xml').async('string'), chart = await book.file('xl/charts/chart1.xml').async('string');
+  assert.match(steps, /<c r="B4"><f>MIN\(F3,F4\)<\/f><v>1220<\/v>/);
+  assert.match(steps, /'Pastor''s'!B4/);
+  assert.match(chart, /'Steps 1'!\$C\$2:\$C\$5/);
+  assert.match(chart, /<c:min val="1180"\/>/);
+  assert.match(await book.file('xl/workbook.xml').async('string'), /Pastor's.*Steps 1.*Slide 1/);
+  const deck = await JSZip.loadAsync(await makePowerPoint(project, 'nodebuffer'));
+  assert.match(await deck.file('ppt/charts/chart' + Object.keys(deck.files).map(f => f.match(/^ppt\/charts\/chart(\d+)\.xml$/)?.[1]).find(Boolean) + '.xml').async('string'), /stacked[\s\S]*<a:noFill\/>/);
 });

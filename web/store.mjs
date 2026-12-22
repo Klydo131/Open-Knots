@@ -40,6 +40,10 @@ export async function loadLocal() {
   return { ...project, media };
 }
 
+// Browsers may clear a site's storage when the disk is nearly full, unless the site asked to keep it.
+// Null means this browser has no way to ask.
+export const askToKeep = async () => navigator.storage?.persist ? await navigator.storage.persisted() || await navigator.storage.persist() : null;
+
 export const cloudSupported = () => 'showSaveFilePicker' in globalThis;
 // A file changed since we last read or wrote it was edited elsewhere, and is never overwritten silently.
 export async function writeFile(target, content, force = false) {

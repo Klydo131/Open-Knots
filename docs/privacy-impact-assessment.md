@@ -17,7 +17,7 @@ Church membership records show a person's religious affiliation. The Data Privac
 | Session backup | Every imported row plus the review and approval steps | A JSON file wherever the operator saves it | Anyone who can open that file |
 | Exports | Stakeholder CSV, PNG, PDF and PowerPoint slides | Files the operator saves | Anyone who receives them |
 | Review snapshots | Quarterly totals for one organization, with counts of 1 to 4 refused | The local server's memory for 15 minutes | Holders of the viewer, reviewer or owner code on the same computer |
-| Builder presentations | Tables, words, pictures and video the operator adds, including figures copied from Studio | Browser storage until replaced or cleared; a file in a cloud folder if chosen | Anyone using this browser profile, and anyone with access to that file |
+| Builder presentations | Tables, words, pictures and video the operator adds, including figures copied from Studio | Browser storage until replaced or cleared, with a request to the browser not to clear it by itself; a file in a cloud folder if chosen | Anyone using this browser profile, and anyone with access to that file |
 | Directory map | Public office and institution records from Adventist OrgMast | Server memory, 60 seconds | Anyone using the app. No member data is sent out. |
 
 ## 2. Data privacy principles

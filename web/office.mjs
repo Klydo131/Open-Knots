@@ -4,6 +4,11 @@ import { chartData, describe, palette, slideTable, HEIGHT, WIDTH } from './proje
 // PowerPoint and Excel files. JSZip and PptxGenJS come from the vendored powerpoint.js.
 const hex = color => color.slice(1).toUpperCase();
 const labelled = data => data.labels.length * data.series.length <= 12;
+// Office draws steps as stacked columns: an invisible one lifts each change to where the last one ended.
+const stacks = ({ bridge }) => [['Base', bar => bar.total ? 0 : Math.min(bar.from, bar.to)], ['Total', bar => bar.total ? bar.to : 0],
+  ['Added', bar => bar.total ? 0 : Math.max(0, bar.to - bar.from)], ['Removed', bar => bar.total ? 0 : Math.max(0, bar.from - bar.to)]]
+  .map(([name, size], i) => ({ name, at: i + 1, values: bridge.bars.map(bar => Number(size(bar).toPrecision(15))) }));
+const stackColors = colors => [null, colors.series[0], colors.series[2], colors.series[1]];
 
 export async function makePowerPoint(project, outputType = 'blob') {
   const ppt = new PptxGenJS();
@@ -27,6 +32,15 @@ export async function makePowerPoint(project, outputType = 'blob') {
         const data = chartData(project, item);
         if (!data) continue;
         const values = labelled(data);
+        if (data.bridge) {
+          const labels = data.labels.map((label, i) => label + '\n' + data.bridge.marks[i]);
+          page.addChart(ppt.ChartType.bar, stacks(data).map(s => ({ name: s.name, labels, values: s.values })), { ...place, altText,
+            barDir: 'col', barGrouping: 'stacked', barGapWidthPct: 40, chartColors: stackColors(colors).map(color => color ? hex(color) : 'transparent'),
+            showTitle: true, title: data.title, titleColor: ink, titleFontSize: 18, titleFontFace: 'Arial', showLegend: false,
+            catAxisLabelColor: ink, catAxisLabelFontSize: 12, valAxisHidden: true, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
+            ...(data.bridge.floor && { valAxisMinVal: data.bridge.floor }) });
+          continue;
+        }
         page.addChart(item.kind === 'line' ? ppt.ChartType.line : ppt.ChartType.bar,
           data.series.map(s => ({ name: s.name, labels: data.labels, values: s.values })), { ...place, altText,
             barDir: item.kind === 'bar' ? 'bar' : 'col', barGapWidthPct: 60, chartColors: colors.series.slice(0, data.series.length).map(hex),
@@ -75,7 +89,7 @@ const isDate = value => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(va
 
 function chartXml(item, data, sheet, colors) {
   const ref = (at, first, end) => `'${sheet.replaceAll("'", "''")}'!$${letters(at)}$${first}${end ? `:$${letters(at)}$${end}` : ''}`;
-  const count = data.labels.length, line = item.kind === 'line', values = labelled(data);
+  const count = data.labels.length, line = item.kind === 'line', stack = Boolean(data.bridge), values = !stack && labelled(data);
   const dated = data.labels.every(isDate);
   const fill = color => `<a:solidFill><a:srgbClr val="${hex(color)}"/></a:solidFill>`;
   const font = (size, bold = 0) => `<a:defRPr sz="${size}00" b="${bold}">${fill(colors.ink)}<a:latin typeface="Arial"/></a:defRPr>`;
@@ -83,7 +97,7 @@ function chartXml(item, data, sheet, colors) {
   const points = list => `<c:ptCount val="${count}"/>` + list.map((v, i) => v === null ? '' : `<c:pt idx="${i}"><c:v>${xml(v)}</c:v></c:pt>`).join('');
   const flags = shown => `<c:showLegendKey val="0"/><c:showVal val="${shown}"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
   const series = data.series.map((s, i) => {
-    const color = fill(colors.series[i]);
+    const color = !stack ? fill(colors.series[i]) : i ? fill(stackColors(colors)[i]) : '<a:noFill/>';
     return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>${xml(ref(s.at, 1))}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${xml(s.name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>` +
       (line ? `<c:spPr><a:ln w="25400">${color}</a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="8"/><c:spPr>${color}</c:spPr></c:marker>`
         : `<c:spPr>${color}</c:spPr><c:invertIfNegative val="0"/>`) +
@@ -92,18 +106,18 @@ function chartXml(item, data, sheet, colors) {
       `<c:val><c:numRef><c:f>${xml(ref(s.at, 2, count + 1))}</c:f><c:numCache><c:formatCode>General</c:formatCode>${points(s.values)}</c:numCache></c:numRef></c:val>${line ? '<c:smooth val="0"/>' : ''}</c:ser>`;
   }).join('');
   const bar = item.kind === 'bar';
-  const axis = (id, cross, position, extra, hidden, rest, tail) => `<c:${id === 1 ? 'catAx' : 'valAx'}><c:axId val="${id}"/><c:scaling><c:orientation val="${bar && id === 1 ? 'maxMin' : 'minMax'}"/></c:scaling>` +
-    `<c:delete val="${+hidden}"/><c:axPos val="${position}"/>${extra}<c:numFmt formatCode="${dated && id === 1 ? 'yyyy\\-mm\\-dd' : 'General'}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${rest}${style(id === 1 ? 14 : 12)}<c:crossAx val="${cross}"/><c:crosses val="autoZero"/>${tail}</c:${id === 1 ? 'catAx' : 'valAx'}>`;
+  const axis = (id, cross, position, extra, hidden, rest, tail) => `<c:${id === 1 ? 'catAx' : 'valAx'}><c:axId val="${id}"/><c:scaling><c:orientation val="${bar && id === 1 ? 'maxMin' : 'minMax'}"/>${id === 2 && data.bridge?.floor ? `<c:min val="${data.bridge.floor}"/>` : ''}</c:scaling>` +
+    `<c:delete val="${+hidden}"/><c:axPos val="${position}"/>${extra}<c:numFmt formatCode="${dated && id === 1 ? 'yyyy\\-mm\\-dd' : 'General'}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${rest}${style(id === 1 && !stack ? 14 : 12)}<c:crossAx val="${cross}"/><c:crosses val="autoZero"/>${tail}</c:${id === 1 ? 'catAx' : 'valAx'}>`;
   const grey = '<a:ln w="6350"><a:solidFill><a:srgbClr val="808080"/></a:solidFill></a:ln>';
   return head + `<c:chartSpace xmlns:c="${draw}chart" xmlns:a="${draw}main" xmlns:r="${office}"><c:roundedCorners val="0"/><c:chart>` +
     `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr>${font(18, 1)}</a:pPr><a:r><a:rPr lang="en-US" sz="1800" b="1">${fill(colors.ink)}<a:latin typeface="Arial"/></a:rPr><a:t>${xml(data.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` +
     `<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>` +
     (line ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/>`
-      : `<c:barChart><c:barDir val="${bar ? 'bar' : 'col'}"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:gapWidth val="60"/>`) +
+      : `<c:barChart><c:barDir val="${bar ? 'bar' : 'col'}"/><c:grouping val="${stack ? 'stacked' : 'clustered'}"/><c:varyColors val="0"/>${series}<c:gapWidth val="${stack ? 40 : 60}"/>${stack ? '<c:overlap val="100"/>' : ''}`) +
     `<c:axId val="1"/><c:axId val="2"/></c:${line ? 'lineChart' : 'barChart'}>` +
     axis(1, 2, bar ? 'l' : 'b', '', false, `<c:spPr>${grey}</c:spPr>`, '<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/>') +
-    axis(2, 1, bar ? 'b' : 'l', values ? '' : `<c:majorGridlines><c:spPr>${grey}</c:spPr></c:majorGridlines>`, values, '', '<c:crossBetween val="between"/>') +
-    `</c:plotArea>${data.series.length > 1 ? `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${style(14)}</c:legend>` : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>` +
+    axis(2, 1, bar ? 'b' : 'l', values || stack ? '' : `<c:majorGridlines><c:spPr>${grey}</c:spPr></c:majorGridlines>`, values || stack, '', '<c:crossBetween val="between"/>') +
+    `</c:plotArea>${data.series.length > 1 && !stack ? `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${style(14)}</c:legend>` : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>` +
     '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>';
 }
 
@@ -141,6 +155,22 @@ export async function makeWorkbook(project, outputType = 'blob') {
     if (linked) add(`xl/tables/table${t + 1}.xml`, head + `<table xmlns="${main}" id="${t + 1}" name="Table_${t + 1}" displayName="Table_${t + 1}" ref="${range}" totalsRowShown="0"><autoFilter ref="${range}"/>` +
       `<tableColumns count="${table.columns.length}">${table.columns.map((c, i) => `<tableColumn id="${i + 1}" name="${xml(c)}"/>`).join('')}</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`, 'spreadsheetml.table');
   });
+  // The stacked columns are formulas on their own sheet, so the chart follows edits to the table.
+  const stepSheet = (data, from) => {
+    const series = stacks(data), labels = data.labels.map((label, i) => label + '\n' + data.bridge.marks[i]), last = labels.length + 1;
+    const cell = (at, row) => `'${from.replaceAll("'", "''")}'!${letters(at)}${row}`;
+    const whole = data.series[0].values.every(Number.isInteger) ? '#,##0' : '#,##0.00';
+    const rows = labels.map((label, i) => {
+      const r = i + 2, value = cell(data.series[0].at, r), total = r === 2 || r === last;
+      const formulas = [total ? '0' : `MIN(F${r - 1},F${r})`, total ? value : '0', total ? '0' : `MAX(0,${value})`, total ? '0' : `MAX(0,-${value})`, total ? value : `F${r - 1}+${value}`];
+      const values = [...series.map(s => s.values[i]), data.bridge.bars[i].to];
+      return `<row r="${r}"><c r="A${r}" t="str"><f>${xml(`${cell(data.labelAt, r)}&CHAR(10)&TEXT(${value},"${total ? whole : `+${whole};-${whole};0`}")`)}</f><v>${xml(label)}</v></c>` +
+        formulas.map((f, k) => `<c r="${letters(k + 1)}${r}"><f>${xml(f)}</f><v>${values[k]}</v></c>`).join('') + '</row>';
+    }).join('');
+    const name = sheetName('Steps ' + (charts + 1), 'Steps');
+    addSheet(name, `<cols><col min="1" max="1" width="30" customWidth="1"/><col min="2" max="6" width="14" customWidth="1"/></cols><sheetData><row r="1">${['Line', ...series.map(s => s.name), 'Running total'].map((v, c) => `<c r="${letters(c)}1" s="1" t="s"><v>${string(v)}</v></c>`).join('')}</row>${rows}</sheetData>`);
+    return [{ ...data, labels, labelAt: 0, series }, name];
+  };
   let charts = 0;
   const pictures = new Map();
   const picture = (key, extension, data) => {
@@ -174,7 +204,8 @@ export async function makeWorkbook(project, outputType = 'blob') {
       else if (item.type === 'chart') {
         const data = chartData(project, item);
         if (!data) continue;
-        add(`xl/charts/chart${++charts}.xml`, chartXml(item, data, names.get(item.table), colors), 'drawingml.chart');
+        const [drawn, source] = data.bridge ? stepSheet(data, names.get(item.table)) : [data, names.get(item.table)];
+        add(`xl/charts/chart${++charts}.xml`, chartXml(item, drawn, source, colors), 'drawingml.chart');
         rels.push(['chart', `../charts/chart${charts}.xml`]);
         anchor(item, `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr ${names2(item)}/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>` +
           `<a:graphic><a:graphicData uri="${draw}chart"><c:chart xmlns:c="${draw}chart" r:id="rId${rels.length}"/></a:graphicData></a:graphic></xdr:graphicFrame>`);

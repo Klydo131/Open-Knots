@@ -43,7 +43,11 @@ Exports were checked in LibreOffice and against the Office file format rules. Th
 
 ### Saving
 
-Builder saves each change in this browser within a second and brings it back after a shutdown. In Chrome or Edge, **Keep a cloud copy** also writes the project to a file you choose. Put it in your Google Drive, OneDrive, Dropbox or iCloud folder and that service uploads it; Open Knots itself sends nothing. **Open cloud copy** gets it back on any computer. If the file changed somewhere else, Open Knots asks before replacing it. In Firefox and Safari, use **File, Save project** and store the file yourself. Clearing browser data removes the copy in the browser.
+**New slide, Membership change** shows why membership moved: opening, baptisms, professions of faith, letters, deaths, dropped, missing, record corrections and closing. Type totals only. If your report's closing figure does not match, the difference gets its own bar. When the scale does not start at zero, the chart says so.
+
+**Data, Replace with new figures** reuses a presentation next quarter. Charts and tables update and the design stays. Typed words cannot update by themselves, so slides to check are marked, and a copy of the old presentation is downloaded first unless you untick it.
+
+Builder saves each change in this browser within a second and brings it back after a shutdown. In Chrome or Edge, **Keep a cloud copy** also writes the project to a file you choose. Put it in your Google Drive, OneDrive, Dropbox or iCloud folder and that service uploads it; Open Knots itself sends nothing. **Open cloud copy** gets it back on any computer. If the file changed somewhere else, Open Knots asks before replacing it. In Firefox and Safari, use **File, Save project** and store the file yourself. Clearing browser data removes the copy in the browser. Builder asks the browser not to clear it when the disk gets full, and tells you if the browser says no.
 
 Studio does not save imported reports this way. Figures you choose to copy into Builder are saved with the project.
 

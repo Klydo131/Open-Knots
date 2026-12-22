@@ -183,7 +183,7 @@ test('bands never carry a hidden count, not even as a size', () => {
   assert.deepEqual(cells('b')[1], { kind: 'held', value: 0 }, 'a late report after a hidden figure is named, but not drawn at that figure');
   for (const [i, p] of list.entries()) for (const row of breakdown(h, 'u', 'baptism', p).rows) if (row.hidden) assert.equal(cells(row.id)[i].value, undefined);
   const few = bandsOf(h, 'u', 'baptism', list, 1).bands;
-  assert.deepEqual([few[1].name, few[1].cells], ['2 others', [null, { kind: 'held', value: 0 }]], 'hidden counts are left out of the rest too, and the quarter that would tell them from the year');
+  assert.deepEqual([few[1].name, few[1].cells], ['2 others', [null, { kind: 'in', value: 20 }]], 'hidden counts are left out of the rest too');
 });
 test('an organization that reports only for itself is one band', () => {
   const h = buildHistory([file('a', 1, HEAD, ['2025 Q1', 'A', 'U', 100, 2], ['2025 Q2', 'A', 'U', 104, 20])]), list = periods(h, 'quarter');

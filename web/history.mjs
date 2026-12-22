@@ -168,6 +168,9 @@ export const hasMembers = (h, id) => h.kids.has(id);
 export function valueOf(h, id, measure, period) {
   const memo = id + '|' + measure + '|' + period;
   if (h.cache.has(memo)) return h.cache.get(memo);
+  // Nobody reports this measure for so short a period, so there is nothing to look for.
+  if (!h.cache.has('least')) { const least = new Map(); for (const o of h.orgs.values()) for (const [m, figures] of o.figures) for (const p of figures.keys()) least.set(m, Math.min(least.get(m) ?? 12, span(p)[1])); h.cache.set('least', least); }
+  if (!(span(period)[1] >= h.cache.get('least').get(measure))) return null;
   const result = work(h, id, measure, period);
   h.cache.set(memo, result);
   return result;
@@ -217,7 +220,7 @@ export const tooSmall = (h, measure, value) => !h.measures[measure].things && Nu
 const at = (id, measure, period) => id + '|' + measure + '|' + period;
 const figure = (h, cell) => h.cache.get(cell) ?? valueOf(h, ...cell.split('|'));
 const carry = p => { const [from, size] = span(p); return size === 12 ? null : size === 3 ? written(Math.floor(from / 12) * 12, 12) : written(Math.floor(from / 3) * 3, 3); };
-// Each sum is a total, written with -1, and its parts. It is built once, and only kept when it holds.
+// Each sum is a total, written with -1, and its parts, each with its figure. It is built once, and only kept when it holds.
 const SUMS = {
   time: (h, id, measure, p) => { const parts = inside(p).filter(q => valueOf(h, id, measure, q)); return (h.measures[measure].kind === 'level' ? parts.slice(-1) : parts).map(q => [at(id, measure, q), 1]); },
   members: (h, id, measure, p) => members(h, id, p).ids.map(kid => {
@@ -233,8 +236,8 @@ const SUMS = {
 function sumOf(h, kind, id, measure, p) {
   const total = at(id, measure, p), memo = kind + '|' + total;
   if (h.cache.has(memo)) return h.cache.get(memo);
-  const parts = figure(h, total) ? SUMS[kind](h, id, measure, p) : [], sum = [[total, -1], ...parts];
-  const holds = parts.length && parts.every(([key]) => figure(h, key)) && Math.abs(sum.reduce((all, [key, sign]) => all + sign * figure(h, key).value, 0)) < 1e-6;
+  const parts = figure(h, total) ? SUMS[kind](h, id, measure, p) : [], sum = [[total, -1], ...parts].map(([key, sign]) => [key, sign, figure(h, key)?.value]);
+  const holds = parts.length && sum.every(([,, n]) => n !== undefined) && Math.abs(sum.reduce((all, [, sign, n]) => all + sign * n, 0)) < 1e-6;
   h.cache.set(memo, holds ? sum : null);
   return holds ? sum : null;
 }
@@ -276,20 +279,21 @@ function hiddenIn(h) {
     const secret = sum.filter(([key]) => hidden.has(key));
     if (secret.length < 2) return secret.length === 1;
     if (secret.some(([, sign]) => sign !== secret[0][1])) return false;
-    const all = secret.reduce((total, [key]) => total + value(key), 0), most = Math.min(...sum.slice(1).filter(([key, sign]) => sign === secret[0][1] && !hidden.has(key) && value(key) > 0).map(([key]) => value(key)));
+    const all = secret.reduce((total, [,, n]) => total + n, 0), most = Math.min(...sum.slice(1).filter(([key, sign, n]) => sign === secret[0][1] && !hidden.has(key) && n > 0).map(([,, n]) => n));
     return secret.length > 2 ? all <= secret.length : [1, 2, 3, 4].filter(few => all - few > 0 && all - few <= most).length < 2;
   };
   // The next one to hide opens as few other sums as it can, and is a part before a total and a change before a membership.
   const cost = (key, total) => sumsOf(key).filter(sum => !sum.some(([other]) => other !== key && hidden.has(other))).length + (total ? 1 : 0) + (key.split('|')[1] === 'membership' ? 9 : 0) + (hasMembers(h, key.split('|')[0]) ? 2 : 0);
   for (const o of h.orgs.values()) for (const [measure, figures] of o.figures) for (const [period, fact] of figures) if (tooSmall(h, measure, fact.value)) hide(at(o.id, measure, period));
   const hideOneOf = sum => {
-    const next = sum.map(([key], i) => [key, i]).filter(([key]) => !hidden.has(key) && value(key)).sort(([a], [b]) => Math.abs(value(a)) - Math.abs(value(b))).slice(0, 12).map(([key, i]) => [key, cost(key, !i)]).sort((a, b) => a[1] - b[1])[0];
+    const next = sum.filter(([key,, n]) => n && !hidden.has(key)).sort((a, b) => Math.abs(a[2]) - Math.abs(b[2])).slice(0, 12).map(([key]) => [key, cost(key, key === sum[0][0])]).sort((a, b) => a[1] - b[1])[0];
     if (next) hide(next[0]);
     return Boolean(next);
   };
   do {
-    while (wait.length) for (const sum of sumsOf(wait.pop())) {
-      for (const [key] of sum) if (small(key)) hide(key);
+    // Each sum is looked at once a round, however many of its figures were hidden.
+    while (wait.length) for (const sum of new Set(wait.splice(0).flatMap(sumsOf))) {
+      for (const [key,, n] of sum) if (n > 0 && n < 5 && small(key)) hide(key);
       while (open(sum) && hideOneOf(sum));
     }
     // Several sums together can still have one answer, as in a puzzle.

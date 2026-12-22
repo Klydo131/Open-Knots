@@ -83,6 +83,11 @@ The Union board brings the figures of many missions and conferences together, ke
 | Code, Status, Reported | Optional. A short code, which keeps two organizations with one name apart. Approved, Draft or Closed. The report date as 2026-10-06 |
 | Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Deaths, Dropped, Missing, Churches, Companies |
 
+There are two pictures:
+
+- **Ribbons** show the history of a measure. Each field is one band, as thick as its figure from zero. A dashed outline is a report that is not in yet, drawn at the last figure for up to a year. When there are many fields, the largest have a band each and the rest share one.
+- **Gathering** shows people who join, such as baptisms. The newest are in white, and everyone before them is in color. One figure stands for a round number of people, written beside the picture. Hidden counts are left out of the crowd.
+
 The rules behind the figures:
 
 - **Empty is not zero.** Without every report the board says so, for example "3 of 4 reported".
@@ -173,4 +178,4 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, use sy
 
 ## License
 
-Open Knots is released under the [MIT License](LICENSE). The bundled Instrument Sans font is under the SIL Open Font License; see `web/instrument-sans-LICENSE.txt`.
+Open Knots is released under the [MIT License](LICENSE). The bundled Instrument Sans and Bricolage Grotesque fonts are under the SIL Open Font License; see `web/instrument-sans-LICENSE.txt` and `web/bricolage-grotesque-LICENSE.txt`.

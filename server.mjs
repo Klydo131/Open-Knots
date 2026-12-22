@@ -27,6 +27,7 @@ const routes = new Map([
   ['/philippines.mjs', ['philippines.mjs', 'text/javascript; charset=utf-8']],
   ['/reporting-shader.webp', ['reporting-shader.webp', 'image/webp']],
   ['/instrument-sans.woff2', ['instrument-sans.woff2', 'font/woff2']],
+  ['/bricolage-grotesque.woff2', ['bricolage-grotesque.woff2', 'font/woff2']],
 ]);
 const directoryLookups = new Map([
   ['/directory.json', getDirectory],

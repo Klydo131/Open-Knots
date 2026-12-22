@@ -1,7 +1,7 @@
-// The living picture of a union: fields tied to it by ropes, over the coast that Story mode uses.
-// Motion follows the figures. It settles on its own, stops with still(), and is left out when the device asks for less motion.
-import { say } from './history.mjs';
-import { landscape } from './journey.mjs';
+// The two live pictures of a union. Ribbons: its whole history, one band for each field, as thick as its figure.
+// Gathering: everyone who joined, seen from above. The crowd grows through the years, and the newest walk in wearing white.
+// Motion follows the figures, stops with still(), and is left out when the device asks for less motion.
+import { say, periodName } from './history.mjs';
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function svg(tag, attributes = {}, ...children) {
@@ -10,141 +10,312 @@ export function svg(tag, attributes = {}, ...children) {
   node.append(...children);
   return node;
 }
-function words(name, most = 16) {
-  const lines = [''];
-  for (const word of name.split(' ')) { if (lines.at(-1) && (lines.at(-1) + ' ' + word).length > most) lines.push(word); else lines[lines.length - 1] = (lines.at(-1) + ' ' + word).trim(); }
-  // Long names often share a beginning, so the ending stays.
-  return lines.length > 2 ? [lines[0] + ' …', lines.at(-1)] : lines;
-}
 export const shownValue = row => row.hidden ? 'Hidden' : row.value === null || row.value === undefined ? 'Not in yet' : say(row.value);
 
-// One light stands for a round number of people, so a full stream is never more than about 140 lights.
-export const lightUnit = total => { for (let unit = 1; ; unit *= 10) for (const n of [1, 2, 5]) if (total / (n * unit) <= 140) return n * unit; };
-
-const bend = (a, b, c, t) => (1 - t) ** 2 * a + 2 * (1 - t) * t * b + t * t * c;
-// Two strands that cross each other, like a laid rope. A field that has not joined yet hangs loose.
-function strand({ from, mid, to }, side, loose) {
-  const length = Math.hypot(to[0] - from[0], to[1] - from[1]), turns = Math.max(3, Math.round(length / (loose ? 46 : 17)));
-  let path = '';
-  for (let i = 0, n = turns * 6; i <= n; i++) {
-    const t = i / n, x = bend(from[0], mid[0], to[0], t), y = bend(from[1], mid[1], to[1], t);
-    const dx = 2 * (1 - t) * (mid[0] - from[0]) + 2 * t * (to[0] - mid[0]), dy = 2 * (1 - t) * (mid[1] - from[1]) + 2 * t * (to[1] - mid[1]), size = Math.hypot(dx, dy) || 1;
-    const off = side * Math.sin(t * turns * Math.PI) * (loose ? 7 : 3);
-    path += (i ? 'L' : 'M') + (x - dy / size * off).toFixed(1) + ' ' + (y + dx / size * off).toFixed(1);
-  }
-  return path;
+// Eight colors that stay apart for color-blind viewers. Every band also carries its name.
+const COLORS = [['#2b45e0', '#fff'], ['#ff5638', '#1a0a06'], ['#ffb81c', '#241800'], ['#078a63', '#fff'], ['#9a3bd6', '#fff'], ['#2ba0e0', '#04121e'], ['#d3126b', '#fff'], ['#a05a00', '#fff']], REST = ['#8b8ba0', '#14142b'];
+const paint = (path, band) => { const [color] = colorOf(band); path.style.setProperty('--band', color); path.style.setProperty('--pale', tone(color, 255, .6)); };
+const colorOf = band => band.color < 0 ? REST : COLORS[band.color % COLORS.length];
+const mix = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
+const tone = (color, to, t) => 'rgb(' + [1, 3, 5].map(i => Math.round(mix(parseInt(color.slice(i, i + 2), 16), to, t))).join() + ')';
+const FONT = '"Bricolage Grotesque","Instrument Sans",sans-serif';
+let ruler = null;
+const widthOf = (text, size, weight) => { ruler ??= document.createElement('canvas').getContext('2d'); ruler.font = weight + ' ' + size + 'px ' + FONT; return ruler.measureText(text).width; };
+// Long names often share a beginning, so the ending stays.
+function short(name, size, weight, room) {
+  if (widthOf(name, size, weight) <= room) return name;
+  const tail = name.split(' ').at(-1);
+  for (let n = name.length - tail.length - 1; n > 4; n--) { const text = name.slice(0, n).trimEnd() + ' … ' + tail; if (widthOf(text, size, weight) <= room) return text; }
+  for (let n = name.length; n > 1; n--) if (widthOf(name.slice(0, n) + '…', size, weight) <= room) return name.slice(0, n) + '…';
+  return '…';
+}
+function lines(name, size, weight, room, most) {
+  const out = [''];
+  for (const word of name.split(' ')) { const longer = (out.at(-1) + ' ' + word).trim(); if (out.at(-1) && widthOf(longer, size, weight) > room) out.push(word); else out[out.length - 1] = longer; }
+  return (out.length > most ? [...out.slice(0, most - 1), short(out.slice(most - 1).join(' '), size, weight, room)] : out).map(line => short(line, size, weight, room));
 }
 
-let made = 0;
-export function makeWorld(element, { width, height, onPick, tip }) {
-  const id = 'knot-fill-' + ++made, kept = new Map();
-  const owner = element('h2', 'board-owner'), label = element('p', 'board-label'), number = element('p', 'board-number'), compare = element('p', 'board-compare'), notes = element('div', 'board-notes'), marks = element('p', 'board-reports'), legend = element('p', 'board-note'), caption = element('p', 'board-caption'), ghost = element('p', 'board-ghost');
-  const ropes = svg('g'), dots = svg('g'), names = svg('g'), middle = svg('text', { class: 'knot-name', 'text-anchor': 'middle' }), core = svg('circle', { class: 'knot-center', r: 50, cx: width / 2, cy: height / 2 });
-  const drawing = svg('svg', { viewBox: '0 0 ' + width + ' ' + height, class: 'knots', role: 'img' },
-    svg('defs', {}, svg('radialGradient', { id, cx: '35%', cy: '30%', r: '75%' }, svg('stop', { offset: 0, class: 'knot-shine' }), svg('stop', { offset: 1, class: 'knot-shade' }))),
-    ropes, svg('circle', { class: 'knot-ripple', r: 50, cx: width / 2, cy: height / 2 }), dots, svg('g', {}, core, middle), names);
-  const canvas = element('canvas', 'board-lights'), ring = element('div', 'board-ring', drawing, canvas), backdrop = element('div', 'board-backdrop', landscape(1280, 720));
-  ghost.setAttribute('aria-hidden', 'true'); canvas.setAttribute('aria-hidden', 'true'); backdrop.setAttribute('aria-hidden', 'true');
-  ring.style.aspectRatio = width + ' / ' + height;
-  ring.style.setProperty('--shape', width / height);
-  canvas.width = width * 2; canvas.height = height * 2;
-  const node = element('div', 'board-world', backdrop, ghost, element('div', 'board-hero', owner, label, number, compare, marks, notes, legend), ring, caption);
-  let rows = [], sparks = [], running = 0, stopped = false, counting = 0, count = null;
+// Where every band lies in every period. Sizes are in the drawing's own units.
+export const ROW = 25;
+export function layRibbons({ bands, before }, width, height, flow) {
+  const count = before.length, top = 26, base = height - 30, block = count < 2 ? width : Math.min(width * .56, 310), fan = count < 2 ? 0 : 26;
+  const x = i => count < 2 ? 0 : i / (count - 1) * (width - block - fan), gap = i => before[i] ? 1 : 6;
+  const thick = (cell, scale) => !cell ? 0 : cell.kind === 'hidden' ? 5 : Math.max(1, cell.value * scale);
+  // Names need room beside thin bands, so the scale leaves space for them in every period.
+  const need = (i, scale) => bands.reduce((sum, { cells }) => cells[i] ? sum + Math.max(ROW, thick(cells[i], scale)) + 6 : sum, 0);
+  let low = 0, high = (base - top) / Math.max(1e-9, ...before.map((_, i) => bands.reduce((sum, { cells }) => sum + Math.max(0, cells[i]?.value ?? 0), 0)));
+  for (let n = 0; n < 24; n++) { const middle = (low + high) / 2; if (before.every((_, i) => need(i, middle) <= base - top)) low = middle; else high = middle; }
+  const columns = before.map((_, i) => { let y = base; return bands.map(({ cells }) => { const h = thick(cells[i], low), bottom = y; if (cells[i]) y -= h + gap(i); return [bottom - h, bottom]; }); });
+  // A count that adds up belongs to its whole period, so it stays level and then steps. A count at a date runs straight to the next.
+  const part = u => { if (!flow) return u; const v = Math.min(1, Math.max(0, (u - .3) / .4)); return v * v * (3 - 2 * v); };
+  const column = t => { const i = Math.min(count - 1, Math.floor(t)), n = Math.min(count - 1, i + 1), u = part(t - i); return columns[i].map(([a, b], k) => [mix(a, columns[n][k][0], u), mix(b, columns[n][k][1], u)]); };
+  // The names at the front: each has at least one row, and its band bends up to meet it.
+  const rows = (t, now) => { let y = base; return column(t).map(([a, b], k) => { if (!bands[k].cells[now]) return null; const tall = Math.max(ROW, b - a), bottom = y; y -= tall + 6; return { y: a, h: b - a, row: bottom - tall, tall }; }); };
+  return { x, base, top, block, fan, column, rows, steps: flow ? [0, .3, .4, .5, .6, .7, 1] : [0, 1] };
+}
 
-  const sprite = color => { const dot = element('canvas'), g = dot.getContext('2d'); dot.width = dot.height = 32; const glow = g.createRadialGradient(16, 16, 1, 16, 16, 16); glow.addColorStop(0, '#fff'); glow.addColorStop(.25, color); glow.addColorStop(1, color + '00'); g.fillStyle = glow; g.fillRect(0, 0, 32, 32); return dot; };
-  const sprites = { usual: sprite('#7ff0d6'), fresh: sprite('#ffcf7a') };
-  function flow(only) {
-    cancelAnimationFrame(running); sparks = [];
-    const list = rows.filter(row => row.value > 0 && !row.hidden && (!only || row.fresh)), total = list.reduce((sum, row) => sum + row.value, 0);
-    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-    legend.textContent = '';
-    if (!total || calm()) return;
-    const unit = lightUnit(total);
-    for (const row of list) for (let i = 0, n = Math.round(row.value / unit); i < n; i++) sparks.push({ route: kept.get(row.id).route, at: (i + Math.random()) / n * 5200, sway: (Math.random() - .5) * 16, sort: row.fresh ? 'fresh' : 'usual' });
-    legend.textContent = 'Each light stands for ' + (unit === 1 ? 'one.' : 'about ' + say(unit) + '.');
-    let time = 0, last = performance.now();
-    const step = now => {
-      if (!canvas.isConnected) return;
-      // A hidden tab must not jump ahead when it comes back.
-      if (!stopped) time += Math.min(50, now - last);
-      last = now;
-      const g = canvas.getContext('2d');
-      g.clearRect(0, 0, canvas.width, canvas.height);
-      g.globalCompositeOperation = 'lighter';
-      let left = false;
-      for (const { route, at, sway, sort } of sparks) {
-        const t = (time - at) / 1500;
-        if (t < 1) left = true;
-        if (t <= 0 || t >= 1) continue;
-        const e = t * t * (3 - 2 * t) * route.rim, wave = Math.sin(e / route.rim * Math.PI) * sway, size = 13 + 7 * Math.sin(t * Math.PI);
-        g.globalAlpha = Math.min(1, 4 * t, 4 * (1 - t));
-        g.drawImage(sprites[sort], (bend(route.to[0], route.mid[0], route.from[0], e) + wave) * 2 - size, (bend(route.to[1], route.mid[1], route.from[1], e) + wave) * 2 - size, size * 2, size * 2);
+// How many people one figure stands for: a round number that keeps the crowd within what the screen can show.
+export const crowdUnit = (total, most) => { for (let unit = 1; ; unit *= 10) for (const n of [1, 2, 5]) if (total / (n * unit) <= most) return n * unit; };
+// Places round crowds side by side as large as they fit. The same crowds always get the same places.
+export function layCrowds(sizes, width, height, hole) {
+  const order = sizes.map((_, i) => i).sort((a, b) => sizes[b] - sizes[a]), total = Math.max(1, sizes.reduce((a, b) => a + b, 0));
+  for (let area = Math.min(520, width * height * .9 / total); ; area *= .95) for (let start = 0; start < 8; start++) {
+    const radii = sizes.map(n => Math.sqrt(n * area / Math.PI + hole * hole) + 19), spots = [], ratio = width / height;
+    order.forEach((k, i) => { const turn = i * 2.4 + start * .8, far = Math.sqrt(i / Math.max(1, sizes.length)) * Math.min(width, height) * .5; spots[k] = [width / 2 + Math.cos(turn) * far * Math.sqrt(ratio), height / 2 + Math.sin(turn) * far / Math.sqrt(ratio)]; });
+    let worst = 0;
+    for (let n = 0; n < 160; n++) {
+      worst = 0;
+      for (let a = 0; a < spots.length; a++) for (let b = 0; b < a; b++) {
+        const dx = spots[a][0] - spots[b][0], dy = spots[a][1] - spots[b][1], far = Math.hypot(dx, dy) || 1, over = radii[a] + radii[b] - far;
+        if (over > 0) { worst = Math.max(worst, over); const push = over / 2 / far; spots[a][0] += dx * push; spots[a][1] += dy * push; spots[b][0] -= dx * push; spots[b][1] -= dy * push; }
       }
-      if (left) running = requestAnimationFrame(step); else g.clearRect(0, 0, canvas.width, canvas.height);
-    };
-    running = requestAnimationFrame(step);
+      spots.forEach((spot, k) => { for (const [axis, size] of [[0, width], [1, height]]) { const kept = Math.max(radii[k], Math.min(size - radii[k], spot[axis])); worst = Math.max(worst, Math.abs(kept - spot[axis]), radii[k] * 2 - size); spot[axis] = kept; } });
+      if (worst < .5) break;
+    }
+    if (worst < .5 || area < 1) return { spots, area, radius: n => Math.sqrt(Math.max(0, n) * area / Math.PI + hole * hole), fits: worst < .5 };
   }
+}
+const noise = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+// The rope runs round all crowds, like a string pulled tight.
+function hull(circles) {
+  const points = circles.flatMap(([x, y, r]) => Array.from({ length: 72 }, (_, i) => [x + Math.cos(i / 36 * Math.PI) * r, y + Math.sin(i / 36 * Math.PI) * r])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = list => { const out = []; for (const p of list) { while (out.length > 1 && (out.at(-1)[0] - out.at(-2)[0]) * (p[1] - out.at(-2)[1]) - (out.at(-1)[1] - out.at(-2)[1]) * (p[0] - out.at(-2)[0]) <= 0) out.pop(); out.push(p); } return out.slice(0, -1); };
+  return [...half(points), ...half([...points].reverse())];
+}
+
+export function makeWorld(element, { onPick, tip } = {}) {
+  const owner = element('h2', 'board-owner'), label = element('p', 'board-label'), number = element('p', 'board-number'), compare = element('p', 'board-compare'), notes = element('div', 'board-notes'), marks = element('p', 'board-reports'), legend = element('p', 'board-note board-legend'), caption = element('p', 'board-caption');
+  const drawing = svg('svg', { class: 'board-drawing', role: 'img', 'font-family': FONT }), canvas = element('canvas', 'board-people'), ring = element('div', 'board-ring', canvas, drawing);
+  canvas.setAttribute('aria-hidden', 'true');
+  const node = element('div', 'board-world', element('div', 'board-hero', element('div', 'board-who', owner, label), element('div', 'board-sum', number, compare), element('div', 'board-rest', marks, notes, legend)), ring, caption);
+  let view = null, picture = null, made = '', frame = 0, stopped = false, counting = 0, count = null, width = 0, height = 0, scale = 1;
+
   function roll(value, words, time) {
     cancelAnimationFrame(counting);
     const from = count;
     count = value;
     if (value === null || from === null || from === value || calm() || stopped) { number.textContent = words; return; }
     const start = performance.now(), whole = Number.isInteger(value) && Number.isInteger(from);
-    const step = now => { const t = Math.min(1, (now - start) / time), e = 1 - (1 - t) ** 3, x = from + (value - from) * e; number.textContent = t < 1 ? say(whole ? Math.round(x) : x) : words; if (t < 1 && number.isConnected) counting = requestAnimationFrame(step); };
+    const step = now => { const t = Math.min(1, (now - start) / time), x = mix(from, value, ease(Math.max(0, t))); number.textContent = t < 1 ? say(whole ? Math.round(x) : x) : words; if (t < 1 && number.isConnected) counting = requestAnimationFrame(step); };
     counting = requestAnimationFrame(step);
   }
+  // Runs one drawing from where it is to where it should be. Without motion it is there at once.
+  function run(draw, time) {
+    cancelAnimationFrame(frame);
+    if (calm() || stopped || !time) return draw(1, 1);
+    const start = performance.now(), step = now => { const t = Math.min(1, Math.max(0, (now - start) / time)); draw(t, ease(t)); if (t < 1 && node.isConnected) frame = requestAnimationFrame(step); };
+    draw(0, 0);
+    frame = requestAnimationFrame(step);
+  }
+  const answers = (group, words, opens) => {
+    if (tip) { group.onpointermove = event => tip(event, words(event)); group.onpointerleave = () => tip(); }
+    if (opens && onPick) { group.classList.add('opens'); group.onclick = () => { tip?.(); onPick(opens); }; }
+  };
+  const rowOf = band => view.rows.find(row => row.id === band.id);
 
-  function show(view) {
-    rows = view.rows;
+  function ribbons() {
+    const { bands, before } = view.series, plan = layRibbons(view.series, width, height, view.flow), { x, base, block, fan } = plan, clipId = 'reveal-' + ++ribbons.made, last = before.length - 1;
+    const clip = svg('rect', { x: 0, y: 0, height, width: 0 }), trail = svg('g', { 'clip-path': 'url(#' + clipId + ')' }), front = svg('g'), axis = svg('g', { class: 'board-axis' }), start = svg('g', { class: 'board-start' });
+    drawing.replaceChildren(svg('defs', {}, svg('clipPath', { id: clipId }, clip)), trail, axis, front, start);
+    const curve = (from, to, k, open) => { // The outline of one band between two moments. A dashed one stays open at its ends.
+      const above = [], below = [];
+      for (let i = Math.floor(from); i < to; i++) for (const u of plan.steps) { const t = Math.min(to, Math.max(from, i + u)); if ((i + u < from && t === from && above.length) || (i + u > to && above.at(-1)?.startsWith(x(to).toFixed(2) + ' '))) continue; const [a, b] = plan.column(Math.min(t, i + .999999))[k], at = x(t).toFixed(2); above.push(at + ' ' + a.toFixed(2)); below.push(at + ' ' + b.toFixed(2)); }
+      return 'M' + above.join('L') + (open ? 'M' : 'L') + below.reverse().join('L') + (open ? '' : 'Z');
+    };
+    bands.forEach((band, k) => {
+      const group = svg('g');
+      // Runs of one kind are one shape. The paler part ends exactly where the organization began.
+      const runs = [];
+      for (let i = 0; i < last; i++) {
+        const kind = (band.cells[i + 1] ?? band.cells[i])?.kind;
+        if (!kind) continue;
+        for (const [from, to, old] of before[i] === before[i + 1] ? [[i, i + 1, before[i]]] : [[i, i + .5, before[i]], [i + .5, i + 1, before[i + 1]]]) {
+          const run = runs.at(-1);
+          if (run?.to === from && run.kind === kind && run.old === old) run.to = to; else runs.push({ from, to, kind, old });
+        }
+      }
+      for (const { from, to, kind, old } of runs) group.append(svg('path', { d: curve(from, to, k, kind === 'held'), class: 'band ' + kind + (old ? ' before' : '') }));
+      for (const path of group.children) paint(path, band);
+      answers(group, event => {
+        const box = drawing.getBoundingClientRect(), i = Math.max(0, Math.min(last, Math.round((event.clientX - box.left) / scale / x(last) * last))), cell = band.cells[i];
+        return [band.name + ', ' + periodName(view.list[i]), !cell ? 'Not here' : cell.kind === 'hidden' ? 'Hidden' : cell.kind === 'held' ? 'Not in yet' : say(cell.value)];
+      });
+      trail.append(group);
+    });
+    // Years along the bottom, as many as fit.
+    const step = view.list[0].length === 4 ? 1 : view.list[0][5] === 'Q' ? 4 : 12, firsts = view.list.map((p, i) => [p, i]).filter(([p], i) => step === 1 || i === 0 || p.slice(0, 4) !== view.list[i - 1].slice(0, 4));
+    let taken = -Infinity;
+    for (const [p, i] of firsts) if (last && x(i) - taken > 48 && (i % step === firsts.at(-1)[1] % step || i === 0) && !(i === 0 && firsts[1] && x(firsts[1][1]) < 48)) { axis.append(svg('text', { x: Math.max(12, x(i)), y: height - 8, 'text-anchor': x(i) < 24 ? 'start' : 'middle' }, p.slice(0, 4))); taken = x(i) < 24 ? 32 : x(i); }
+    for (const i of view.events) if (i > 0 && before[i] === before[i - 1]) axis.append(svg('circle', { cx: (x(i) + x(i - 1)) / 2, cy: base + 7, r: 4 }));
+    const begins = before.findIndex((old, i) => i && !old && before[i - 1]);
+    if (begins > 0) {
+      const at = x(begins - .5), top = Math.min(...plan.column(begins).map(([a]) => a), ...plan.column(begins - 1).map(([a]) => a)), words = 'Began ' + periodName(view.list[begins]), left = at > widthOf(words, 17, 700) + 24;
+      start.append(svg('rect', { x: at - 4.5, y: top - 14, width: 9, height: base - top + 20, rx: 4.5 }), svg('text', left ? { x: at - 12, y: Math.max(14, top - 9), 'text-anchor': 'end' } : { x: Math.max(6, at - widthOf(words, 17, 700) / 2), y: 14 }, words));
+    }
+    // A name keeps one form while time runs, so it is cut for the longest figure that will stand beside it.
+    const rooms = bands.map(({ cells }, k) => block - 40 - Math.max(...cells.map((cell, i) => !cell || plan.rows(i, i)[k].h >= 74 ? 0 : widthOf(cell.kind === 'hidden' ? 'Hidden' : cell.kind === 'held' ? 'not in yet' : say(cell.value), 17, 800) + 8)));
+    let shown = null, time = null;
+    const labels = bands.map(band => {
+      const line = svg('path', { class: 'band' }), name = svg('text', { class: 'band-name' }), value = svg('text', { class: 'band-value' }), hit = svg('rect', { class: 'hit' }), group = svg('g', { class: 'field' }, line, name, value, hit);
+      paint(line, band);
+      front.append(group);
+      return { group, line, name, value, hit };
+    });
+    function draw(t, rows) {
+      const edge = x(t);
+      clip.setAttribute('width', Math.max(0, edge + 1));
+      start.style.opacity = begins > 0 && t >= begins - .5 ? 1 : 0;
+      labels.forEach(({ group, line, name, value, hit }, k) => {
+        const row = rows[k];
+        group.style.display = row ? '' : 'none';
+        if (!row) return;
+        const inside = row.h >= ROW - .5, left = edge + fan, y = inside ? row.row : row.row + (row.tall - row.h) / 2, bend = (a, b) => 'C' + (edge + fan / 2) + ' ' + a + ' ' + (edge + fan / 2) + ' ' + b + ' ' + left + ' ' + b, end = inside ? left + block + 3 : left + 14, late = group.classList.contains('held');
+        line.setAttribute('d', 'M' + (edge - 1) + ' ' + row.y + 'H' + edge + bend(row.y, y) + 'H' + end + 'V' + (y + row.h) + 'H' + left + 'C' + (edge + fan / 2) + ' ' + (y + row.h) + ' ' + (edge + fan / 2) + ' ' + (row.y + row.h) + ' ' + edge + ' ' + (row.y + row.h) + 'H' + (edge - 1) + (late ? '' : 'Z'));
+        const tall = row.h >= 74, middle = row.row + row.tall / 2, big = tall ? Math.min(46, row.h * .42) : 0, start = left + (inside ? 12 : 22);
+        name.setAttribute('x', start); name.setAttribute('y', tall ? middle - big * .32 : middle + 5.5);
+        value.setAttribute('x', tall ? start : left + block - 16); value.setAttribute('y', tall ? middle + big * .68 : middle + 5.5);
+        value.setAttribute('text-anchor', tall ? 'start' : 'end'); value.style.fontSize = (tall ? big : 17) + 'px';
+        for (const [key, size] of Object.entries({ x: edge, y: row.row, width: fan + block, height: row.tall })) hit.setAttribute(key, size);
+        group.classList.toggle('inside', inside);
+      });
+      shown = rows;
+    }
+    function write() {
+      const now = view.index;
+      bands.forEach((band, k) => {
+        const cell = band.cells[now], row = rowOf(band), { group, line, name, value } = labels[k], late = cell?.kind === 'held', draft = row?.state === 'draft', words = band.color < 0 ? '' : cell?.kind === 'hidden' ? 'Hidden' : late ? 'not in yet' : cell ? say(cell.value) : '';
+        value.textContent = words;
+        const room = rooms[k], full = band.name + (draft ? ', draft' : '');
+        name.textContent = widthOf(full, 17, 600) <= room ? full : short(band.name, 17, 600, room);
+        group.setAttribute('class', 'field ' + (cell?.kind ?? '') + (before[now] ? ' before' : '') + (row?.fresh ? ' fresh' : ''));
+        line.setAttribute('class', 'band ' + (cell?.kind ?? '') + (before[now] ? ' before' : ''));
+        group.style.setProperty('--on', before[now] || late ? '#14142b' : colorOf(band)[1]);
+        answers(group, () => [band.name, words || 'Together', row?.compare], row?.opens && band.id);
+      });
+    }
+    return {
+      go(ms, from) {
+        write();
+        const goal = view.index, target = plan.rows(goal, goal), begin = time ?? goal;
+        // New figures change the front in place, so a report that arrives is seen to grow.
+        if (from?.length === target.length && time === null) run((t, e) => { time = goal; draw(goal, target.map((row, k) => row && from[k] ? Object.fromEntries(Object.keys(row).map(key => [key, mix(from[k][key], row[key], e)])) : row)); }, 1600);
+        else run((t, e) => { time = mix(begin, goal, view.pace ? t : e); draw(time, t < 1 ? plan.rows(time, goal) : target); }, begin === goal ? 0 : ms);
+      },
+      rows: () => shown,
+    };
+  }
+  ribbons.made = ribbons.made ?? 0;
+
+  function gathering() {
+    const list = view.series.bands.filter(band => band.color >= 0), joined = cell => cell?.kind === 'in' ? Math.max(0, cell.value) : 0;
+    // Only shown figures are added, so a hidden count stays hidden.
+    const totals = list.map(({ cells }) => { let sum = 0; return cells.map(cell => sum += joined(cell)); }), since = periodName(view.list[Math.max(0, view.list.findIndex((_, i) => list.some(band => joined(band.cells[i]))))]);
+    const sizes = totals.map(total => total.at(-1)), hole = Math.min(54, Math.sqrt(width * height) / (list.length > 5 ? 11 : 9)), unit = crowdUnit(sizes.reduce((a, b) => a + b, 0), Math.min(1100, width * height / 330)), plan = layCrowds(sizes.map(n => n / unit), width, height, hole), size = Math.sqrt(plan.area) * .47;
+    const looks = list.map(band => { const [color] = colorOf(band); return [color, tone(color, 255, .2), tone(color, 0, .18)]; });
+    const g = canvas.getContext('2d'), usual = Math.max(11, Math.min(15, hole * .3)), rope = svg('path', { class: 'board-rope', pathLength: 1 });
+    const fields = list.map((band, k) => {
+      const longest = Math.max(...band.name.split(' ').map(word => widthOf(word, usual, 650))), name = Math.max(usual * .72, Math.min(usual, usual * hole * 1.75 / longest));
+      const [x, y] = plan.spots[k], rows = lines(band.name, name, 650, hole * 1.75, 3), text = svg('text', { class: 'crowd-name', 'text-anchor': 'middle' }), value = svg('tspan', { x, class: 'crowd-value' });
+      text.append(...rows.map((row, i) => svg('tspan', { x, y: y + (i - rows.length / 2) * name * 1.1 + 1 }, row)), value); value.setAttribute('y', y + (rows.length / 2) * name * 1.1 + usual * .85);
+      text.style.fontSize = name + 'px'; value.style.fontSize = usual * 1.6 + 'px';
+      const group = svg('g', { class: 'field' }, svg('circle', { class: 'hit', cx: x, cy: y, r: plan.radius(sizes[k] / unit) }), text);
+      return { group, value };
+    });
+    drawing.replaceChildren(rope, ...fields.map(field => field.group));
+    let old = list.map(() => ({ all: 0, late: false })), tied = false;
+    const person = (x, y, color, turn, large) => {
+      const c = Math.cos(turn), s = Math.sin(turn), k = canvas.width / width * large;
+      g.setTransform(c * k, s * k, -s * k, c * k, x * canvas.width / width, y * canvas.width / width);
+      g.fillStyle = color; g.beginPath(); g.ellipse(0, 0, size, size * .58, 0, 0, 7); g.fill();
+      g.fillStyle = '#6b4430'; g.beginPath(); g.arc(0, 0, size * .37, 0, 7); g.fill();
+    };
+    return {
+      go(ms, from) {
+        if (from?.old.length === old.length) ({ old, tied } = from);
+        paint(ms);
+      },
+      rows: () => ({ old, tied }),
+    };
+    function paint(ms) {
+      const now = view.index, goal = list.map((band, k) => {
+        const cell = band.cells[now], fresh = Math.round(joined(cell) / unit);
+        return { here: Boolean(cell), all: Math.max(fresh, Math.round(totals[k][now] / unit)), fresh, late: cell?.kind === 'held' };
+      }), from = old;
+      old = goal;
+      fields.forEach(({ group, value }, k) => {
+        const band = list[k], cell = band.cells[now], row = rowOf(band), words = !cell ? '' : cell.kind === 'held' ? 'not in yet' : cell.kind === 'hidden' ? 'Hidden' : say(cell.value);
+        group.style.display = goal[k].here ? '' : 'none';
+        group.setAttribute('class', 'field' + (row?.fresh ? ' fresh' : '') + (goal[k].late ? ' late' : ''));
+        value.textContent = words;
+        value.style.fontSize = Math.min(usual * 1.6, usual * 1.6 * hole * 1.65 / widthOf(words, usual * 1.6, 800)) + 'px';
+        answers(group, () => [band.name, words, row?.compare], row?.opens && band.id);
+      });
+      legend.textContent = (unit === 1 ? 'Each figure is one person.' : 'One figure stands for about ' + say(unit) + ' people.') + ' In white: ' + view.period + '.' + (since === view.period ? '' : ' In color: everyone before, since ' + since + '.');
+      const around = goal.map((field, k) => field.here && [...plan.spots[k], plan.radius(field.all) + 13]).filter(Boolean), tie = !view.loose && around.length > 1;
+      rope.setAttribute('d', tie ? 'M' + hull(around).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z' : '');
+      rope.classList.toggle('tie', tie && !tied && !stopped); tied = tie;
+      run(t => {
+        g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
+        // The people already here first, so the ones who join walk in over them.
+        for (const white of [false, true]) goal.forEach((field, k) => {
+          if (!field.here) return;
+          const [cx, cy] = plan.spots[k], first = field.all - field.fresh;
+          for (let j = white ? first : 0, end = white ? field.all : first; j < end; j++) {
+            const turn = j * 2.39996, far = plan.radius(j + .5), sway = Math.sqrt(plan.area) * .2, seed = j + k * 999;
+            let walk = 0, seen = 1;
+            if (white) { const own = Math.min(1, Math.max(0, t * 1.6 - noise(seed) * .6)); walk = (1 - ease(own)); seen = Math.min(1, own * 3); } else if (j >= from[k].all) seen = t;
+            g.globalAlpha = seen * (field.late && !white ? .38 : 1);
+            const out = far + walk * Math.min(width, height) * .3;
+            person(cx + Math.cos(turn) * out + (noise(seed) - .5) * sway, cy + Math.sin(turn) * out + (noise(seed + .5) - .5) * sway, white ? '#fff' : looks[k][Math.floor(noise(seed * 7) * 3)], noise(seed + 5) * 6.28, white ? 1.3 : 1);
+          }
+        });
+        g.globalAlpha = 1;
+      }, ms);
+    }
+  }
+
+  function draw(ms) {
+    if (!view || !width) return;
+    const key = [view.key, view.kind, width, height].join('|'), same = made === key && picture?.series === view.series;
+    if (!same) {
+      const from = made === key ? picture.rows() : null;
+      cancelAnimationFrame(frame);
+      canvas.hidden = view.kind !== 'gathering';
+      drawing.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+      picture = Object.assign(view.kind === 'gathering' ? gathering() : ribbons(), { series: view.series });
+      made = key;
+      picture.go(ms, from);
+    } else picture.go(ms);
+  }
+  // The drawing is made for the space it has, so words keep their size on a phone and on a wall.
+  const measure = () => {
+    const w = ring.clientWidth, h = ring.clientHeight;
+    if (!w || !h) return;
+    scale = Math.max(.9, Math.min(w / (w > h * 1.3 ? 980 : 560), h / 430));
+    const first = !width;
+    if (Math.abs(w / scale - width) < 1 && Math.abs(h / scale - height) < 1) return;
+    width = w / scale; height = h / scale;
+    const sharp = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.round(w * sharp); canvas.height = Math.round(h * sharp);
+    draw(first ? 1700 : 0);
+  };
+  new ResizeObserver(measure).observe(ring);
+
+  function show(next) {
+    view = next;
     owner.textContent = view.name;
     label.textContent = view.label + ', ' + view.period.replace(' ', '\u00a0');
     number.style.setProperty('--fit', Math.min(1, 7.5 / view.words.length));
     if (view.from !== undefined) count = view.from;
-    roll(view.value, view.words, view.from === undefined ? 600 : 2600);
+    roll(view.value, view.words, view.from === undefined ? view.pace ?? 600 : 2600);
     marks.replaceChildren(...(view.reports.length > 1 ? [...(view.reports.length <= 24 ? view.reports.map(state => element('i', state ? 'in' : '')) : []), element('span', '', view.reports.filter(Boolean).length + ' of ' + view.reports.length + ' reports in')] : []));
-    compare.textContent = view.compare; ghost.textContent = view.period;
+    compare.textContent = view.compare; legend.textContent = '';
     notes.replaceChildren(...view.notes.map(note => element('p', 'board-note', note + '.')));
     caption.textContent = view.caption ?? '';
-    node.classList.toggle('alone', !rows.length);
-    middle.replaceChildren(...words(view.name, 13).map((line, i, all) => svg('tspan', { x: width / 2, y: height / 2 + 5 + (i - (all.length - 1) / 2) * 17 }, line)));
-    core.classList.toggle('ahead', view.loose);
-    for (const [key, item] of kept) if (!rows.some(row => row.id === key)) { item.group.remove(); item.name.remove(); item.rope.remove(); kept.delete(key); }
-    const turns = rows.map((_, i) => -Math.PI / 2 + (i + .5) * 2 * Math.PI / rows.length), reach = fn => Math.max(.5, ...turns.map(turn => Math.abs(fn(turn))));
-    const wide = (width / 2 - 78) / reach(Math.cos), high = (height / 2 - 74) / reach(Math.sin);
-    rows.forEach((row, i) => {
-      if (!kept.has(row.id)) {
-        const dot = svg('circle', { class: 'knot-dot', r: 0 }), halo = svg('circle', { class: 'knot-halo', r: 0 }), text = svg('text', { class: 'knot-name', 'text-anchor': 'middle' });
-        const group = svg('g', { class: 'knot' }, halo, dot), name = svg('g', { class: 'knot knot-label' }, text), rope = svg('g', { class: 'rope' }, svg('path'), svg('path'));
-        dot.setAttribute('fill', 'url(#' + id + ')');
-        const item = { group, name, rope, dot, halo, text, row };
-        group.onpointermove = event => tip?.(event, [item.row.name, shownValue(item.row), item.row.compare].filter(Boolean));
-        group.onpointerleave = () => tip?.();
-        if (onPick) group.onclick = () => { if (item.row.opens) { tip?.(); onPick(row.id); } };
-        kept.set(row.id, item); dots.append(group); names.append(name); ropes.append(rope);
-      }
-      const item = kept.get(row.id), { group, name, rope, dot, halo, text } = item;
-      const x = width / 2 + Math.cos(turns[i]) * wide, y = height / 2 - 20 + Math.sin(turns[i]) * high, r = row.value === null ? 12 : 8 + (rows.length > 6 ? 20 : 30) * Math.sqrt(Math.max(0, row.value) / view.most);
-      item.row = row;
-      for (const part of [group, name]) {
-        part.style.transform = 'translate(' + x + 'px,' + y + 'px)';
-        part.classList.toggle('waiting', !row.hidden && row.value === null);
-      }
-      dot.setAttribute('r', r); halo.setAttribute('r', r + 7);
-      group.classList.toggle('draft', row.state === 'draft'); group.classList.toggle('fresh', Boolean(row.fresh)); group.classList.toggle('opens', Boolean(onPick && row.opens));
-      const lines = words(row.name);
-      text.replaceChildren(...lines.map((line, n) => svg('tspan', { x: 0, y: r + 23 + n * 15 }, line)), svg('tspan', { x: 0, y: r + 24 + lines.length * 16, class: 'knot-value' }, shownValue(row)));
-      const place = x + '|' + y + '|' + view.loose;
-      if (item.place !== place) {
-        item.place = place;
-        item.route = { from: [width / 2, height / 2], to: [x, y], mid: [(x + width / 2) / 2 + (y - height / 2) * .18, (y + height / 2) / 2 - (x - width / 2) * .18] };
-        // Lights end at the rim, so they never cover the name.
-        for (item.route.rim = 1; Math.hypot(bend(x, item.route.mid[0], width / 2, item.route.rim) - width / 2, bend(y, item.route.mid[1], height / 2, item.route.rim) - height / 2) < 56;) item.route.rim -= .02;
-        [...rope.children].forEach((path, side) => path.setAttribute('d', strand(item.route, side ? 1 : -1, view.loose)));
-        rope.classList.toggle('loose', view.loose);
-      }
-    });
-    drawing.setAttribute('aria-label', view.label + ', ' + view.period + '. ' + rows.map(row => row.name + ': ' + shownValue(row)).join('; '));
+    node.dataset.kind = view.kind;
+    drawing.setAttribute('aria-label', view.label + ', ' + view.period + '. ' + view.rows.map(row => row.name + ': ' + shownValue(row)).join('; '));
+    measure();
+    draw(view.pace ?? (view.kind === 'gathering' ? 1700 : 600));
   }
-  return { node, show, flow, still(on) { stopped = on; node.classList.toggle('still', on); },
-    quiet() { cancelAnimationFrame(running); canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height); legend.textContent = ''; } };
+  return { node, show, still(on) { stopped = on; node.classList.toggle('still', on); if (on) draw(0); } };
 }

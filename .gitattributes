@@ -1,0 +1,10 @@
+# Store text files with LF line endings in the repository.
+# Git converts them to your platform's line endings on checkout.
+* text=auto
+
+# Binary assets: never convert.
+*.woff2 binary
+*.webp binary
+*.png binary
+*.jpg binary
+*.pptx binary

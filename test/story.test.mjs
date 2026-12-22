@@ -45,3 +45,7 @@ test('Enter and Space press a focused button instead of moving the show',()=>{
   assert.equal(keyAction({key:'PageDown',target:button}),'next');
   assert.equal(keyAction({key:'Enter',target:slide}),'next');
 });
+test('browser shortcuts such as Ctrl+P do not move the show',()=>{
+  const slide={closest:()=>null};
+  for(const held of ['ctrlKey','metaKey','altKey'])assert.equal(keyAction({key:'p',target:slide,[held]:true}),null);
+});

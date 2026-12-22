@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { parseDelimited, makeTable, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, columnsToRows, move } from '../web/table.mjs';
-import { sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
-import { makeWorkbook, makePowerPoint } from '../web/office.mjs';
+import { MAX_ITEMS, sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
+import { makeWorkbook, makePowerPoint, sheetNames } from '../web/office.mjs';
+import { makeDeck } from '../web/story.mjs';
 
 globalThis.window = globalThis; // The vendored bundle attaches itself to window, as in the browser.
 vm.runInThisContext(readFileSync(new URL('../web/powerpoint.js', import.meta.url), 'utf8'), { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
@@ -155,4 +156,67 @@ test('caption files are read, and anything else is refused', () => {
   assert.equal(readCaptions('\uFEFF1\r\n00:00:01,000 --> 00:00:02,500\r\nHello, all\r\n'), 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500\nHello, all');
   assert.equal(readCaptions('WEBVTT\n\n00:01.000 --> 00:02.000\nHi'), 'WEBVTT\n\n00:01.000 --> 00:02.000\nHi');
   assert.throws(() => readCaptions('<script>'), /not a caption/);
+});
+
+test('a presentation opens again with the same names, blank rows and items', () => {
+  const project = sampleProject();
+  project.tables = [makeTable('Codes', [['1,000', 'B'], ['x', 1], [null, null], ['y', 2]], true)];
+  project.slides = [{ notes: '', items: [{ ...dataItem('chart', project.tables[0]), label: 'B', values: ['1,000'] }] }];
+  const back = openProject(saveProject(project));
+  assert.deepEqual([back.tables[0].columns, back.tables[0].rows.length, back.slides[0].items[0].values], [['1,000', 'B'], 3, ['1,000']]);
+  const full = { ...project, slides: [{ notes: '', items: Array.from({ length: MAX_ITEMS }, (_, i) => ({ ...project.slides[0].items[0], id: 'i' + i })) }] };
+  assert.equal(openProject(saveProject(full)).slides[0].items.length, MAX_ITEMS);
+  const damaged = JSON.parse(saveProject(project));
+  damaged.tables[0].rows[0][0] = {};
+  assert.throws(() => openProject(JSON.stringify(damaged)), /damaged/);
+});
+test('odd pasted text, long headings and CSV round trips stay as written', () => {
+  assert.deepEqual(parseDelimited('"Name\nand place";Count\nHope;3'), [['Name\nand place', 'Count'], ['Hope', '3']]);
+  const phones = makeTable('P', [['Phone'], ['+63 917']]);
+  assert.deepEqual(makeTable('P', parseDelimited(toCsv(phones))).rows, phones.rows);
+  assert.ok(makeTable('x'.repeat(30) + '😀 rest', [['A'], ['1']]).name.isWellFormed());
+});
+test('a closing figure typed by hand is kept, and one that follows is worked out again', () => {
+  const made = makeTable('M', membership({ opening: 100, baptism: 5 }).grid);
+  assert.equal(membershipValues(made).closing, undefined);
+  const typed = { ...made, rows: made.rows.with(-1, [made.rows.at(-1)[0], 9999]) };
+  assert.equal(membershipValues(typed).closing, 9999);
+});
+test('every table has its own sheet name', () => {
+  const tables = ['Visits / Calls', 'Q1/2026', 'Q1:2026', '???', 'History', 'y'.repeat(30) + '😀'].map(name => ({ name }));
+  const names = sheetNames(tables);
+  assert.deepEqual(names.slice(0, 5), ['Visits Calls', 'Q1 2026', 'Q1 2026 2', 'Table 4', 'History data']);
+  assert.ok(names[5].length <= 31 && names[5].isWellFormed());
+});
+test('a PowerPoint chart keeps blanks, zeros and labels, also behind Edit Data', async () => {
+  const project = sampleProject();
+  project.tables = [makeTable('T', [['Church', 'A', 'B'], ['Hope\u000B', 1, 0], ['Grace', null, 5], ['Faith', -4, 2]], true)];
+  project.slides = [{ notes: 'one\u0001two', items: [{ ...dataItem('chart', project.tables[0]), kind: 'line', values: ['A', 'B'] },
+    { id: 'w', type: 'text', text: 'Line\u000Bnext', x: 1, y: 1, w: 3, h: 1, size: 20, font: 'Arial', color: 'accent', align: 'left', bold: false, italic: false, effect: 'outline' }] }];
+  const deck = await JSZip.loadAsync(await makePowerPoint(project, 'nodebuffer')), text = pattern => deck.file(pattern)[0].async('string');
+  const chart = await text(/charts\/chart\d+\.xml$/), values = chart.match(/<c:val>.*?<\/c:val>/s)[0];
+  assert.match(chart, /dispBlanksAs val="gap"/);
+  assert.deepEqual([...values.matchAll(/idx="(\d)"><c:v>([^<]*)/g)].map(m => [m[1], m[2]]), [['0', '1'], ['2', '-4']]);
+  const book = await JSZip.loadAsync(await deck.file(/embeddings\/.*xlsx$/)[0].async('nodebuffer')), sheet = await book.file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(sheet, /<c r="C2"><v>0<\/v>/);
+  assert.match(sheet, />Grace</);
+  assert.doesNotMatch(sheet, /r="B3"/);
+  for (const part of [await text(/slides\/slide1\.xml$/), await text(/notesSlides\/notesSlide1\.xml$/), chart, sheet]) assert.doesNotMatch(part, /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/);
+  assert.match(await text(/slides\/slide1\.xml$/), /<\/a:ln><a:noFill\/>/);
+});
+test('things past the edge of a slide keep their places in Excel', async () => {
+  const project = sampleProject(), item = { ...project.slides[0].items.find(x => x.type === 'text'), x: -3, y: 1 };
+  project.slides = [{ notes: '', items: [item, { ...item, id: 'z', x: 1 }] }];
+  const zip = await JSZip.loadAsync(await makeWorkbook(project, 'nodebuffer')), drawing = await zip.file('xl/drawings/drawing1.xml').async('string');
+  const left = [...drawing.matchAll(/<xdr:col>(\d+)<\/xdr:col><xdr:colOff>(\d+)/g)].map(m => Math.round((m[1] * 609600 + +m[2]) / 914400 * 10) / 10);
+  assert.deepEqual(left, [3.2, .2, 4.2]);
+});
+
+test('a control character pasted into the Studio title does not damage the PowerPoint file', async () => {
+  const slide = { key: 'baptism', values: null, total: null, partial: false, compare: '' };
+  const blob = await makeDeck([slide], { title: 'Line one\u000bLine two', label: 'Church', period: '2026 Q3', status: 'Draft', theme: 'Paper', style: 'Bars' }, {});
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+  for (const file of Object.values(zip.files)) if (/\.(xml|rels)$/.test(file.name)) {
+    assert.doesNotMatch(await file.async('string'), /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/, file.name);
+  }
 });

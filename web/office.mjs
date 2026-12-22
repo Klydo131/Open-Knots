@@ -1,5 +1,5 @@
 import { makeTable, MAX_ROWS, MAX_COLUMNS, uniqueName } from './table.mjs';
-import { chartData, describe, newId, palette, slideTable, HEIGHT, MAX_SERIES, WIDTH } from './project.mjs';
+import { chartData, describe, newId, palette, slideTable, HEIGHT, MAX_ITEMS, MAX_SERIES, WIDTH } from './project.mjs';
 import { themes } from './slides.mjs';
 
 // PowerPoint and Excel files. JSZip and PptxGenJS come from the vendored powerpoint.js.
@@ -11,8 +11,41 @@ const stacks = ({ bridge }) => [['Base', bar => bar.total ? 0 : Math.min(bar.fro
   .map(([name, size], i) => ({ name, at: i + 1, values: bridge.bars.map(bar => Number(size(bar).toPrecision(15))) }));
 const stackColors = colors => [null, colors.series[0], colors.series[2], colors.series[1]];
 
-export async function makePowerPoint(project, outputType = 'blob') {
-  const ppt = new PptxGenJS();
+// Characters that XML cannot hold would make Office call the whole file damaged.
+export const plain = value => value.toWellFormed().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
+const cleaned = value => typeof value === 'string' ? plain(value) : Array.isArray(value) ? value.map(cleaned)
+  : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, x]) => [key, cleaned(x)])) : value;
+
+// PptxGenJS changes the series it is given, so it gets a copy. It also leaves gaps in the workbook behind each chart: zeros, blanks and empty labels are lost, and a missing
+// figure is stored as an empty number. Each chart gets a small workbook written here, so Edit Data shows the same figures.
+export async function writeDeck(ppt, charts, outputType = 'blob') {
+  const deck = await JSZip.loadAsync(await ppt.write({ outputType: 'arraybuffer', compression: true }));
+  const inOrder = pattern => deck.file(pattern).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  const books = inOrder(/^ppt\/embeddings\/.*\.xlsx$/);
+  // Outlined letters stay open instead of being filled with the background color, which LibreOffice shows as nothing.
+  for (const file of deck.file(/^ppt\/slides\/slide\d+\.xml$/)) deck.file(file.name, (await file.async('string')).replace(/(<a:rPr[^>]*><a:ln .*?<\/a:ln>)<a:solidFill>.*?<\/a:solidFill>/g, '$1<a:noFill/>'));
+  for (const [i, file] of inOrder(/^ppt\/charts\/chart\d+\.xml$/).entries()) {
+    deck.file(file.name, (await file.async('string')).replace(/<c:pt idx="\d+"><c:v><\/c:v><\/c:pt>/g, '').replace('<c:roundedCorners val="1"/>', '<c:roundedCorners val="0"/>'));
+    deck.file(books[i].name, await chartBook(charts[i]));
+  }
+  return deck.generateAsync({ type: outputType, compression: 'DEFLATE', mimeType: packageTypes + 'presentationml.presentation' });
+}
+function chartBook(series) {
+  const book = new JSZip(), cell = (value, c, r) => value === null || value === '' ? '' : typeof value === 'number' ? `<c r="${letters(c)}${r}"><v>${value}</v></c>`
+    : `<c r="${letters(c)}${r}" t="inlineStr"><is><t xml:space="preserve">${cellXml(value)}</t></is></c>`;
+  const rows = [['', ...series.map(s => s.name)], ...series[0].labels.map((label, i) => [label, ...series.map(s => s.values[i])])];
+  book.file('xl/worksheets/sheet1.xml', head + `<worksheet xmlns="${main}"><sheetData>${rows.map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, c, r + 1)).join('')}</row>`).join('')}</sheetData></worksheet>`);
+  book.file('xl/workbook.xml', head + `<workbook xmlns="${main}" xmlns:r="${office}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+  book.file('xl/_rels/workbook.xml.rels', relations([['worksheet', 'worksheets/sheet1.xml']]));
+  book.file('_rels/.rels', relations([['officeDocument', 'xl/workbook.xml']]));
+  book.file('[Content_Types].xml', head + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+    `<Override PartName="/xl/workbook.xml" ContentType="${packageTypes}spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${packageTypes}spreadsheetml.worksheet+xml"/></Types>`);
+  return book.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
+
+export async function makePowerPoint({ media, ...rest }, outputType = 'blob') {
+  const project = { ...cleaned(rest), media };
+  const ppt = new PptxGenJS(), charts = [];
   const colors = palette(project.theme), ink = hex(colors.ink);
   ppt.layout = 'LAYOUT_WIDE';
   ppt.author = ppt.company = 'Open Knots';
@@ -35,23 +68,24 @@ export async function makePowerPoint(project, outputType = 'blob') {
         const values = labelled(data);
         if (data.bridge) {
           const labels = data.labels.map((label, i) => label + '\n' + data.bridge.marks[i]);
-          page.addChart(ppt.ChartType.bar, stacks(data).map(s => ({ name: s.name, labels, values: s.values })), { ...place, altText,
+          charts.push(stacks(data).map(s => ({ name: s.name, labels, values: s.values })));
+          page.addChart(ppt.ChartType.bar, structuredClone(charts.at(-1)), { ...place, altText,
             barDir: 'col', barGrouping: 'stacked', barGapWidthPct: 40, chartColors: stackColors(colors).map(color => color ? hex(color) : 'transparent'),
             showTitle: true, title: data.title, titleColor: ink, titleFontSize: 18, titleFontFace: 'Arial', showLegend: false,
             catAxisLabelColor: ink, catAxisLabelFontSize: 12, valAxisHidden: true, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
             ...(data.bridge.floor && { valAxisMinVal: data.bridge.floor }) });
           continue;
         }
-        page.addChart(item.kind === 'line' ? ppt.ChartType.line : ppt.ChartType.bar,
-          data.series.map(s => ({ name: s.name, labels: data.labels, values: s.values })), { ...place, altText,
+        charts.push(data.series.map(s => ({ name: s.name, labels: data.labels, values: s.values })));
+        page.addChart(item.kind === 'line' ? ppt.ChartType.line : ppt.ChartType.bar, structuredClone(charts.at(-1)), { ...place, altText,
             barDir: item.kind === 'bar' ? 'bar' : 'col', barGapWidthPct: 60, chartColors: colors.series.slice(0, data.series.length).map(hex),
             showTitle: true, title: data.title, titleColor: ink, titleFontSize: 18, titleFontFace: 'Arial',
             showLegend: data.series.length > 1, legendPos: 'b', legendColor: ink, legendFontSize: 14,
-            catAxisLabelColor: ink, catAxisLabelFontSize: 14, ...(item.kind === 'bar' && { catAxisOrientation: 'maxMin' }),
+            catAxisLabelColor: ink, catAxisLabelFontSize: 14, catAxisLabelPos: 'low', ...(item.kind === 'bar' && { catAxisOrientation: 'maxMin' }),
             valAxisHidden: values, valAxisLabelColor: ink, valAxisLabelFontSize: 12,
             valGridLine: values ? { style: 'none' } : { color: '808080', size: .5 }, catGridLine: { style: 'none' },
             showValue: values, dataLabelColor: ink, dataLabelFontSize: 14, dataLabelFormatCode: '#,##0.##;-#,##0.##',
-            dataLabelPosition: item.kind === 'line' ? 't' : 'outEnd', lineSize: 2, lineDataSymbolSize: 8 });
+            dataLabelPosition: item.kind === 'line' ? 't' : 'outEnd', lineSize: 2, lineDataSymbolSize: 8, displayBlanksAs: 'gap' });
       } else if (item.type === 'table') {
         const table = slideTable(project, item);
         if (!table) continue;
@@ -68,12 +102,12 @@ export async function makePowerPoint(project, outputType = 'blob') {
     }
     if (slide.notes) page.addNotes(slide.notes);
   }
-  return ppt.write({ outputType, compression: true });
+  return writeDeck(ppt, charts, outputType);
 }
 
-const xml = value => String(value).replace(/_x[0-9A-Fa-f]{4}_/g, '_x005F$&')
-  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
-  .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const xml = value => plain(String(value)).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+// Cells and column names read _x0041_ as a code for a letter, so that text needs a mark. Drawings and charts do not.
+const cellXml = value => xml(value).replace(/_x[0-9A-Fa-f]{4}_/g, '_x005F$&');
 const letters = i => (i > 25 ? letters(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + i % 26);
 const EMU = 914400, COLUMN = 609600, ROW = 190500;
 const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -116,13 +150,19 @@ function chartXml(item, data, sheet, colors) {
     (line ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/>`
       : `<c:barChart><c:barDir val="${bar ? 'bar' : 'col'}"/><c:grouping val="${stack ? 'stacked' : 'clustered'}"/><c:varyColors val="0"/>${series}<c:gapWidth val="${stack ? 40 : 60}"/>${stack ? '<c:overlap val="100"/>' : ''}`) +
     `<c:axId val="1"/><c:axId val="2"/></c:${line ? 'lineChart' : 'barChart'}>` +
-    axis(1, 2, bar ? 'l' : 'b', '', false, `<c:spPr>${grey}</c:spPr>`, '<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/>') +
+    axis(1, 2, bar ? 'l' : 'b', '', false, `<c:spPr>${grey}</c:spPr>`, '<c:auto val="0"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/>') +
     axis(2, 1, bar ? 'b' : 'l', values || stack ? '' : `<c:majorGridlines><c:spPr>${grey}</c:spPr></c:majorGridlines>`, values || stack, '', '<c:crossBetween val="between"/>') +
     `</c:plotArea>${data.series.length > 1 && !stack ? `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${style(14)}</c:legend>` : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>` +
     '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>';
 }
 
-export const sheetTitle = name => name.replace(/[[\]:*?/\\]/g, ' ').replace(/^[\s']+|[\s']+$/g, '').replace(/^history$/i, 'History data');
+const sheetTitle = name => name.replace(/[[\]:*?/\\]/g, ' ').replace(/^[\s']+|[\s']+$/g, '').replace(/^history$/i, 'History data');
+// The sheet each table gets, in order. Reading a workbook back must look for exactly these names.
+export function sheetNames(tables) {
+  const names = [];
+  tables.forEach((table, i) => names.push(uniqueName(sheetTitle(table.name), names, 'Table ' + (i + 1), 31)));
+  return names;
+}
 // One sheet per table, as a named Excel Table that Power BI can load, then one sheet per slide
 // with its words, pictures and live charts. Video cannot live in a workbook, so its first picture stands in.
 export async function makeWorkbook(project, outputType = 'blob') {
@@ -137,9 +177,8 @@ export async function makeWorkbook(project, outputType = 'blob') {
     add(`xl/worksheets/sheet${sheets.length}.xml`, head + `<worksheet xmlns="${main}" xmlns:r="${office}">${body}</worksheet>`, 'spreadsheetml.worksheet');
     if (rels) zip.file(`xl/worksheets/_rels/sheet${sheets.length}.xml.rels`, relations(rels));
   };
-  const names = new Map();
+  const named = sheetNames(project.tables), names = new Map(project.tables.map((table, t) => [table.name, named[t]]));
   project.tables.forEach((table, t) => {
-    names.set(table.name, sheetName(table.name, 'Table ' + (t + 1)));
     const cell = (value, c, r, style = '') => {
       const at = ` r="${letters(c)}${r}"`;
       if (value === null) return '';
@@ -155,7 +194,7 @@ export async function makeWorkbook(project, outputType = 'blob') {
       [table.columns, ...table.rows].map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, c, r + 1, r ? '' : ' s="1"')).join('')}</row>`).join('') +
       `</sheetData>${linked ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : ''}`, linked && [['table', `../tables/table${t + 1}.xml`]]);
     if (linked) add(`xl/tables/table${t + 1}.xml`, head + `<table xmlns="${main}" id="${t + 1}" name="Table_${t + 1}" displayName="Table_${t + 1}" ref="${range}" totalsRowShown="0"><autoFilter ref="${range}"/>` +
-      `<tableColumns count="${table.columns.length}">${table.columns.map((c, i) => `<tableColumn id="${i + 1}" name="${xml(c)}"/>`).join('')}</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`, 'spreadsheetml.table');
+      `<tableColumns count="${table.columns.length}">${table.columns.map((c, i) => `<tableColumn id="${i + 1}" name="${cellXml(c)}"/>`).join('')}</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`, 'spreadsheetml.table');
   });
   // The stacked columns are formulas on their own sheet, so the chart follows edits to the table.
   const stepSheet = (data, from) => {
@@ -166,7 +205,8 @@ export async function makeWorkbook(project, outputType = 'blob') {
       const r = i + 2, value = cell(data.series[0].at, r), total = r === 2 || r === last;
       const formulas = [total ? '0' : `MIN(F${r - 1},F${r})`, total ? value : '0', total ? '0' : `MAX(0,${value})`, total ? '0' : `MAX(0,-${value})`, total ? value : `F${r - 1}+${value}`];
       const values = [...series.map(s => s.values[i]), data.bridge.bars[i].to];
-      return `<row r="${r}"><c r="A${r}" t="str"><f>${xml(`${cell(data.labelAt, r)}&CHAR(10)&TEXT(${value},"${total ? whole : `+${whole};-${whole};0`}")`)}</f><v>${xml(label)}</v></c>` +
+      const line = isDate(data.labels[i]) ? `TEXT(${cell(data.labelAt, r)},"yyyy-mm-dd")` : cell(data.labelAt, r);
+      return `<row r="${r}"><c r="A${r}" t="str"><f>${xml(`${line}&CHAR(10)&TEXT(${value},"${total ? whole : `+${whole};-${whole};0`}")`)}</f><v>${xml(label)}</v></c>` +
         formulas.map((f, k) => `<c r="${letters(k + 1)}${r}"><f>${xml(f)}</f><v>${values[k]}</v></c>`).join('') + '</row>';
     }).join('');
     const name = sheetName('Steps ' + (charts + 1), 'Steps');
@@ -181,8 +221,10 @@ export async function makeWorkbook(project, outputType = 'blob') {
   };
   project.slides.forEach((slide, n) => {
     const rels = [], shapes = [];
+    // A sheet has nothing left of column A or above row 1, so a slide with things over its edge moves as a whole.
+    const over = side => .2 - Math.min(0, ...slide.items.map(item => item[side])), dx = over('x'), dy = over('y');
     const anchor = (item, body) => {
-      const x = Math.max(0, Math.round((item.x + .2) * EMU)), y = Math.max(0, Math.round((item.y + .2) * EMU));
+      const x = Math.round((item.x + dx) * EMU), y = Math.round((item.y + dy) * EMU);
       shapes.push(`<xdr:oneCellAnchor><xdr:from><xdr:col>${Math.floor(x / COLUMN)}</xdr:col><xdr:colOff>${x % COLUMN}</xdr:colOff><xdr:row>${Math.floor(y / ROW)}</xdr:row><xdr:rowOff>${y % ROW}</xdr:rowOff></xdr:from>` +
         `<xdr:ext cx="${Math.round(item.w * EMU)}" cy="${Math.round(item.h * EMU)}"/>${body}<xdr:clientData/></xdr:oneCellAnchor>`);
     };
@@ -191,7 +233,7 @@ export async function makeWorkbook(project, outputType = 'blob') {
     const solid = color => `<a:solidFill><a:srgbClr val="${hex(color)}"/></a:solidFill>`;
     const words = (item, value) => {
       const color = colors[item.color], box = item.effect === 'box', outline = item.effect === 'outline';
-      const run = `<a:rPr lang="en-US" sz="${Math.round(item.size * 100)}" b="${+item.bold}" i="${+item.italic}">${outline ? `<a:ln w="19050">${solid(color)}</a:ln>` : ''}${solid(box || outline ? colors.bg : color)}` +
+      const run = `<a:rPr lang="en-US" sz="${Math.round(item.size * 100)}" b="${+item.bold}" i="${+item.italic}">${outline ? `<a:ln w="19050">${solid(color)}</a:ln>` : ''}${outline ? '<a:noFill/>' : solid(box ? colors.bg : color)}` +
         `${item.effect === 'glow' ? `<a:effectLst><a:glow rad="152400"><a:srgbClr val="${hex(color)}"><a:alpha val="50000"/></a:srgbClr></a:glow></a:effectLst>` : ''}<a:latin typeface="${item.font}"/></a:rPr>`;
       anchor(item, `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr ${names2(item)}/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr><xdr:spPr>${frame(item)}${box ? solid(color) : '<a:noFill/>'}</xdr:spPr>` +
         `<xdr:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="${box ? 'ctr' : 't'}"/><a:lstStyle/>` +
@@ -219,11 +261,11 @@ export async function makeWorkbook(project, outputType = 'blob') {
         anchor(item, `<xdr:pic><xdr:nvPicPr><xdr:cNvPr ${names2(item)}/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${rels.length}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>${frame(item)}</xdr:spPr></xdr:pic>`);
       }
     }
-    addSheet(sheetName('Slide ' + (n + 1), 'Slide'), `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><sheetData/><pageSetup orientation="landscape"/><drawing r:id="rId1"/>`, [['drawing', `../drawings/drawing${n + 1}.xml`]]);
+    addSheet(sheetName('Slide ' + (n + 1), 'Slide'), `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15" customHeight="1"/><cols><col min="1" max="60" width="8" customWidth="1"/></cols><sheetData/><pageSetup orientation="landscape"/><drawing r:id="rId1"/>`, [['drawing', `../drawings/drawing${n + 1}.xml`]]);
     add(`xl/drawings/drawing${n + 1}.xml`, head + `<xdr:wsDr xmlns:xdr="${draw}spreadsheetDrawing" xmlns:a="${draw}main" xmlns:r="${office}">${shapes.join('')}</xdr:wsDr>`, 'drawing');
     if (rels.length) zip.file(`xl/drawings/_rels/drawing${n + 1}.xml.rels`, relations(rels));
   });
-  add('xl/sharedStrings.xml', head + `<sst xmlns="${main}" uniqueCount="${shared.size}">${[...shared.keys()].map(s => `<si><t xml:space="preserve">${xml(s)}</t></si>`).join('')}</sst>`, 'spreadsheetml.sharedStrings');
+  add('xl/sharedStrings.xml', head + `<sst xmlns="${main}" uniqueCount="${shared.size}">${[...shared.keys()].map(s => `<si><t xml:space="preserve">${cellXml(s)}</t></si>`).join('')}</sst>`, 'spreadsheetml.sharedStrings');
   add('xl/styles.xml', head + `<styleSheet xmlns="${main}"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>` +
     '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E79"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
     '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>', 'spreadsheetml.styles');
@@ -235,14 +277,34 @@ export async function makeWorkbook(project, outputType = 'blob') {
   return zip.generateAsync({ type: outputType, compression: 'DEFLATE', mimeType: packageTypes + 'spreadsheetml.sheet' });
 }
 
+// Whether a number format shows a date or a time. Elapsed hours such as [h]:mm count as a time.
+function clockwork(code) {
+  const bare = code.replace(/"[^"]*"|\[(?!(?:h+|m+|s+)\])[^\]]*\]|\\./gi, '');
+  return /[yd]/i.test(bare) ? 'date' : /[hs]/i.test(bare) ? 'time' : /m/i.test(bare) && !/[0#]/.test(bare) ? 'date' : '';
+}
+function toTime(days) {
+  const seconds = Math.round(days * 86400), two = n => String(n).padStart(2, '0');
+  return Math.floor(seconds / 3600) + ':' + two(Math.floor(seconds / 60) % 60) + (seconds % 60 ? ':' + two(seconds % 60) : '');
+}
+const toDate = days => new Date(epoch + Math.floor(days) * day).toISOString().slice(0, 10);
 const all = (node, name) => node ? [...node.getElementsByTagNameNS('*', name)] : [];
 async function openPackage(bytes, limit, wrong) {
   let zip;
   try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error(wrong); }
-  if (Object.values(zip.files).reduce((sum, file) => sum + (file._data?.uncompressedSize ?? 0), 0) > limit) throw new Error('This file is too large to open.');
-  return { zip, read: async path => {
+  const broken = 'Part of this file is damaged. Open it in Office, save a new copy and try that one.';
+  let used = 0;
+  // Counts what really comes out, because a small harmful file can unpack to more than the memory holds.
+  const unpack = file => new Promise((done, fail) => {
+    const parts = [], stream = file.internalStream('uint8array');
+    stream.on('data', part => {
+      if ((used += part.length) > limit) { stream.pause(); fail(new Error('This file is too large to open.')); } else parts.push(part);
+    }).on('error', () => fail(new Error(broken))).on('end', () => done(new Blob(parts))).resume();
+  });
+  return { zip, unpack, read: async path => {
     const file = zip.file(path.replace(/^\//, ''));
-    return file && new DOMParser().parseFromString(await file.async('string'), 'application/xml');
+    const page = file && new DOMParser().parseFromString(await (await unpack(file)).text(), 'application/xml');
+    if (page?.getElementsByTagName('parsererror').length) throw new Error(broken);
+    return page;
   } };
 }
 
@@ -259,11 +321,14 @@ export async function readWorkbook(bytes) {
   const custom = new Map(all(styles, 'numFmt').map(f => [f.getAttribute('numFmtId'), f.getAttribute('formatCode')]));
   const dates = all(all(styles, 'cellXfs')[0], 'xf').map(xf => {
     const id = xf.getAttribute('numFmtId');
-    return (id >= 14 && id <= 17) || id === '22' || /[yd]/i.test((custom.get(id) ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
+    return (id >= 14 && id <= 17) || id === '22' ? 'date' : (id >= 18 && id <= 21) || (id >= 45 && id <= 47) ? 'time' : clockwork(custom.get(id) ?? '');
   });
   const shift = ['1', 'true'].includes(all(book, 'workbookPr')[0]?.getAttribute('date1904')) ? 1462 : 0;
-  const tables = [];
+  const tables = [], hidden = [];
+  let empty = 0;
   for (const sheet of all(book, 'sheet')) {
+    // Someone hid this sheet, so its figures must not appear in a presentation unasked.
+    if (/hidden/i.test(sheet.getAttribute('state') ?? '')) { hidden.push(sheet.getAttribute('name')); continue; }
     const target = targets.get(sheet.getAttributeNS(office, 'id')) ?? '';
     const page = await read(target.startsWith('/') ? target : 'xl/' + target);
     const grid = all(page, 'row').map(row => {
@@ -273,10 +338,13 @@ export async function readWorkbook(bytes) {
         const name = c.getAttribute('r')?.replace(/\d+/g, '');
         at = name ? [...name].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : at + 1;
         const type = c.getAttribute('t'), raw = all(c, 'v')[0]?.textContent;
+        if (raw === undefined && all(c, 'f').length) empty++;
         let value = type === 'inlineStr' ? words(c) : raw === undefined ? null : type === 's' ? strings[raw] : type === 'b' ? (raw === '1' ? 'Yes' : 'No') : raw;
         if ((!type || type === 'n') && value) {
           value = Number(value);
-          if (dates[c.getAttribute('s')] && value + shift >= 61) value = new Date(epoch + Math.floor(value + shift) * day).toISOString().slice(0, 10);
+          const shown = dates[c.getAttribute('s')];
+          if (shown === 'date' && value + shift >= 61) value = toDate(value + shift);
+          else if (shown === 'time' && value >= 0) value = toTime(value);
         }
         if (value === null || value === '') continue;
         if (at >= MAX_COLUMNS) throw new Error('A table can have up to ' + MAX_COLUMNS + ' columns.');
@@ -285,24 +353,35 @@ export async function readWorkbook(bytes) {
       return Array.from(line);
     }).filter(line => line.length);
     if (grid.length > MAX_ROWS + 1) throw new Error('A table can have up to ' + MAX_ROWS + ' rows.');
+    // The helper sheets behind our own Start to end charts are not data.
+    if (grid[0]?.join() === 'Line,Base,Total,Added,Removed,Running total') continue;
     if (grid.length > 1) tables.push(makeTable(sheet.getAttribute('name'), grid));
   }
-  if (!tables.length) throw new Error('No sheet in this workbook has a header row with data under it.');
+  if (!tables.length) throw new Error('No ' + (hidden.length ? 'visible ' : '') + 'sheet in this workbook has a header row with data under it.');
+  tables.notes = [hidden.length && 'Hidden sheets were not opened: ' + hidden.join(', ') + '.',
+    empty && empty + (empty === 1 ? ' formula has' : ' formulas have') + ' no saved result and came in blank. Open the file in Excel, save it and try again.'].filter(Boolean).join(' ');
   return tables;
 }
 
 // Reads an ordinary .pptx: words, pictures, MP4 videos, tables, charts and notes, each where it sat on the slide.
 // Anything the Builder cannot hold is counted in "left", so the person is told instead of finding out later.
 export async function readPowerPoint(bytes, name, readMedia) {
-  const { zip, read } = await openPackage(bytes, 400e6, 'Open a .pptx file. Save older .ppt or .odp files as .pptx first.');
+  const { zip, unpack, read } = await openPackage(bytes, 400e6, 'Open a .pptx file. Save older .ppt or .odp files as .pptx first.');
   const deck = await read('ppt/presentation.xml');
   if (!deck) throw new Error('This file is not a PowerPoint presentation.');
   const child = (node, ...names) => names.reduce((at, wanted) => at && [...at.children].find(x => x.localName === wanted), node) ?? null;
   const links = async path => {
     const at = path.lastIndexOf('/') + 1, list = all(await read(path.slice(0, at) + '_rels/' + path.slice(at) + '.rels'), 'Relationship');
-    return new Map(list.map(x => [x.getAttribute('Id'), { kind: x.getAttribute('Type').split('/').pop(), outside: x.getAttribute('TargetMode') === 'External',
-      path: decodeURIComponent(new URL(x.getAttribute('Target'), 'http://x/' + path).pathname.slice(1)) }]));
+    // A web address is never followed, and an odd one must not stop the rest of the file from opening.
+    return new Map(list.map(x => {
+      const outside = x.getAttribute('TargetMode') === 'External', kind = (x.getAttribute('Type') ?? '').split('/').pop();
+      let target = '';
+      try { if (!outside) target = decodeURIComponent(new URL(x.getAttribute('Target'), 'http://x/' + path).pathname.slice(1)); } catch { /* Counted as left out where it is used. */ }
+      return [x.getAttribute('Id'), { kind, outside, path: target }];
+    }));
   };
+  // A soft line break stays a line break, so "12" over "34" cannot become 1234.
+  const said = p => [...p.children].map(x => x.localName === 'br' ? '\n' : ['r', 'fld'].includes(x.localName) ? child(x, 't')?.textContent ?? '' : '').join('').replaceAll('\v', '\n');
   const linked = (map, kind) => [...map.values()].find(x => x.kind === kind)?.path;
   const related = node => node?.getAttributeNS(office, 'embed') || node?.getAttributeNS(office, 'link') || node?.getAttributeNS(office, 'id');
   const size = all(deck, 'sldSz')[0], full = [size.getAttribute('cx') / EMU, size.getAttribute('cy') / EMU];
@@ -311,8 +390,10 @@ export async function readPowerPoint(bytes, name, readMedia) {
   let redrawn = 0;
   const skip = what => { left[what] = (left[what] ?? 0) + 1; };
   const addTable = (wanted, grid) => {
+    const made = makeTable('', grid), known = tables.find(t => JSON.stringify([t.columns, t.rows]) === JSON.stringify([made.columns, made.rows]));
+    if (known) return known; // Charts of the same figures share one table.
     if (tables.length === 50) return null;
-    const table = { ...makeTable('', grid), name: uniqueName(wanted, tables.map(t => t.name), 'Table', 31) };
+    const table = { ...made, name: uniqueName(wanted, tables.map(t => t.name), 'Table', 31) };
     tables.push(table);
     return table;
   };
@@ -324,7 +405,11 @@ export async function readPowerPoint(bytes, name, readMedia) {
   if (!order.length) throw new Error('This presentation has no slides.');
   if (order.length > 200) throw new Error('A presentation can have up to 200 slides.');
   let theme;
+  const hidden = [];
+  for (const path of order) if (['0', 'false'].includes((await layer(path)).page?.documentElement.getAttribute('show'))) hidden.push(path);
   for (const [n, path] of order.entries()) {
+    // PowerPoint skips hidden slides when presenting, and the Builder has no hidden slides.
+    if (hidden.includes(path) && hidden.length < order.length) { skip('hidden slide'); continue; }
     const { page, rels } = await layer(path), layout = await layer(linked(rels, 'slideLayout') ?? ''), master = await layer(linked(layout.rels, 'slideMaster') ?? '');
     if (!theme) {
       const styles = await read(linked(master.rels, 'theme') ?? ''), map = all(master.page, 'clrMap')[0];
@@ -341,11 +426,11 @@ export async function readPowerPoint(bytes, name, readMedia) {
       const [x, y, w, h] = [...move(Number(off.getAttribute('x')) / EMU, Number(off.getAttribute('y')) / EMU), ext.getAttribute('cx') / EMU * move.w, ext.getAttribute('cy') / EMU * move.h];
       return { x: x * scale + shift[0], y: y * scale + shift[1], w: Math.max(.2, w * scale), h: Math.max(.2, h * scale) };
     };
-    const push = item => items.length < 100 ? items.push({ id: newId(), ...item }) : skip('extra item');
+    const push = item => items.length < MAX_ITEMS ? items.push({ id: newId(), ...item }) : skip('extra item');
     const readText = (shape, move) => {
       const ph = all(child(shape, 'nvSpPr'), 'ph')[0], body = child(shape, 'txBody'), kind = ph?.getAttribute('type') ?? (ph ? 'body' : '');
       if (['dt', 'ftr', 'sldNum'].includes(kind)) return;
-      const lines = body ? all(body, 'p') : [], words = lines.map(p => [...p.children].map(x => x.localName === 'br' ? '\n' : ['r', 'fld'].includes(x.localName) ? child(x, 't')?.textContent ?? '' : '').join(''));
+      const lines = body ? all(body, 'p') : [], words = lines.map(said);
       if (!words.join('').trim()) { if (!ph) skip('shape'); return; }
       // A placeholder takes its place and size from the layout, and then from the master.
       const group = value => ({ ctrTitle: 'title', subTitle: 'body', obj: 'body' })[value] ?? value;
@@ -380,20 +465,24 @@ export async function readPowerPoint(bytes, name, readMedia) {
       const what = video ? 'video' : 'picture';
       if (!place || !type?.startsWith(video ? 'video' : 'image') || !file) return skip(what);
       if (!seen.has(target.path)) {
-        try { const id = newId(); media[id] = await readMedia(new File([await file.async('arraybuffer')], target.path.split('/').pop(), { type })); seen.set(target.path, id); } catch { return skip(what); }
+        try { const id = newId(); media[id] = await readMedia(new File([await unpack(file)], target.path.split('/').pop(), { type })); seen.set(target.path, id); } catch { return skip(what); }
       }
       push({ type: video ? 'video' : 'image', media: seen.get(target.path), alt, ...place });
     };
     const readChart = async (path, place) => {
-      const chart = await read(path), plot = [...child(chart?.documentElement, 'chart', 'plotArea')?.children ?? []].find(x => all(x, 'ser').length);
+      const chart = await read(path), plots = [...child(chart?.documentElement, 'chart', 'plotArea')?.children ?? []].filter(x => all(x, 'ser').length), plot = plots[0];
       const points = (node, count) => { const list = Array(count).fill(null); for (const pt of all(node, 'pt')) list[Number(pt.getAttribute('idx'))] = child(pt, 'v')?.textContent ?? null; return list; };
-      const series = plot ? [...plot.children].filter(x => x.localName === 'ser') : [], count = Math.max(0, ...all(plot, 'ptCount').map(x => Number(x.getAttribute('val'))));
-      if (!series.length || !count || count > MAX_ROWS || !child(series[0], 'val')) return skip('chart');
-      let columns = series.map((x, i) => [all(child(x, 'tx'), 'v')[0]?.textContent ?? 'Series ' + (i + 1), points(child(x, 'val'), count).map(v => v === null ? null : Number(v))]);
-      let labels = points(child(series[0], 'cat'), count).map((v, i) => v ?? String(i + 1)), kind = plot.localName === 'lineChart' ? 'line' : child(plot, 'barDir')?.getAttribute('val') === 'bar' ? 'bar' : 'column';
-      const heading = all(child(chart.documentElement, 'chart', 'title'), 't').map(x => x.textContent).join('');
+      const series = plots.flatMap(x => [...x.children].filter(y => y.localName === 'ser')), count = Math.max(0, ...plots.flatMap(x => all(x, 'ptCount')).map(x => Number(x.getAttribute('val'))));
+      if (!series.length || !count || count > MAX_ROWS || !series.every(x => child(x, 'val'))) return skip('chart');
+      let columns = series.map((x, i) => [all(child(x, 'tx'), 'v')[0]?.textContent ?? 'Series ' + (i + 1), points(child(x, 'val'), count).map(v => v === null || v === '' ? null : Number(v))]);
+      // Grouped labels, such as months under years, become one label each. Dates are stored as day numbers.
+      const names = child(series[0], 'cat'), levels = all(names, 'lvl').map(x => points(x, count)), dated = clockwork(all(names, 'formatCode')[0]?.textContent ?? '') === 'date';
+      const early = ['1', 'true'].includes(child(chart.documentElement, 'date1904')?.getAttribute('val') ?? '') ? 1462 : 0;
+      const grouped = i => levels.map((list, k) => k ? list.slice(0, i + 1).findLast(v => v !== null) : list[i]).reverse().filter(v => v != null).join(' ');
+      let labels = (levels.length ? Array.from({ length: count }, (_, i) => grouped(i) || null) : points(names, count).map(v => dated && Number(v) >= 61 ? toDate(Number(v) + early) : v)).map((v, i) => v ?? String(i + 1)), kind = plot.localName === 'lineChart' ? 'line' : child(plot, 'barDir')?.getAttribute('val') === 'bar' ? 'bar' : 'column';
+      const heading = all(child(chart.documentElement, 'chart', 'title'), 'p').map(said).join(' ').replaceAll('\n', ' ').trim();
       const steps = columns.map(c => c[0]).join() === 'Base,Total,Added,Removed';
-      if (!steps && !['barChart', 'lineChart'].includes(plot.localName)) redrawn++;
+      if (!steps && (plots.length > 1 || series.length > MAX_SERIES || !['barChart', 'lineChart'].includes(plot.localName) || /stacked/i.test(child(plot, 'grouping')?.getAttribute('val') ?? ''))) redrawn++;
       if (steps) {
         columns = [['Members', columns[1][1].map((v, i) => v || columns[2][1][i] - columns[3][1][i])]];
         labels = labels.map(label => label.replace(/\n[^\n]*$/, '')); kind = 'bridge';
@@ -416,7 +505,7 @@ export async function readPowerPoint(bytes, name, readMedia) {
           const place = spot(child(node, 'xfrm'), move), grid = all(node, 'tbl')[0], chart = all(node, 'chart')[0];
           if (!place) skip('graphic');
           else if (grid) {
-            const cells = [...grid.children].filter(x => x.localName === 'tr').map(row => [...row.children].filter(x => x.localName === 'tc').map(cell => all(cell, 'p').map(p => all(p, 't').map(t => t.textContent).join('')).join('\n')));
+            const cells = [...grid.children].filter(x => x.localName === 'tr').map(row => [...row.children].filter(x => x.localName === 'tc').map(cell => all(cell, 'p').map(said).join('\n')));
             let table = null;
             try { table = addTable('Slide ' + (n + 1) + ' table', cells); } catch { /* An empty or very wide table is counted below. */ }
             if (table) push({ type: 'table', table: table.name, ...place }); else skip('table');
@@ -427,8 +516,8 @@ export async function readPowerPoint(bytes, name, readMedia) {
     };
     const tree = all(page, 'spTree')[0];
     if (tree) await walk(tree, Object.assign((x, y) => [x, y], { w: 1, h: 1 }));
-    const said = all(await read(linked(rels, 'notesSlide') ?? ''), 'sp').find(x => all(x, 'ph')[0]?.getAttribute('type') === 'body');
-    slides.push({ notes: said ? all(said, 'p').map(p => all(p, 't').map(t => t.textContent).join('')).join('\n').trim().slice(0, 5000) : '', items });
+    const speech = all(await read(linked(rels, 'notesSlide') ?? ''), 'sp').find(x => all(x, 'ph')[0]?.getAttribute('type') === 'body');
+    slides.push({ notes: speech ? all(speech, 'p').map(said).join('\n').trim().slice(0, 5000) : '', items });
   }
   return { project: { title: name.slice(0, 80), theme, tables, slides, media }, left, redrawn };
 }

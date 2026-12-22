@@ -1,4 +1,4 @@
-import { makeTable, uniqueName } from './table.mjs';
+import { cut, makeTable, uniqueName } from './table.mjs';
 import { themes } from './slides.mjs';
 
 // The Builder's project: tables, slides and media. Slide positions are inches on a 13.333 x 7.5 slide.
@@ -6,7 +6,7 @@ export const WIDTH = 13.333, HEIGHT = 7.5;
 export const FORMAT = 'open-knots-presentation';
 export const MAX_IMAGE = 15e6, MAX_VIDEO = 80e6, MAX_MEDIA = 120e6, MAX_PROJECT = 180e6;
 export const MAX_CAPTIONS = 300000;
-export const CHART_ROWS = 40, SLIDE_ROWS = 12, MAX_SERIES = 3;
+export const CHART_ROWS = 40, SLIDE_ROWS = 12, MAX_SERIES = 3, MAX_ITEMS = 100;
 // Arial and Times New Roman have same-width stand-ins on Linux, so lines break in the same places.
 export const FONTS = ['Arial', 'Times New Roman'];
 export const EFFECTS = { none: 'Plain', glow: 'Glow', outline: 'Outline', box: 'Filled box' };
@@ -101,7 +101,8 @@ export function membershipValues(table) {
     if (!found || typeof n !== 'number') return null;
     values[found[0]] = n * (found[1][2] || 1);
   }
-  if (!table.rows.some(([name]) => name === UNEXPLAINED)) delete values.closing;
+  // A closing figure that follows from the others is worked out again. Any other one was typed, so it stays.
+  if (table.rows.slice(0, -1).reduce((sum, [name, n]) => sum + (name === UNEXPLAINED ? 0 : n), 0) === values.closing) delete values.closing;
   return values;
 }
 
@@ -211,7 +212,7 @@ export function openProject(input) {
   try { data = JSON.parse(input); } catch { bad(); }
   if (data?.format !== FORMAT || data.version !== 1 || !Array.isArray(data.tables) || !Array.isArray(data.slides) ||
       !data.slides.length || data.slides.length > 200 || data.tables.length > 50 || typeof data.theme !== 'string' || !Object.hasOwn(themes, data.theme)) bad();
-  const text = (value, max = 5000) => typeof value === 'string' ? value.slice(0, max) : '';
+  const text = (value, max = 5000) => typeof value === 'string' ? cut(value, max) : '';
   const pick = (value, options, fallback) => Object.hasOwn(options, value) ? value : fallback;
   const size = (value, low, high) => Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : bad();
   const base64 = value => typeof value === 'string' && value.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
@@ -223,15 +224,15 @@ export function openProject(input) {
   }
   const tables = [];
   for (const t of data.tables) {
-    if (!Array.isArray(t?.columns) || !t.columns.length || !Array.isArray(t.rows) || !t.rows.every(Array.isArray)) bad();
-    const table = makeTable('', [t.columns, ...t.rows]);
+    if (!Array.isArray(t?.columns) || !t.columns.length || !Array.isArray(t.rows) || !t.rows.every(row => Array.isArray(row) && row.every(v => v === null || ['string', 'number'].includes(typeof v)))) bad();
+    const table = makeTable('', [t.columns, ...t.rows], true);
     tables.push({ ...table, name: uniqueName(text(t.name), tables.map(x => x.name), 'Table', 31), ...(/^i[a-z0-9]{1,20}$/.test(t.link) && { link: t.link }) });
   }
   const slides = data.slides.map(slide => {
-    if (!Array.isArray(slide?.items) || slide.items.length > 100) bad();
+    if (!Array.isArray(slide?.items) || slide.items.length > MAX_ITEMS) bad();
     return { notes: text(slide.notes), ...(slide.check === true && { check: true }), items: slide.items.map(item => {
       const base = { id: newId(), type: item?.type, x: size(item?.x, -WIDTH, WIDTH), y: size(item.y, -HEIGHT, HEIGHT),
-        w: size(item.w, .2, WIDTH * 2), h: size(item.h, .2, HEIGHT * 2) };
+        w: size(item.w, .02, WIDTH * 2), h: size(item.h, .02, HEIGHT * 2) };
       if (item.type === 'text') return { ...base, text: text(item.text), size: size(item.size, 8, 200), bold: item.bold === true,
         italic: item.italic === true, font: FONTS.includes(item.font) ? item.font : FONTS[0], color: pick(item.color, COLORS, 'ink'),
         effect: pick(item.effect, EFFECTS, 'none'), align: ['left', 'center', 'right'].includes(item.align) ? item.align : 'left' };

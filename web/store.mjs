@@ -22,7 +22,10 @@ export const writeKey = (key, value) => run('readwrite', store => value === null
 
 // Media is stored apart from the slides, so moving a text box does not rewrite a video.
 const stored = new Set();
-export async function saveLocal(project) {
+let last = Promise.resolve();
+// Saves run one after another, because each one needs to know which media the one before it kept.
+export const saveLocal = project => last = last.catch(() => {}).then(() => save(project));
+async function save(project) {
   const media = Object.fromEntries(Object.entries(project.media));
   await run('readwrite', store => {
     for (const id of Object.keys(media)) if (!stored.has(id)) store.put(media[id], 'media/' + id);

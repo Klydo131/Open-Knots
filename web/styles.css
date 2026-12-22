@@ -363,7 +363,7 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .strip-side,.canvas-side { display:grid; gap:10px; min-width:0; grid-template-columns:minmax(0,1fr); }
 .strip-side > .menu > summary { width:100%; }
 .strip-side .icons { justify-content:space-between; }
-.slides-strip { position:relative; display:grid; gap:8px; max-height:min(66vh,680px); overflow-y:auto; padding:3px; scrollbar-width:thin; }
+.slides-strip { position:relative; display:grid; grid-auto-rows:max-content; gap:8px; max-height:min(66vh,680px); overflow-y:auto; padding:3px; scrollbar-width:thin; }
 .slides-strip .action { display:grid; grid-template-columns:16px minmax(0,1fr); gap:5px; padding:4px 4px 4px 0; border:0; background:transparent; align-items:start; min-height:0; }
 .slides-strip .number { font-size:12px; color:var(--muted); text-align:right; }
 .slides-strip .thumb { box-shadow:0 0 0 1px #0d2a2426; transition:transform .16s; }
@@ -381,6 +381,7 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .piece th,.piece td { color:inherit; font-size:inherit; padding:.42cqw .83cqw; border-color:#808080; line-height:1.17; }
 .piece .right,.sheet .right { text-align:right; }
 .piece.empty { display:grid; place-content:center; border:1px dashed #808080; font-size:2cqw; }
+:is(.print-deck,dialog) .piece.empty { visibility:hidden; }
 .stage { touch-action:none; border-radius:10px; overflow:hidden; box-shadow:0 1px 2px #0a1e4326,0 16px 40px #0a2e2726; }
 .stage .piece { cursor:move; user-select:none; }
 .stage .piece video,.stage .piece svg { pointer-events:none; }
@@ -442,7 +443,9 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
   .get { grid-area:1 / 2; }
   .app-bar:has(.get) .workspace-status { display:none; }
   .builder-bar { grid-template-columns:minmax(0,1fr) auto; }
-  .builder-bar .segmented { grid-row:2; grid-column:1/-1; }
+  .builder-bar .bar-start { display:contents; }
+  .builder-bar .deck-title { grid-row:2; grid-column:1/-1; width:100%; border-color:var(--line); background:#fff; }
+  .builder-bar .segmented { grid-row:3; grid-column:1/-1; }
   .builder-bar .segmented .action { flex:1; }
   .builder,.builder:not(.ways,.builder-data) { grid-template-columns:minmax(0,1fr); }
   .canvas-side { grid-row:1; }

@@ -103,6 +103,8 @@ function table(headers, rows, stack = false) {
   return element('div', 'table-wrap', content);
 }
 
+// TextDecoder reports a wrong encoding in the browser's own words.
+const readable = (error, encoding) => error instanceof TypeError ? encoding : error.message;
 function status(message, error = false) {
   notice.hidden = !message;
   notice.className = error ? 'error' : '';
@@ -385,13 +387,13 @@ function intake() {
       const csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       const target = mode === 'demo' ? createState() : state;
       result = ingest(target, csv);
+      if (mode === 'demo') editing = {}; // Work on imported reports keeps its notes, titles and slide order.
       state = target;
       mode = 'import';
-      editing = {};
     } catch (error) {
       if (activeImport !== attempt) return;
       record(state, 'Import rejected', 'The submitted batch did not change the register or approvals.');
-      status(error.message, true);
+      status(readable(error, 'Save this file as “CSV UTF-8” and import it again.'), true);
       return;
     } finally {
       if (activeImport === attempt) {
@@ -448,8 +450,9 @@ function sessionBackup() {
     try {
       result = importSession(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
     } catch (error) {
-      return status(error.message, true);
+      return status(readable(error, 'This file is not an Open Knots session backup.'), true);
     }
+    result.state.library = state.library; // Saved snapshots are not in a backup, so they stay.
     state = result.state;
     mode = 'import';
     editing = {};
@@ -608,7 +611,7 @@ function reconciliation() {
       ? 'Submit each local field’s summary before approving.' : 'Compare the received field summaries with your union’s reporting roster.'),
     ...(unionTotals.length ? [table(['Quarter total', 'Count'], unionTotals.map(row =>
       [name(row.metric), format.format(row.value)]))] : []),
-    ...(approved ? [element('div', 'help', share, action('Create slides', () => { editing = { union, period: quarterId.split('|')[1] }; navigate('studio'); })) ] : [coverage, approve]));
+    ...(approved ? [element('div', 'help', share, action('Create slides', () => { Object.assign(editing, { union, level: 'union', entity: union, period: quarterId.split('|')[1], index: 0 }); navigate('studio'); })) ] : [coverage, approve]));
   approvalCard.classList.add('approval-card');
   return [
     heading(title, 'Check each church week, then submit the field summaries for quarter approval.',
@@ -917,7 +920,8 @@ function studio() {
   const source = demo ? 'Sample data' : approved ? 'Approved' : 'Draft';
   const canCompare = example || (approved && state.approvals.has(e.union+'|'+previous(e.period)));
   const available = stories(rows,e,canCompare);
-  e.order ||= available.map(s=>s.key);
+  // A new import can bring a measure that was not there when the order was chosen. It goes last.
+  e.order = [...new Set([...(e.order ?? []),...available.map(s=>s.key)])];
   e.notes ||= {};
   available.sort((a,b)=>e.order.indexOf(a.key)-e.order.indexOf(b.key));
   e.omit ||= new Set();
@@ -929,6 +933,7 @@ function studio() {
       const edited = Boolean(e.title !== undefined || e.omit?.size || Object.values(e.notes ?? {}).some(Boolean));
       e.index = 0;
       render();
+      [...page.querySelectorAll('.scopebar .field')].find(field => field.firstChild.textContent === caption)?.querySelector('select').focus();
       status(edited ? 'Your notes, slide order and title for the other report are kept. Switch back to see them.' : '');
     });
   }
@@ -1164,6 +1169,10 @@ function studio() {
     dialog.onkeydown = keys;
     dialog.onclose = () => { clearInterval(clock); if (presenter && !presenter.closed) presenter.close(); dialog.remove(); play.focus(); };
     dialog.showModal();
+    // The show itself has the keys, not its first button. A mouse click on a button hands them back.
+    player.tabIndex = -1;
+    player.addEventListener('click',event=>{ if (event.detail) player.focus(); });
+    player.focus();
     player.requestFullscreen?.().catch(()=>{});
     show(-1);
   }

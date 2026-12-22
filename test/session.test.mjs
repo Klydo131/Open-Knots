@@ -56,3 +56,13 @@ test('other files are refused', () => {
   assert.throws(() => importSession(JSON.stringify({ format: 'open-knots-session', schemaVersion: 1, rows: 'x' })), /damaged/);
   assert.throws(() => importSession('x'.repeat(4_000_001)), /larger than 4 MB/);
 });
+
+test('a backup larger than one import file is restored', () => {
+  const state = createState(), long = 'a-long-church-name-that-fills-the-file';
+  for (let part = 0; part < 4; part++) {
+    ingest(state, csv(...Array.from({ length: 2500 }, (_, i) => row('register', 'evt-' + part + '-' + i, 1, '2026-07-18', long, long, long))));
+  }
+  const saved = exportSession(state);
+  assert.ok(saved.length > 512_000);
+  assert.equal(importSession(saved).state.rows.length, 10000);
+});

@@ -1,15 +1,16 @@
-import { makeTable, uniqueName } from './table.mjs';
+import { cut, makeTable, uniqueName } from './table.mjs';
 import { themes } from './slides.mjs';
 
 // The Builder's project: tables, slides and media. Slide positions are inches on a 13.333 x 7.5 slide.
 export const WIDTH = 13.333, HEIGHT = 7.5;
 export const FORMAT = 'open-knots-presentation';
 export const MAX_IMAGE = 15e6, MAX_VIDEO = 80e6, MAX_MEDIA = 120e6, MAX_PROJECT = 180e6;
-export const CHART_ROWS = 40, SLIDE_ROWS = 12, MAX_SERIES = 3;
+export const MAX_CAPTIONS = 300000;
+export const CHART_ROWS = 40, SLIDE_ROWS = 12, MAX_SERIES = 3, MAX_ITEMS = 100;
 // Arial and Times New Roman have same-width stand-ins on Linux, so lines break in the same places.
 export const FONTS = ['Arial', 'Times New Roman'];
 export const EFFECTS = { none: 'Plain', glow: 'Glow', outline: 'Outline', box: 'Filled box' };
-export const CHARTS = { column: 'Columns', bar: 'Bars', line: 'Line' };
+export const CHARTS = { column: 'Columns', bar: 'Bars', line: 'Line', bridge: 'Start to end' };
 export const COLORS = { ink: 'Main', accent: 'Accent', second: 'Second' };
 export const TEXT_STYLES = {
   Headline: { text: 'Your headline', size: 40, bold: true, w: 11.9, h: 1 },
@@ -35,7 +36,7 @@ export function dataItem(type, table, place = {}) {
   const numeric = table.columns.filter((_, i) => table.rows.some(row => typeof row[i] === 'number'));
   const label = table.columns.find(name => !numeric.includes(name)) ?? table.columns[0];
   const base = { id: newId(), type, table: table.name, x: .7, y: 1.8, w: 11.9, h: 4.9, ...place };
-  return type === 'chart' ? { ...base, kind: 'column', title: '', label, values: numeric.filter(name => name !== label).slice(0, 1) } : base;
+  return type === 'chart' ? { ...base, kind: 'column', title: '', label, values: numeric.filter(name => name !== label).slice(0, 1), ...place } : base;
 }
 
 // Starting points for a new slide. A layout that needs figures is offered only when there is a table.
@@ -61,11 +62,73 @@ export function sampleProject() {
   ] };
 }
 
+// Membership lines in the order the Church reports them. Losses are typed as plain numbers and stored below zero.
+export const MEMBERSHIP = { opening: ['Opening', 'Opening membership'], baptism: ['Baptisms', 'Baptisms', 1],
+  former: ['Former members baptized', 'Baptisms of former members', 1], faith: ['Profession of faith', 'Professions of faith', 1],
+  in: ['Letters in', 'Letters in (transfers received)', 1], out: ['Letters out', 'Letters out (transfers granted)', -1],
+  death: ['Deaths', 'Deaths', -1], dropped: ['Dropped', 'Dropped', -1], missing: ['Missing', 'Missing', -1],
+  records: ['Record corrections', 'Record corrections (use a minus sign to take away)', 0],
+  closing: ['Closing', 'Closing membership in your report (optional)'] };
+const UNEXPLAINED = 'Not explained';
+const signed = n => (n > 0 ? '+' : n < 0 ? '-' : '') + show(Math.abs(n));
+const flows = Object.entries(MEMBERSHIP).filter(([, line]) => line.length > 2);
+
+// Works out the closing figure. When the report gives another one, the gap gets its own bar instead of being hidden.
+export function membership(values) {
+  for (const [key, line] of Object.entries(MEMBERSHIP)) {
+    const n = values[key] ?? 0;
+    if (!Number.isInteger(n) || (key !== 'records' && n < 0)) throw new Error(line[0] + ': type a whole number' + (key === 'records' ? '.' : ' without a minus sign.'));
+  }
+  if (values.opening == null) throw new Error('Type the opening membership.');
+  const change = ([key, line]) => (values[key] ?? 0) * (line[2] || 1), sum = way => flows.filter(([, line]) => line[2] === way).reduce((n, line) => n + change(line), 0);
+  const added = sum(1), removed = 0 - sum(-1), records = sum(0), worked = values.opening + added - removed + records;
+  const closing = values.closing ?? worked, gap = closing - worked, net = closing - values.opening;
+  const rows = [['Opening', values.opening], ...flows.map(line => [line[1][0], change(line)]), [UNEXPLAINED, gap]].filter(([, n], i) => !i || n);
+  if (rows.length === 1) throw new Error('Type at least one change.');
+  if (rows.some((_, i) => rows.slice(0, i + 1).reduce((n, row) => n + row[1], 0) < 0) || closing < 0) throw new Error('These changes take membership below zero. Check the figures.');
+  return { grid: [['Line', 'Members'], ...rows, ['Closing', closing]], gap,
+    headline: net ? 'Membership ' + (net > 0 ? 'rose' : 'fell') + ' by ' + show(Math.abs(net)) + ' to ' + show(closing) : 'Membership stayed at ' + show(closing),
+    summary: 'Added ' + show(added) + '. Removed ' + show(removed) + '. ' + (records ? 'Record corrections ' + signed(records) + ', which are not people joining or leaving. ' : '') +
+      (gap ? signed(gap) + ' is not explained by these figures.' : '') };
+}
+// The typed values behind a membership table, or null for any other table.
+export function membershipValues(table) {
+  if (table?.columns.length !== 2 || table.rows[0]?.[0] !== 'Opening' || table.rows.at(-1)[0] !== 'Closing') return null;
+  const values = {};
+  for (const [name, n] of table.rows) {
+    if (name === UNEXPLAINED) continue;
+    const found = Object.entries(MEMBERSHIP).find(([, line]) => line[0] === name);
+    if (!found || typeof n !== 'number') return null;
+    values[found[0]] = n * (found[1][2] || 1);
+  }
+  // A closing figure that follows from the others is worked out again. Any other one was typed, so it stays.
+  if (table.rows.slice(0, -1).reduce((sum, [name, n]) => sum + (name === UNEXPLAINED ? 0 : n), 0) === values.closing) delete values.closing;
+  return values;
+}
+
+// Steps from the first figure to the last. Small changes on a large total need a scale that does not start at zero, and the title says so.
+export function bridge(values) {
+  if (values.length < 3 || values.length > 20 || values.includes(null)) return null;
+  const tidy = n => Number(n.toPrecision(15)), last = values.length - 1;
+  let run = values[0];
+  const bars = values.map((v, i) => {
+    if (i === 0 || i === last) return { from: 0, to: v, total: true };
+    const from = run;
+    run = tidy(run + v);
+    return { from, to: run };
+  });
+  const ends = bars.map(bar => bar.to), low = Math.min(...ends), span = Math.max(...ends) - low;
+  if (low < 0) return null;
+  const unit = 10 ** Math.floor(Math.log10(span || 1));
+  return { bars, gap: tidy(values[last] - run), floor: span && low > 2 * span ? Math.max(0, tidy(Math.floor((low - span / 2) / unit) * unit)) : 0,
+    marks: values.map((v, i) => bars[i].total ? show(v) : signed(v)) };
+}
+
 // What a chart shows, taken from the current table. Null when its table or columns are gone.
 export function chartData(project, item) {
   const table = project.tables.find(t => t.name === item.table);
   const label = table?.columns.indexOf(item.label) ?? -1;
-  const picked = (item.values ?? []).filter(name => table?.columns.includes(name));
+  const picked = (item.values ?? []).filter(name => table?.columns.includes(name)).slice(0, item.kind === 'bridge' ? 1 : MAX_SERIES);
   if (label < 0 || !picked.length || !table.rows.length) return null;
   const rows = table.rows.slice(0, CHART_ROWS);
   const more = table.rows.length > rows.length ? ' (first ' + rows.length + ' of ' + table.rows.length + ' rows)' : '';
@@ -73,8 +136,11 @@ export function chartData(project, item) {
     const at = table.columns.indexOf(name);
     return { name, at, values: rows.map(row => typeof row[at] === 'number' ? row[at] : null) };
   });
-  return { table, labelAt: label, labels: rows.map(row => String(row[label] ?? '')), series,
-    title: (item.title || picked.join(' and ')) + more };
+  const steps = item.kind === 'bridge' ? bridge(series[0].values) : undefined;
+  if (steps === null || (steps && more)) return null;
+  return { table, labelAt: label, labels: rows.map(row => String(row[label] ?? '')), series, ...(steps && { bridge: steps }),
+    title: (item.title || picked.join(' and ')) + more + (steps?.floor ? ' (scale starts at ' + show(steps.floor) + ')' : '') +
+      (steps?.gap ? ' (last figure is off by ' + show(Math.abs(steps.gap)) + ')' : '') };
 }
 export const show = value => typeof value === 'number' ? value.toLocaleString('en', { maximumFractionDigits: 2 }) : String(value ?? '');
 export function slideTable(project, item) {
@@ -103,6 +169,36 @@ export function renameColumn(project, name, from, to) {
       ? { ...item, label: swap(item.label), values: item.values.map(swap) } : item) })) };
 }
 
+// Browsers play WebVTT captions. The older SRT form differs in its heading and its decimal commas.
+export function readCaptions(input) {
+  const words = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  if (!/^(\d+:)?\d\d:\d\d[.,]\d{3} +--> +(\d+:)?\d\d:\d\d[.,]\d{3}/m.test(words)) throw new Error('This is not a caption file. Choose a .vtt or .srt file.');
+  if (words.length > MAX_CAPTIONS - 10) throw new Error('This caption file is too large.');
+  return words.startsWith('WEBVTT') ? words : 'WEBVTT\n\n' + words.split('\n').map(line => line.includes('-->') ? line.replaceAll(',', '.') : line).join('\n');
+}
+
+// Columns a chart uses that are gone, or no longer hold numbers, in the new figures.
+export function lostColumns(project, name, next) {
+  const old = project.tables.find(t => t.name === name), lost = new Set();
+  const numbers = (table, column) => { const i = table.columns.indexOf(column); return i >= 0 && table.rows.some(row => typeof row[i] === 'number'); };
+  for (const item of project.slides.flatMap(slide => slide.items)) if (item.type === 'chart' && item.table === name) {
+    if (!next.columns.includes(item.label)) lost.add(item.label);
+    for (const value of item.values) if (numbers(old, value) && !numbers(next, value)) lost.add(value);
+  }
+  return [...lost];
+}
+// Puts new figures under the same design. Typed words cannot follow the figures, so slides that may now be wrong are marked.
+export function replaceTable(project, name, next, renamed = {}) {
+  const swap = column => Object.hasOwn(renamed, column) ? renamed[column] : column;
+  const slides = project.slides.map(slide => {
+    const shown = slide.items.some(item => item.table === name);
+    const items = slide.items.map(item => item.type === 'chart' && item.table === name ? { ...item, label: swap(item.label), values: [...new Set(item.values.map(swap))] } : item);
+    const typed = /\d/.test([slide.notes, ...items.map(item => item.type === 'text' ? item.text : item.title ?? '')].join(' '));
+    return { ...slide, items, ...((shown || typed) && { check: true }) };
+  });
+  return { ...project, slides, tables: project.tables.map(t => t.name === name ? { ...next, name, ...(t.link && { link: t.link }) } : t) };
+}
+
 export function saveProject(project) {
   const used = new Set(project.slides.flatMap(slide => slide.items.map(item => item.media)));
   const media = Object.fromEntries(Object.entries(project.media).filter(([id]) => used.has(id)));
@@ -116,7 +212,7 @@ export function openProject(input) {
   try { data = JSON.parse(input); } catch { bad(); }
   if (data?.format !== FORMAT || data.version !== 1 || !Array.isArray(data.tables) || !Array.isArray(data.slides) ||
       !data.slides.length || data.slides.length > 200 || data.tables.length > 50 || typeof data.theme !== 'string' || !Object.hasOwn(themes, data.theme)) bad();
-  const text = (value, max = 5000) => typeof value === 'string' ? value.slice(0, max) : '';
+  const text = (value, max = 5000) => typeof value === 'string' ? cut(value, max) : '';
   const pick = (value, options, fallback) => Object.hasOwn(options, value) ? value : fallback;
   const size = (value, low, high) => Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : bad();
   const base64 = value => typeof value === 'string' && value.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
@@ -128,15 +224,15 @@ export function openProject(input) {
   }
   const tables = [];
   for (const t of data.tables) {
-    if (!Array.isArray(t?.columns) || !t.columns.length || !Array.isArray(t.rows) || !t.rows.every(Array.isArray)) bad();
-    const table = makeTable('', [t.columns, ...t.rows]);
-    tables.push({ ...table, name: uniqueName(text(t.name), tables.map(x => x.name), 'Table', 31) });
+    if (!Array.isArray(t?.columns) || !t.columns.length || !Array.isArray(t.rows) || !t.rows.every(row => Array.isArray(row) && row.every(v => v === null || ['string', 'number'].includes(typeof v)))) bad();
+    const table = makeTable('', [t.columns, ...t.rows], true);
+    tables.push({ ...table, name: uniqueName(text(t.name), tables.map(x => x.name), 'Table', 31), ...(/^i[a-z0-9]{1,20}$/.test(t.link) && { link: t.link }) });
   }
   const slides = data.slides.map(slide => {
-    if (!Array.isArray(slide?.items) || slide.items.length > 100) bad();
-    return { notes: text(slide.notes), items: slide.items.map(item => {
+    if (!Array.isArray(slide?.items) || slide.items.length > MAX_ITEMS) bad();
+    return { notes: text(slide.notes), ...(slide.check === true && { check: true }), items: slide.items.map(item => {
       const base = { id: newId(), type: item?.type, x: size(item?.x, -WIDTH, WIDTH), y: size(item.y, -HEIGHT, HEIGHT),
-        w: size(item.w, .2, WIDTH * 2), h: size(item.h, .2, HEIGHT * 2) };
+        w: size(item.w, .02, WIDTH * 2), h: size(item.h, .02, HEIGHT * 2) };
       if (item.type === 'text') return { ...base, text: text(item.text), size: size(item.size, 8, 200), bold: item.bold === true,
         italic: item.italic === true, font: FONTS.includes(item.font) ? item.font : FONTS[0], color: pick(item.color, COLORS, 'ink'),
         effect: pick(item.effect, EFFECTS, 'none'), align: ['left', 'center', 'right'].includes(item.align) ? item.align : 'left' };
@@ -144,7 +240,8 @@ export function openProject(input) {
         label: text(item.label), values: Array.isArray(item.values) ? item.values.slice(0, MAX_SERIES).map(v => text(v)) : [] };
       if (item.type === 'table') return { ...base, table: text(item.table) };
       if ((item.type === 'image' || item.type === 'video') && Object.hasOwn(media, item.media) &&
-          media[item.media].type.startsWith(item.type)) return { ...base, media: item.media, alt: text(item.alt, 500) };
+          media[item.media].type.startsWith(item.type)) return { ...base, media: item.media, alt: text(item.alt, 500),
+        ...(typeof item.captions === 'string' && item.captions.startsWith('WEBVTT') && { captions: item.captions.slice(0, MAX_CAPTIONS) }) };
       return bad();
     }) };
   });

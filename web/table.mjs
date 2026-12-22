@@ -8,34 +8,38 @@ export function cellValue(raw) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
   const s = String(raw).trim();
   if (s === '') return null;
+  if (/^'[=+\-@]/.test(s)) return s.slice(1); // The mark our own CSV puts before text that looks like a formula.
   if (/^-?(0|[1-9]\d*|[1-9]\d{0,2}(,\d{3})+)(\.\d+)?$/.test(s) && s.replace(/\D/g, '').length <= 15) return Number(s.replaceAll(',', ''));
   return s;
 }
 
+// Cuts long text without leaving half an emoji, which would damage an Office file.
+export const cut = (value, max) => value.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 export function uniqueName(wanted, taken, fallback, max = 255) {
-  const base = String(wanted ?? '').replace(/\s+/g, ' ').trim().slice(0, max) || fallback;
+  const base = cut(String(wanted ?? '').replace(/\s+/g, ' ').trim(), max) || fallback;
   const used = new Set(taken.map(name => name.toLowerCase()));
   let name = base;
-  for (let n = 2; used.has(name.toLowerCase()); n++) name = base.slice(0, max - String(n).length - 1) + ' ' + n;
+  for (let n = 2; used.has(name.toLowerCase()); n++) name = cut(base, max - String(n).length - 1) + ' ' + n;
   return name;
 }
 
-export function makeTable(name, grid) {
-  const lines = grid.map(line => line.map(cellValue)).filter(line => line.some(value => value !== null));
+// Empty lines are dropped, except from a saved table ("exact"), where they are rows someone added on purpose.
+export function makeTable(name, grid, exact = false) {
+  const kept = exact ? grid : grid.filter(line => line.some(value => cellValue(value) !== null)), lines = kept.map(line => line.map(cellValue));
   if (!lines.length) throw new Error('There is no data in that table.');
   const width = lines.reduce((most, line) => Math.max(most, line.findLastIndex(value => value !== null) + 1), 0);
   if (width > MAX_COLUMNS) throw new Error('A table can have up to ' + MAX_COLUMNS + ' columns.');
   if (lines.length - 1 > MAX_ROWS) throw new Error('A table can have up to ' + MAX_ROWS + ' rows.');
   if (lines.some(line => line.some(value => String(value ?? '').length > MAX_CELL))) throw new Error('One cell holds too much text.');
   const columns = [];
-  for (let i = 0; i < width; i++) columns.push(uniqueName(lines[0][i], columns, 'Column ' + (i + 1)));
+  for (let i = 0; i < width; i++) columns.push(uniqueName(kept[0][i], columns, 'Column ' + (i + 1)));
   return { name, columns, rows: lines.slice(1).map(line => columns.map((_, i) => line[i] ?? null)) };
 }
 
 // Reads text copied from a spreadsheet (tabs) or a CSV file (commas or semicolons), with quoted cells.
 export function parseDelimited(input) {
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-  const first = text.slice(0, text.indexOf('\n') + 1 || undefined).replace(/"[^"]*"/g, '');
+  const first = text.replace(/(^|[\t\n,;])"(?:[^"]|"")*"/g, '$1').split('\n', 1)[0];
   const mark = first.includes('\t') ? '\t' : first.split(';').length > first.split(',').length ? ';' : ',';
   const grid = [[]];
   let cell = '', quoted = false;
@@ -65,6 +69,15 @@ export function toCsv(table) {
     return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
   };
   return '\uFEFF' + [table.columns, ...table.rows].map(line => line.map(field).join(',')).join('\r\n') + '\r\n';
+}
+
+// The two forms a spreadsheet or slide app looks for when someone pastes.
+export function toClipboard(table) {
+  const safe = value => typeof value === 'string' && /^[=+\-@\t]/.test(value) ? "'" + value : String(value ?? '');
+  const html = value => safe(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>');
+  const lines = [table.columns, ...table.rows];
+  return { text: lines.map(line => line.map(value => safe(value).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'),
+    html: '<table>' + lines.map((line, r) => '<tr>' + line.map(value => r ? '<td>' + html(value) + '</td>' : '<th>' + html(value) + '</th>').join('') + '</tr>').join('') + '</table>' };
 }
 
 const column = (table, name) => {

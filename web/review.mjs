@@ -1,8 +1,10 @@
 import {METRICS} from './model.mjs';
 const sessions=new Map();
 async function send(op,data){
-  const r=await fetch('/review/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-  if(!r.ok)throw Error('Code unavailable or expired. Check the code or start a new review.');
+  let r;
+  try{r=await fetch('/review/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});}
+  catch{throw Error('The review service did not answer. Check that Open Knots is still running on this computer.');}
+  if(!r.ok)throw Object.assign(Error('Code unavailable or expired. Check the code or start a new review.'),{answered:true});
   return r.json();
 }
 export function reviewPanel({element,action,text,toolbar},scope,slides,ready){
@@ -57,8 +59,10 @@ export function reviewPanel({element,action,text,toolbar},scope,slides,ready){
         field.readOnly=true;field.value=record[role];field.onclick=()=>field.select();
         host.append(element('label','field',role+' code',field));
       }
-      host.append(toolbar(task('Check status',()=>open(record.owner)),task('Revoke',async()=>{
-        await call('revoke',{token:record.owner});sessions.delete(slot);out.replaceChildren(text('Revoked'));show();
+      // Codes the service no longer knows, for example after a restart, make room for new ones.
+      const owned=async work=>{try{return await work();}catch(err){if(err.answered&&identity.hidden){sessions.delete(slot);show();}throw err;}};
+      host.append(toolbar(task('Check status',()=>owned(()=>open(record.owner))),task('Revoke',async()=>{
+        await owned(()=>call('revoke',{token:record.owner}));sessions.delete(slot);out.replaceChildren(text('Revoked'));show();
       })));
     } else if(ready){
       host.append(task('Create review codes',async()=>{

@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { parseDelimited, makeTable, cellValue, toCsv, sortRows, filterRows, groupRows, columnsToRows, move } from '../web/table.mjs';
-import { sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable } from '../web/project.mjs';
-import { makeWorkbook, makePowerPoint } from '../web/office.mjs';
+import { parseDelimited, makeTable, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, columnsToRows, move } from '../web/table.mjs';
+import { MAX_ITEMS, sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
+import { makeWorkbook, makePowerPoint, sheetNames } from '../web/office.mjs';
+import { makeDeck } from '../web/story.mjs';
 
 globalThis.window = globalThis; // The vendored bundle attaches itself to window, as in the browser.
 vm.runInThisContext(readFileSync(new URL('../web/powerpoint.js', import.meta.url), 'utf8'), { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
@@ -84,4 +85,138 @@ test('the PowerPoint file keeps words editable and charts live', async () => {
   assert.match(await zip.file('ppt/slides/slide1.xml').async('string'), /A story worth sharing/);
   assert.match(await zip.file('ppt/charts/chart1.xml').async('string'), /<c:v>143<\/c:v>/);
   assert.ok(Object.keys(zip.files).some(path => path.startsWith('ppt/embeddings/') && path.endsWith('.xlsx')));
+});
+test('a membership slide adds up, and an unexplained gap is shown', () => {
+  const typed = { opening: 1200, baptism: 31, in: 12, out: 9, death: 4, dropped: 11, missing: 6, records: -5 };
+  const made = membership(typed);
+  assert.deepEqual(made.grid.at(-1), ['Closing', 1208]);
+  assert.equal(made.headline, 'Membership rose by 8 to 1,208');
+  assert.match(made.summary, /Added 43\. Removed 30\. Record corrections -5/);
+  assert.deepEqual(membershipValues(makeTable('M', made.grid)), typed);
+  const gap = membership({ ...typed, closing: 1210 });
+  assert.deepEqual(gap.grid.at(-2), ['Not explained', 2]);
+  assert.match(gap.summary, /\+2 is not explained/);
+  assert.deepEqual(membershipValues(makeTable('M', gap.grid)), { ...typed, closing: 1210 });
+  assert.match(membership({ opening: 5, baptism: 1 }).summary, /Removed 0\./);
+  assert.throws(() => membership({ opening: 5, death: -1 }), /without a minus/);
+  assert.throws(() => membership({ opening: 5, death: 6 }), /below zero/);
+  assert.throws(() => membership({ baptism: 6 }), /opening/);
+  assert.equal(membershipValues(sampleProject().tables[0]), null);
+});
+test('the start to end chart says when its scale is cut or its figures do not add up', () => {
+  const chart = grid => chartData({ tables: [makeTable('M', [['Line', 'N'], ...grid])] }, { table: 'M', kind: 'bridge', label: 'Line', values: ['N'], title: 'T' });
+  const cut = chart([['a', 1200], ['b', 40], ['c', -10], ['d', 1230]]);
+  assert.deepEqual(cut.bridge.bars.map(bar => [bar.from, bar.to]), [[0, 1200], [1200, 1240], [1240, 1230], [0, 1230]]);
+  assert.equal(cut.title, 'T (scale starts at 1,180)');
+  assert.equal(chart([['a', 10], ['b', 5], ['c', 15]]).title, 'T');
+  assert.match(chart([['a', 10], ['b', 5], ['c', 18]]).title, /off by 3/);
+  assert.equal(chart([['a', 10], ['b', 5]]), null);
+  assert.equal(chart([['a', 10], ['b', -15], ['c', 1]]), null);
+});
+test('new figures keep the design and mark slides whose words may be wrong', () => {
+  const project = sampleProject(), name = project.tables[0].name;
+  project.slides.push({ notes: 'We were 143 last quarter', items: [] }, { notes: '', items: [] });
+  const next = makeTable('New', [['Church', 'Sabbath School', 'Q4 worship'], ['Hope', 70, 125]]);
+  assert.deepEqual(lostColumns(project, name, next), ['Worship service']);
+  const changed = replaceTable(project, name, next, { 'Worship service': 'Q4 worship' });
+  assert.equal(changed.tables[0].name, name);
+  assert.deepEqual(chartData(changed, changed.slides[1].items[1]).series.map(s => s.values), [[70], [125]]);
+  assert.deepEqual(changed.slides.map(s => s.check === true), [false, true, true, false]);
+  assert.deepEqual(openProject(saveProject(changed)).slides.map(s => s.check === true), [false, true, true, false]);
+  // A column that turned into words would leave an empty chart, so it counts as lost.
+  assert.deepEqual(lostColumns(project, name, makeTable('New', [['Church', 'Sabbath School', 'Worship service'], ['Hope', 70, 'n/a']])), ['Worship service']);
+});
+test('the membership chart stays live in Excel and PowerPoint', async () => {
+  const made = membership({ opening: 1200, baptism: 31, dropped: 11 }), table = makeTable("Pastor's", made.grid);
+  const project = { ...sampleProject(), tables: [table], slides: [{ notes: '', items: [dataItem('chart', table, { kind: 'bridge' })] }] };
+  const book = await JSZip.loadAsync(await makeWorkbook(project, 'nodebuffer'));
+  const steps = await book.file('xl/worksheets/sheet2.xml').async('string'), chart = await book.file('xl/charts/chart1.xml').async('string');
+  assert.match(steps, /<c r="B4"><f>MIN\(F3,F4\)<\/f><v>1220<\/v>/);
+  assert.match(steps, /'Pastor''s'!B4/);
+  assert.match(chart, /'Steps 1'!\$C\$2:\$C\$5/);
+  assert.match(chart, /<c:min val="1180"\/>/);
+  assert.match(await book.file('xl/workbook.xml').async('string'), /Pastor's.*Steps 1.*Slide 1/);
+  const deck = await JSZip.loadAsync(await makePowerPoint(project, 'nodebuffer'));
+  assert.match(await deck.file('ppt/charts/chart' + Object.keys(deck.files).map(f => f.match(/^ppt\/charts\/chart(\d+)\.xml$/)?.[1]).find(Boolean) + '.xml').async('string'), /stacked[\s\S]*<a:noFill\/>/);
+});
+test('copied tables paste as cells and cannot start a formula or markup', () => {
+  const { text, html } = toClipboard(makeTable('T', [['a', 'b'], ['=1+1', -5], ['<b>\n&', 'x\ty']]));
+  assert.equal(text, "a\tb\n'=1+1\t-5\n<b> &\tx y");
+  assert.equal(html, "<table><tr><th>a</th><th>b</th></tr><tr><td>'=1+1</td><td>-5</td></tr><tr><td>&lt;b&gt;<br>&amp;</td><td>x\ty</td></tr></table>");
+});
+test('a table keeps its connected file through new figures and a restart', () => {
+  const project = sampleProject(), name = project.tables[0].name;
+  project.tables[0].link = 'i1abc';
+  const next = replaceTable(project, name, makeTable('Other', [['Church', 'Worship service'], ['Hope', 1]]));
+  assert.equal(openProject(saveProject(next)).tables[0].link, 'i1abc');
+  next.tables[0].link = '__proto__';
+  assert.equal(openProject(saveProject(next)).tables[0].link, undefined);
+});
+test('caption files are read, and anything else is refused', () => {
+  assert.equal(readCaptions('\uFEFF1\r\n00:00:01,000 --> 00:00:02,500\r\nHello, all\r\n'), 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500\nHello, all');
+  assert.equal(readCaptions('WEBVTT\n\n00:01.000 --> 00:02.000\nHi'), 'WEBVTT\n\n00:01.000 --> 00:02.000\nHi');
+  assert.throws(() => readCaptions('<script>'), /not a caption/);
+});
+
+test('a presentation opens again with the same names, blank rows and items', () => {
+  const project = sampleProject();
+  project.tables = [makeTable('Codes', [['1,000', 'B'], ['x', 1], [null, null], ['y', 2]], true)];
+  project.slides = [{ notes: '', items: [{ ...dataItem('chart', project.tables[0]), label: 'B', values: ['1,000'] }] }];
+  const back = openProject(saveProject(project));
+  assert.deepEqual([back.tables[0].columns, back.tables[0].rows.length, back.slides[0].items[0].values], [['1,000', 'B'], 3, ['1,000']]);
+  const full = { ...project, slides: [{ notes: '', items: Array.from({ length: MAX_ITEMS }, (_, i) => ({ ...project.slides[0].items[0], id: 'i' + i })) }] };
+  assert.equal(openProject(saveProject(full)).slides[0].items.length, MAX_ITEMS);
+  const damaged = JSON.parse(saveProject(project));
+  damaged.tables[0].rows[0][0] = {};
+  assert.throws(() => openProject(JSON.stringify(damaged)), /damaged/);
+});
+test('odd pasted text, long headings and CSV round trips stay as written', () => {
+  assert.deepEqual(parseDelimited('"Name\nand place";Count\nHope;3'), [['Name\nand place', 'Count'], ['Hope', '3']]);
+  const phones = makeTable('P', [['Phone'], ['+63 917']]);
+  assert.deepEqual(makeTable('P', parseDelimited(toCsv(phones))).rows, phones.rows);
+  assert.ok(makeTable('x'.repeat(30) + '😀 rest', [['A'], ['1']]).name.isWellFormed());
+});
+test('a closing figure typed by hand is kept, and one that follows is worked out again', () => {
+  const made = makeTable('M', membership({ opening: 100, baptism: 5 }).grid);
+  assert.equal(membershipValues(made).closing, undefined);
+  const typed = { ...made, rows: made.rows.with(-1, [made.rows.at(-1)[0], 9999]) };
+  assert.equal(membershipValues(typed).closing, 9999);
+});
+test('every table has its own sheet name', () => {
+  const tables = ['Visits / Calls', 'Q1/2026', 'Q1:2026', '???', 'History', 'y'.repeat(30) + '😀'].map(name => ({ name }));
+  const names = sheetNames(tables);
+  assert.deepEqual(names.slice(0, 5), ['Visits Calls', 'Q1 2026', 'Q1 2026 2', 'Table 4', 'History data']);
+  assert.ok(names[5].length <= 31 && names[5].isWellFormed());
+});
+test('a PowerPoint chart keeps blanks, zeros and labels, also behind Edit Data', async () => {
+  const project = sampleProject();
+  project.tables = [makeTable('T', [['Church', 'A', 'B'], ['Hope\u000B', 1, 0], ['Grace', null, 5], ['Faith', -4, 2]], true)];
+  project.slides = [{ notes: 'one\u0001two', items: [{ ...dataItem('chart', project.tables[0]), kind: 'line', values: ['A', 'B'] },
+    { id: 'w', type: 'text', text: 'Line\u000Bnext', x: 1, y: 1, w: 3, h: 1, size: 20, font: 'Arial', color: 'accent', align: 'left', bold: false, italic: false, effect: 'outline' }] }];
+  const deck = await JSZip.loadAsync(await makePowerPoint(project, 'nodebuffer')), text = pattern => deck.file(pattern)[0].async('string');
+  const chart = await text(/charts\/chart\d+\.xml$/), values = chart.match(/<c:val>.*?<\/c:val>/s)[0];
+  assert.match(chart, /dispBlanksAs val="gap"/);
+  assert.deepEqual([...values.matchAll(/idx="(\d)"><c:v>([^<]*)/g)].map(m => [m[1], m[2]]), [['0', '1'], ['2', '-4']]);
+  const book = await JSZip.loadAsync(await deck.file(/embeddings\/.*xlsx$/)[0].async('nodebuffer')), sheet = await book.file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(sheet, /<c r="C2"><v>0<\/v>/);
+  assert.match(sheet, />Grace</);
+  assert.doesNotMatch(sheet, /r="B3"/);
+  for (const part of [await text(/slides\/slide1\.xml$/), await text(/notesSlides\/notesSlide1\.xml$/), chart, sheet]) assert.doesNotMatch(part, /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/);
+  assert.match(await text(/slides\/slide1\.xml$/), /<\/a:ln><a:noFill\/>/);
+});
+test('things past the edge of a slide keep their places in Excel', async () => {
+  const project = sampleProject(), item = { ...project.slides[0].items.find(x => x.type === 'text'), x: -3, y: 1 };
+  project.slides = [{ notes: '', items: [item, { ...item, id: 'z', x: 1 }] }];
+  const zip = await JSZip.loadAsync(await makeWorkbook(project, 'nodebuffer')), drawing = await zip.file('xl/drawings/drawing1.xml').async('string');
+  const left = [...drawing.matchAll(/<xdr:col>(\d+)<\/xdr:col><xdr:colOff>(\d+)/g)].map(m => Math.round((m[1] * 609600 + +m[2]) / 914400 * 10) / 10);
+  assert.deepEqual(left, [3.2, .2, 4.2]);
+});
+
+test('a control character pasted into the Studio title does not damage the PowerPoint file', async () => {
+  const slide = { key: 'baptism', values: null, total: null, partial: false, compare: '' };
+  const blob = await makeDeck([slide], { title: 'Line one\u000bLine two', label: 'Church', period: '2026 Q3', status: 'Draft', theme: 'Paper', style: 'Bars' }, {});
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+  for (const file of Object.values(zip.files)) if (/\.(xml|rels)$/.test(file.name)) {
+    assert.doesNotMatch(await file.async('string'), /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/, file.name);
+  }
 });

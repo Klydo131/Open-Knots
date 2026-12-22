@@ -121,7 +121,7 @@ export function painter(canvas,s,cfg,portrait=false){
        if(!s.values)draw('Breakdown withheld',x0,cy,46,white,600,'center',665);
        else s.values.forEach((v,i)=>{
          const x=x0+(i-1)*gap;
-         const height=unit?Math.ceil(v/cols)*pitch:235*(v??0)/Math.max(...s.values);
+         const height=unit?Math.ceil(v/cols)*pitch:235*(v??0)/Math.max(1,...s.values);
          if(!unit&&v>0){g.fillStyle=colors[i];g.fillRect(x-52,base-height*t,104,height*t);}
          g.globalAlpha=clip((t-.57)/.43);
          draw(v??'No data',x,base-height-23,portrait?51:45,white,650,'center',227);
@@ -179,6 +179,7 @@ export function launch(s,cfg){
    cancelAnimationFrame(raf);
    const prev=step;step=clipIndex(index);focus=-1;
    const name=steps[step];
+   if(!step&&document.activeElement===back)next.focus();
    back.disabled=!step;next.textContent=step===steps.length-1?'Replay':'Next →';
    tabs.forEach((b,i)=>b.setAttribute('aria-current',i===step?'step':'false'));
    const info=name==='Total'?[s.total??'Withheld',s.partial?'Reported months only':'Quarter total']:

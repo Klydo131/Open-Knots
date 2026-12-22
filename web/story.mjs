@@ -1,5 +1,6 @@
 import {METRICS,slideData} from './model.mjs';
 import {monthlyStory,themes} from './slides.mjs';
+import {plain,writeDeck} from './office.mjs';
 
 export function previous(period) {
   const [year,q] = period.split(' Q').map(Number);
@@ -48,10 +49,10 @@ export function narration(s,period) {
 }
 
 export async function makeDeck(slides,config,notes) {
-  const ppt = new PptxGenJS();
+  const ppt = new PptxGenJS(),charts=[];
   ppt.layout='LAYOUT_WIDE';
   ppt.author='Open Knots';
-  ppt.title=config.title;
+  ppt.title=plain(config.title);
   const [bg,,accent,blue,fg]=themes[config.theme].map(v=>v.slice(1));
   slides.forEach((s,i)=>{
     const page=ppt.addSlide();
@@ -59,7 +60,7 @@ export async function makeDeck(slides,config,notes) {
     const label=METRICS[s.key][0];
     const {months,headline}=monthlyStory(s,config.period);
     function text(str,x,y,w,h,size,color=fg,align='left'){
-      page.addText(String(str),{x,y,w,h,fontFace:'Arial',fontSize:size,color,align,
+      page.addText(plain(String(str)),{x,y,w,h,fontFace:'Arial',fontSize:size,color,align,
         margin:0,bold:size>=25,fit:'shrink',valign:'middle',breakLine:false});
     }
     text(config.period+'   /   '+config.status,0.7,.44,5,.42,17,accent);
@@ -71,7 +72,7 @@ export async function makeDeck(slides,config,notes) {
     if(s.compare && config.compare) text(s.compare,.7,5.48,5,.5,16,accent);
     if(s.values && !s.partial){
       page.addChart(config.style==='Line' ? ppt.ChartType.line : ppt.ChartType.bar,
-        [{name:label,labels:months,values:s.values}],{x:5.65,y:2.25,w:6.9,h:3.95,
+        structuredClone(charts[charts.push([{name:label,labels:months,values:s.values}])-1]),{x:5.65,y:2.25,w:6.9,h:3.95,
           barDir:'col',showValue:true,showLegend:false,showTitle:false,
           chartColors:[accent,blue,accent],catAxisLabelColor:fg,catAxisLabelFontSize:16,
           valAxisMinVal:0,valAxisHidden:true,valGridLine:{style:'none'},
@@ -84,9 +85,9 @@ export async function makeDeck(slides,config,notes) {
     } else text('Monthly figures withheld',6,3.25,6,1,22);
     text(config.title||'Membership report',.7,6.72,7,.4,14);
     text('Open Knots    /    Church register       '+(i+1)+' of '+slides.length,7.8,6.72,4.8,.4,13,fg,'right');
-    page.addNotes([narration({...s,compare:config.compare?s.compare:''},config.period),notes[s.key]||''].join('\n'));
+    page.addNotes(plain([narration({...s,compare:config.compare?s.compare:''},config.period),notes[s.key]||''].join('\n')));
   });
-  return ppt.write({outputType:'blob',compression:true});
+  return writeDeck(ppt,charts);
 }
 
 // Keys follow PowerPoint's slide show shortcuts, so a clicker or habit carries over:
@@ -102,6 +103,7 @@ export function presentAction(key) {
 }
 // Enter and Space press the button that has focus. Only elsewhere do they move the show.
 export function keyAction(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return null;
   return ['Enter',' '].includes(event.key) && event.target?.closest?.('button,video') ? null : presentAction(event.key);
 }
 // Stops at the first and last slide instead of wrapping, as a slide show does.

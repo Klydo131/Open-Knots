@@ -22,7 +22,10 @@ export const writeKey = (key, value) => run('readwrite', store => value === null
 
 // Media is stored apart from the slides, so moving a text box does not rewrite a video.
 const stored = new Set();
-export async function saveLocal(project) {
+let last = Promise.resolve();
+// Saves run one after another, because each one needs to know which media the one before it kept.
+export const saveLocal = project => last = last.catch(() => {}).then(() => save(project));
+async function save(project) {
   const media = Object.fromEntries(Object.entries(project.media));
   await run('readwrite', store => {
     for (const id of Object.keys(media)) if (!stored.has(id)) store.put(media[id], 'media/' + id);
@@ -39,6 +42,10 @@ export async function loadLocal() {
   for (const id of project.media) { media[id] = await readKey('media/' + id); stored.add(id); }
   return { ...project, media };
 }
+
+// Browsers may clear a site's storage when the disk is nearly full, unless the site asked to keep it.
+// Null means this browser has no way to ask.
+export const askToKeep = async () => navigator.storage?.persist ? await navigator.storage.persisted() || await navigator.storage.persist() : null;
 
 export const cloudSupported = () => 'showSaveFilePicker' in globalThis;
 // A file changed since we last read or wrote it was edited elsewhere, and is never overwritten silently.

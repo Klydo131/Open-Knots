@@ -39,11 +39,31 @@ Builder turns tables, words, pictures and video into a presentation.
 | CSV | Almost any data tool | One table |
 | PDF | Any device | Video becomes a picture |
 
-Exports were checked in LibreOffice and against the Office file format rules. They have not been opened in Microsoft Office, Power BI, Google or Apple apps yet.
+Exports were checked in LibreOffice, and the Excel files against the Office file format rules. They have not been opened in Microsoft Office, Power BI, Google or Apple apps yet.
 
 ### Saving
 
-Builder saves each change in this browser within a second and brings it back after a shutdown. In Chrome or Edge, **Keep a cloud copy** also writes the project to a file you choose. Put it in your Google Drive, OneDrive, Dropbox or iCloud folder and that service uploads it; Open Knots itself sends nothing. **Open cloud copy** gets it back on any computer. If the file changed somewhere else, Open Knots asks before replacing it. In Firefox and Safari, use **File, Save project** and store the file yourself. Clearing browser data removes the copy in the browser.
+**Work with Excel, Google Sheets, PowerPoint and Power BI.** Open Knots connects through files, so it needs no sign-in and sends nothing itself.
+
+| You want to | Do this | Needs |
+| --- | --- | --- |
+| Use figures that change in Excel or Google Sheets | **Data, Connect a file**. When the file is saved again, choose **Update**. Hidden sheets stay out | Chrome or Edge |
+| Keep an Excel or PowerPoint file up to date | **Share, Keep a connected file**. Figures edited in that Excel file can come back with **Use the figures from Excel** | Chrome or Edge |
+| Continue a PowerPoint made elsewhere | **File, Open PowerPoint**. Words, pictures, MP4 videos, tables, charts and notes come in. The app lists what it left out or draws differently. Hidden slides stay out, and links on words are dropped | Any browser |
+| Move one table or chart | **Copy table** or **Copy chart as a picture**, then paste | Any current browser |
+| Open files from the computer's file list | Install the app, then choose **Open with** | Chrome or Edge on a computer |
+
+For Google Sheets and Slides, keep an .xlsx or .pptx file in a folder that Google Drive for desktop syncs and edit that file. Google [saves changes back to the same Office file](https://support.google.com/drive/answer/9276408). A native Google Sheet has no file on the computer, so copy its cells or download it as .xlsx. Power BI [checks a workbook on OneDrive about every hour](https://learn.microsoft.com/en-us/power-bi/connect-data/refresh-excel-file-onedrive).
+
+A connected file is rewritten whole, so keep your own formulas and notes in another file. If another app changed it, Open Knots stops and asks before replacing it. Opening another presentation disconnects the files.
+
+Videos can have captions from a .vtt or .srt file. They show when you present here, not in the PowerPoint file.
+
+**New slide, Membership change** shows why membership moved: opening, baptisms, professions of faith, letters, deaths, dropped, missing, record corrections and closing. Type totals only. If your report's closing figure does not match, the difference gets its own bar. When the scale does not start at zero, the chart says so.
+
+**Data, Replace with new figures** reuses a presentation next quarter. Charts and tables update and the design stays. Typed words cannot update by themselves, so slides to check are marked, and a copy of the old presentation is downloaded first unless you untick it.
+
+Builder saves each change in this browser within a second and brings it back after a shutdown. In Chrome or Edge, **Keep a cloud copy** also writes the project to a file you choose. Put it in your Google Drive, OneDrive, Dropbox or iCloud folder and that service uploads it; Open Knots itself sends nothing. **Open cloud copy** gets it back on any computer. If the file changed somewhere else, Open Knots asks before replacing it. In Firefox and Safari, use **File, Save project** and store the file yourself. Clearing browser data removes the copy in the browser. Builder asks the browser not to clear it when the disk gets full, and tells you if the browser says no.
 
 Studio does not save imported reports this way. Figures you choose to copy into Builder are saved with the project.
 
@@ -53,7 +73,7 @@ Studio does not save imported reports this way. Figures you choose to copy into 
 
 ## Presenting
 
-Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, the next slide and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
+Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, the name of the next slide and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
 
 ## Review service boundaries
 
@@ -89,7 +109,7 @@ Reloading the page clears the workspace. On **Import data**, use **Download sess
 
 ## Data contract
 
-- Columns are `date,church,mission,union,metric,reporter,event_ref,count`. Files use UTF-8 and unquoted fields. Use the reporting date confirmed by the field in YYYY-MM-DD. The `mission` column holds the local field code, including conferences. Organization and reporter fields use lowercase slugs, and counts are whole numbers.
+- Columns are `date,church,mission,union,metric,reporter,event_ref,count`. Files use UTF-8. Fields may be quoted. Use the reporting date confirmed by the field in YYYY-MM-DD. The `mission` column holds the local field code, including conferences. Organization and reporter fields use lowercase slugs, and counts are whole numbers.
 - Register events use `register`, count 1 and a stable opaque `evt-` reference scoped to the church. A blank reference with count 0 declares an explicit zero for a church week, metric and quarter. Ministry claims use a ministry slug, a blank reference and a count.
 - Metrics are `baptism`, `former_member_baptism`, `profession_of_faith`, `membership_removed`, `transfer_in`, `transfer_out` and `death`. The `baptism` key counts membership additions by baptism apart from former-member baptisms. `membership_removed` is a pilot category. Review previously prepared `baptism` rows against this definition before reusing them. An official adapter needs distinct losses, adjustments and opening and closing balances.
 - Exact row replays are skipped. Conflicting references, hierarchy changes and register-zero conflicts reject the full batch. New evidence reopens the affected church-week check, field summary and union approval in this workspace.
@@ -107,7 +127,7 @@ An operator can start the app with `node server.mjs --demo PATH_TO_SYNTHETIC_CSV
 
 Start in Studio with a fictional example, or import a CSV. Select a calendar quarter, union and reporting level. Choose a local field or church when applicable. Studio uses register events only, grouped by reporting date. A missing month means no register rows for that measure. An explicit zero is distinct from missing data. A month with some rows does not establish complete coverage.
 
-Studio hides organization names by default for imported slides. Turning names on affects previews, presentations and PNGs. Changing scope resets the choice. Avoid identifying information in custom titles. Use Slide design to change the deck title, theme, chart type, column depth and included measures. Bars are the default for comparisons. The optional 3D treatment shades the columns without rotating the axes. Present uses arrow keys or on-screen controls. Export 4K PNG saves the selected slide at 3840 × 2160. Imported slides require union-quarter approval before presentation or export. New evidence can reopen approval. Session data and slide choices disappear on refresh.
+Studio hides organization names by default for imported slides. Turning names on affects previews, presentations and PNGs. Choosing another organization resets the choice, and going back to an earlier report restores what you chose there. Avoid identifying information in custom titles. Use Slide design to change the deck title, theme, chart type, column depth and included measures. Bars are the default for comparisons. The optional 3D treatment shades the columns without rotating the axes. Present uses arrow keys or on-screen controls. Export 4K PNG saves the selected slide at 3840 × 2160. Imported slides require union-quarter approval before presentation or export. New evidence can reopen approval. Session data and slide choices disappear on refresh.
 
 **Use synthetic records only.** Scope filters are for a single operator. Anyone with this workspace can switch entities and inspect source data. Studio hides positive totals below five and suppresses a measure’s monthly breakdown if a monthly count is 1–4. This design choice is not a guarantee of anonymity. Related reports, organization names and custom titles can reveal information. The existing stakeholder report and CSV exports are separate and do not use this suppression. Before real deployments, add server-side organization permissions and review disclosure across all outputs.
 

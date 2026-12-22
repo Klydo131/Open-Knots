@@ -57,8 +57,8 @@ export function splitFields(line) {
   }
 }
 
-export function parseImport(input) {
-  if (new TextEncoder().encode(input).length > MAX_BYTES) throw new Error('CSV exceeds 512 KB.');
+export function parseImport(input, limit = MAX_BYTES) {
+  if (new TextEncoder().encode(input).length > limit) throw new Error('CSV exceeds 512 KB.');
   const [header, ...lines] = input.replace(/^\uFEFF/, '').trimEnd().split(/\r?\n/);
   if (splitFields(header)?.join(',') !== HEADER) throw new Error('Use the exact column header from the CSV template.');
   // Spreadsheets often save empty rows as blank lines or a run of commas. Skip them, but keep row numbers.
@@ -105,8 +105,8 @@ export function record(state, label, detail) {
   if (state.history.length > 100) state.history.pop();
 }
 
-export function ingest(state, input) {
-  const incoming = parseImport(input);
+export function ingest(state, input, limit) {
+  const incoming = parseImport(input, limit);
   const registry = new Map();
   const missions = new Map();
   const rows = new Map();
@@ -288,7 +288,7 @@ export function importSession(input) {
   if (!rows || !reviews || !fields || !approvals || rows.length > 15000) throw new Error('The session backup is damaged.');
   const state = createState();
   for (let start = 0; start < rows.length; start += 5000) {
-    ingest(state, [HEADER, ...rows.slice(start, start + 5000)].join('\n'));
+    ingest(state, [HEADER, ...rows.slice(start, start + 5000)].join('\n'), MAX_SESSION_BYTES);
   }
   // Re-check every step against the rows, so a backup cannot mark unfinished work as reviewed or approved.
   const groups = reconcile(state);

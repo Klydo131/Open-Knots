@@ -174,7 +174,7 @@ export function readCaptions(input) {
   const words = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
   if (!/^(\d+:)?\d\d:\d\d[.,]\d{3} +--> +(\d+:)?\d\d:\d\d[.,]\d{3}/m.test(words)) throw new Error('This is not a caption file. Choose a .vtt or .srt file.');
   if (words.length > MAX_CAPTIONS - 10) throw new Error('This caption file is too large.');
-  return words.startsWith('WEBVTT') ? words : 'WEBVTT\n\n' + words.replace(/^.*-->.*$/gm, line => line.replaceAll(',', '.'));
+  return words.startsWith('WEBVTT') ? words : 'WEBVTT\n\n' + words.split('\n').map(line => line.includes('-->') ? line.replaceAll(',', '.') : line).join('\n');
 }
 
 // Columns a chart uses that are gone, or no longer hold numbers, in the new figures.

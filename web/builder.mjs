@@ -23,7 +23,7 @@ for (const type of ['pointerup', 'pointercancel']) document.addEventListener(typ
 
 // Redrawing replaces every control, so the open sections and the focused control are found again by their labels.
 const spoken = node => node.getAttribute('aria-label') ?? node.closest('label')?.firstChild.textContent ?? node.textContent;
-function keepPlace(draw) {
+export function keepPlace(draw) {
   const reach = () => [...document.querySelectorAll(':is(#page,dialog) :is(button,input,select,textarea,summary,[tabindex="0"])')];
   const before = document.activeElement, list = reach(), at = list.indexOf(before), label = at < 0 ? '' : spoken(before), nth = list.slice(0, at).filter(x => spoken(x) === label).length;
   const caret = at >= 0 && before.matches('textarea,input:not([type])') && [before.selectionStart, before.selectionEnd];
@@ -175,6 +175,7 @@ async function restore() {
 
 const arrived = [];
 export function receiveFiles(handles) { arrived.push(...handles); }
+export const takeTables = list => { addTables(list); step = 'data'; };
 
 // Repeated edits to one field count as a single undo step.
 function edit(next, key = null) {

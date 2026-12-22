@@ -1,0 +1,320 @@
+// The history of a union: which organizations exist, who belonged to whom and when, what each measure means,
+// and which file every figure came from. Everything here is plain data, with no page and no network.
+import { METRICS, quarter } from './model.mjs';
+import { cellValue } from './table.mjs';
+
+// "flow" adds up over time, such as baptisms. "level" is a count at a date, such as membership, and must not be added over time.
+export const MEASURES = {
+  membership: { label: 'Membership', kind: 'level', meaning: 'Members on the books at the end of the period.' },
+  ...Object.fromEntries(Object.entries(METRICS).map(([key, [label, meaning]]) => [key, { label, kind: 'flow', meaning }])),
+  dropped: { label: 'Dropped', kind: 'flow', meaning: 'Members removed by church action or at their own request.' },
+  missing: { label: 'Missing', kind: 'flow', meaning: 'Members recorded as missing.' },
+  churches: { label: 'Churches', kind: 'level', things: true, meaning: 'Organized churches at the end of the period.' },
+  companies: { label: 'Companies', kind: 'level', things: true, meaning: 'Companies at the end of the period.' },
+};
+const KINDS = { flow: 'flow', 'adds up': 'flow', level: 'level', 'count at a date': 'level' };
+const WORDS = { members: 'membership', baptisms: 'baptism', baptized: 'baptism', professions: 'profession_of_faith', pof: 'profession_of_faith',
+  letters_in: 'transfer_in', letters_out: 'transfer_out' };
+const HEADS = { period: 'period', quarter: 'period', year: 'period', month: 'period', organization: 'organization', organisation: 'organization', name: 'organization',
+  code: 'code', level: 'level', type: 'level', parent: 'parent', belongs_to: 'parent', under: 'parent', status: 'status', reported: 'reported', date_reported: 'reported' };
+export const MAX_FACTS = 300_000, MAX_FILE = 20e6;
+
+const key = value => String(value ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
+
+// A period is text: "2026", "2026 Q3" or "2026-07". Months counted from year 0 make periods easy to compare.
+export function periodOf(raw) {
+  const s = String(raw ?? '').trim();
+  let m;
+  if (/^(1[89]|20)\d\d$/.test(s)) return s;
+  if ((m = s.match(/^((?:1[89]|20)\d\d)[ -]?Q([1-4])$/i))) return m[1] + ' Q' + m[2];
+  if ((m = s.match(/^Q([1-4])[ -]?((?:1[89]|20)\d\d)$/i))) return m[2] + ' Q' + m[1];
+  if ((m = s.match(/^((?:1[89]|20)\d\d)-(0[1-9]|1[0-2])(-\d\d)?$/))) return m[1] + '-' + m[2];
+  return null;
+}
+export const span = p => { const y = Number(p.slice(0, 4)) * 12; return p.length === 4 ? [y, 12] : p[5] === 'Q' ? [y + (p[6] - 1) * 3, 3] : [y + Number(p.slice(5)) - 1, 1]; };
+const written = (at, months) => { const y = Math.floor(at / 12), m = at % 12; return months === 12 ? String(y) : months === 3 ? y + ' Q' + (m / 3 + 1) : y + '-' + String(m + 1).padStart(2, '0'); };
+export const shift = (p, months) => { const [at, size] = span(p); return written(at + months, size); };
+const end = p => { const [at, size] = span(p); return at + size; };
+const inside = p => { const [at, size] = span(p); return size === 12 ? [0, 3, 6, 9].map(i => written(at + i, 3)) : size === 3 ? [0, 1, 2].map(i => written(at + i, 1)) : []; };
+export const STEPS = { year: 12, quarter: 3, month: 1 };
+export const periodName = p => p[4] === '-' ? 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[p.slice(5) - 1] + ' ' + p.slice(0, 4) : p;
+
+// files: [{ name, when, tables: [{ name, columns, rows }] }]. A later report replaces an earlier one, and the earlier figure is kept as a correction.
+export function buildHistory(files) {
+  const h = { measures: { ...MEASURES }, orgs: new Map(), corrections: [], moves: [], issues: [], first: Infinity, last: -Infinity, facts: 0, cache: new Map(), kids: new Map() };
+  const issue = (file, text) => { if (h.issues.length < 200) h.issues.push({ file, text }); };
+  const sheets = [];
+  for (const file of files) for (const t of file.tables) {
+    const heads = t.columns.map(key), where = file.name + (file.tables.length > 1 ? ', ' + t.name : '');
+    if (heads.includes('measure') && heads.includes('kind')) {
+      const at = name => heads.indexOf(name);
+      for (const row of t.rows) {
+        const id = key(row[at('measure')]), kind = KINDS[String(row[at('kind')] ?? '').trim().toLowerCase()];
+        if (!id) continue;
+        if (!kind) issue(where, 'The kind of “' + row[at('measure')] + '” must be “adds up” or “count at a date”.');
+        else if (Object.hasOwn(MEASURES, id) || Object.hasOwn(WORDS, id)) issue(where, '“' + row[at('measure')] + '” already has a fixed meaning here.');
+        else h.measures[id] = { label: String(row[at('measure')]).trim(), kind, meaning: String(row[at('meaning')] ?? '') };
+      }
+    } else sheets.push({ t, heads, where, file });
+  }
+  const named = new Map([...Object.entries(h.measures).flatMap(([id, m]) => [[id, id], [key(m.label), id]]), ...Object.entries(WORDS)]);
+  // An organization may be written by code in one file and by name in another.
+  const codes = new Map(), read = [];
+  for (const { t, heads, where, file } of sheets) {
+    const at = {}, columns = [];
+    heads.forEach((head, i) => { if (Object.hasOwn(HEADS, head)) at[HEADS[head]] ??= i; else if (named.has(head)) columns.push([named.get(head), i]); });
+    if (at.period === undefined || at.organization === undefined) { issue(where, 'Not read. A sheet needs a Period and an Organization column.'); continue; }
+    const strange = t.columns.filter((_, i) => heads[i] && !Object.hasOwn(HEADS, heads[i]) && !named.has(heads[i]));
+    if (strange.length) issue(where, 'Not read: ' + strange.join(', ') + '. Describe new measures in a file with the columns Measure, Kind and Meaning.');
+    t.rows.forEach((row, n) => {
+      const cell = name => at[name] === undefined ? null : row[at[name]] ?? null, name = String(cell('organization') ?? '').trim(), code = String(cell('code') ?? '').trim();
+      if (row.every(value => value === null)) return;
+      const period = periodOf(cell('period'));
+      if (!period || !key(name)) return issue(where, 'Row ' + (n + 2) + ': ' + (period ? 'the organization is empty.' : 'write the period as 2026, 2026 Q3 or 2026-07.'));
+      if (code) codes.set(key(name), key(code));
+      const day = String(cell('reported') ?? ''), when = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(day) : file.when;
+      read.push({ period, name, code, level: cell('level'), parent: String(cell('parent') ?? '').trim(), draft: /draft|pending/i.test(cell('status') ?? ''),
+        when: when || 0, file: where, line: n + 2, figures: columns.map(([m, i]) => [m, row[i] ?? null]) });
+    });
+  }
+  const idOf = name => codes.get(key(name)) ?? key(name);
+  const org = (id, name) => { if (!h.orgs.has(id)) h.orgs.set(id, { id, name, level: '', links: [], from: Infinity, to: -Infinity, until: -Infinity, figures: new Map() }); return h.orgs.get(id); };
+  read.sort((a, b) => a.when - b.when || a.file.localeCompare(b.file, 'en') || a.line - b.line);
+  for (const row of read) {
+    const at = span(row.period)[0], till = end(row.period), o = org(row.code ? key(row.code) : idOf(row.name), row.name);
+    if (till >= o.to) { o.name = row.name; if (row.level) o.level = String(row.level); }
+    o.from = Math.min(o.from, at); o.to = Math.max(o.to, till); o.until = Math.max(o.until, till);
+    h.first = Math.min(h.first, at); h.last = Math.max(h.last, till);
+    if (row.parent) { const parent = org(idOf(row.parent), row.parent).id; if (parent !== o.id) {
+      o.links.push({ at, till, parent, period: row.period });
+      // An organization is active while anything under it still reports.
+      const p = h.orgs.get(parent);
+      p.until = Math.max(p.until, till);
+    } else issue(row.file, 'Row ' + row.line + ': an organization cannot belong to itself.'); }
+    for (const [measure, raw] of row.figures) {
+      if (raw === null) continue;
+      const value = cellValue(raw), known = Object.hasOwn(MEASURES, measure);
+      if (typeof value !== 'number' || (known && (value < 0 || !Number.isInteger(value)))) { issue(row.file, 'Row ' + row.line + ': “' + raw + '” is not a ' + (known ? 'whole number' : 'number') + ' for ' + h.measures[measure].label + '.'); continue; }
+      if (!o.figures.has(measure)) o.figures.set(measure, new Map());
+      const list = o.figures.get(measure), old = list.get(row.period);
+      if (old && old.value !== value) {
+        if (old.file === row.file && old.when === row.when) issue(row.file, 'Row ' + row.line + ': a second figure for ' + h.measures[measure].label + ', ' + row.name + ', ' + row.period + '. The later row is used.');
+        h.corrections.push({ org: o.id, measure, period: row.period, was: old.value, now: value, before: old.file, file: row.file, when: row.when });
+      }
+      if (!old && ++h.facts > MAX_FACTS) throw new Error('This history is larger than ' + MAX_FACTS.toLocaleString('en') + ' figures.');
+      list.set(row.period, { value, draft: row.draft, file: row.file, when: row.when });
+    }
+  }
+  for (const o of h.orgs.values()) {
+    // Rows arrive in the order they were reported. A stable sort keeps the latest report last when two describe the same time.
+    o.links = o.links.sort((a, b) => a.at - b.at || b.till - a.till).filter((link, i, all) => all[i + 1]?.at !== link.at || all[i + 1]?.till !== link.till).filter((link, i, all) => !i || all[i - 1].parent !== link.parent);
+  }
+  // A loop, such as A under B under A, would never end.
+  for (const o of h.orgs.values()) o.links = o.links.filter(link => {
+    for (let up = link.parent, n = 0; up; up = parentAt(h, up, link.at + 1), n++) if (up === o.id || n > 20) { issue('', o.name + ' and ' + h.orgs.get(link.parent).name + ' are written as belonging to each other.'); return false; }
+    return true;
+  });
+  for (const o of h.orgs.values()) {
+    o.links.forEach((link, i) => { if (i) h.moves.push({ org: o.id, period: link.period, at: link.at, from: o.links[i - 1].parent, to: link.parent }); });
+    for (const { parent, at } of o.links) {
+      const p = h.orgs.get(parent);
+      p.born = Math.min(p.born ?? Infinity, at);
+      if (!h.kids.has(parent)) h.kids.set(parent, new Set());
+      h.kids.get(parent).add(o);
+    }
+  }
+  for (const o of h.orgs.values()) o.born = Math.min(o.born ?? Infinity, o.from);
+  h.corrections.sort((a, b) => b.when - a.when);
+  h.moves.sort((a, b) => a.at - b.at);
+  return h;
+}
+
+// The parent an organization had just before the given month.
+const parentAt = (h, id, till) => h.orgs.get(id).links.findLast(link => link.at < till)?.parent ?? null;
+export const topOrgs = h => [...h.orgs.values()].filter(o => !parentAt(h, o.id, Infinity)).map(o => o.id);
+export const parentOf = (h, id) => parentAt(h, id, Infinity);
+
+// Who belonged to an organization in a period. Before it existed, its present members stand in, so its history does not start from nothing.
+export function members(h, id, period) {
+  const memo = 'm|' + id + '|' + period;
+  if (h.cache.has(memo)) return h.cache.get(memo);
+  const [at] = span(period), till = end(period), before = till <= h.orgs.get(id).born;
+  const ids = [...h.kids.get(id) ?? []].filter(o => parentAt(h, o.id, before ? Infinity : till) === id && Math.min(o.from, o.born) < till && o.until >= at - 12).map(o => o.id);
+  const found = { ids, before };
+  h.cache.set(memo, found);
+  return found;
+}
+export const hasMembers = (h, id) => h.kids.has(id);
+
+// The figure for one organization, measure and period: as reported, or added up from shorter periods or from its members.
+// { value, complete, note, draft, basis } or null when nothing was reported.
+export function valueOf(h, id, measure, period) {
+  const memo = id + '|' + measure + '|' + period;
+  if (h.cache.has(memo)) return h.cache.get(memo);
+  const result = work(h, id, measure, period);
+  h.cache.set(memo, result);
+  return result;
+}
+function work(h, id, measure, period) {
+  const own = h.orgs.get(id).figures.get(measure)?.get(period);
+  if (own) return { value: own.value, complete: true, note: '', draft: own.draft, basis: 'reported', file: own.file };
+  const level = h.measures[measure].kind === 'level', parts = inside(period), unit = parts[0]?.[5] === 'Q' ? 'quarters' : 'months';
+  const found = parts.map(p => valueOf(h, id, measure, p)), have = found.filter(Boolean);
+  let time = null;
+  if (have.length && level) {
+    const at = found.findLastIndex(Boolean), latest = found[at];
+    time = { ...latest, complete: latest.complete && at === parts.length - 1, basis: 'time', note: at === parts.length - 1 ? latest.note : 'as of ' + periodName(parts[at]) };
+  } else if (have.length) {
+    const full = have.length === parts.length;
+    time = { value: sum(have), complete: full && have.every(x => x.complete), draft: have.some(x => x.draft), basis: 'time',
+      note: full ? have.find(x => x.note)?.note ?? '' : have.length + ' of ' + parts.length + ' ' + unit };
+  }
+  if (time?.complete) return time;
+  const { ids } = members(h, id, period), kids = ids.map(kid => valueOf(h, kid, measure, period));
+  const known = kids.filter(Boolean);
+  if (!known.length) return time;
+  // For a count at a date, an organization that has not reported yet is still at its last known figure.
+  const old = level ? ids.filter((_, i) => !kids[i]).map(kid => lastKnown(h, kid, measure, period)).filter(Boolean) : [];
+  const all = known.length === ids.length;
+  const added = { value: sum([...known, ...old]), complete: all && known.every(x => x.complete), draft: known.some(x => x.draft), basis: 'members',
+    note: all ? known.find(x => x.note)?.note ?? '' : known.length + ' of ' + ids.length + ' reported' + (old.length ? ', the rest at the last known figure' : '') };
+  return added.complete || !time || time.basis !== 'time' || level ? added : time;
+}
+const sum = list => Math.round(list.reduce((total, x) => total + x.value, 0) * 1e6) / 1e6;
+function lastKnown(h, id, measure, period) {
+  const size = span(period)[1];
+  for (let back = size; back <= 12; back += size) { const old = valueOf(h, id, measure, shift(period, -back)); if (old) return old; }
+  return null;
+}
+
+// Counts of 1 to 4 people can point to a person, so they are not shown.
+export const tooSmall = (h, measure, value) => !h.measures[measure].things && Number.isInteger(value) && value > 0 && value < 5;
+
+// The members of an organization side by side. One hidden figure could be worked out from the total, so a second one is hidden with it.
+export function breakdown(h, id, measure, period) {
+  const total = valueOf(h, id, measure, period), { ids, before } = members(h, id, period);
+  const rows = ids.map(kid => { const x = valueOf(h, kid, measure, period); return { id: kid, name: h.orgs.get(kid).name, ...x, value: x?.value ?? null, hidden: Boolean(x) && tooSmall(h, measure, x.value) }; });
+  const hidden = rows.filter(row => row.hidden);
+  if (hidden.length === 1) rows.filter(row => !row.hidden && row.value > 0).sort((a, b) => a.value - b.value).slice(0, 1).forEach(row => { row.hidden = true; });
+  for (const row of rows) if (row.hidden) row.value = null;
+  const small = Boolean(total) && tooSmall(h, measure, total.value);
+  return { total: total && { ...total, value: small ? null : total.value, hidden: small }, rows, before };
+}
+
+// Who has sent anything for this period.
+export function reporting(h, id, period) {
+  const [at] = span(period), till = end(period);
+  return members(h, id, period).ids.map(kid => {
+    const o = h.orgs.get(kid), facts = [...o.figures.values()].flatMap(list => [...list].filter(([p]) => span(p)[0] >= at && end(p) <= till).map(([, fact]) => fact));
+    const under = facts.length ? [] : reporting(h, kid, period);
+    return { id: kid, name: o.name, state: facts.some(f => f.draft) ? 'draft' : facts.length || under.some(x => x.state !== 'waiting') ? 'reported' : 'waiting' };
+  });
+}
+
+export function periods(h, step) {
+  const size = STEPS[step], list = [];
+  let from = Infinity, to = -Infinity;
+  for (const o of h.orgs.values()) for (const figures of o.figures.values()) for (const p of figures.keys()) {
+    const [at, months] = span(p);
+    if (months <= size) { from = Math.min(from, at); to = Math.max(to, at + months); }
+  }
+  for (let at = Math.floor(from / size) * size; at < to && list.length < 600; at += size) list.push(written(at, size));
+  return list;
+}
+export const stepsIn = h => Object.keys(STEPS).filter(step => periods(h, step).length);
+export const measuresOf = (h, id) => {
+  const seen = new Set(), look = (at, depth) => { for (const m of h.orgs.get(at).figures.keys()) seen.add(m); if (depth < 6) for (const o of h.kids.get(at) ?? []) look(o.id, depth + 1); };
+  look(id, 0);
+  return Object.keys(h.measures).filter(m => seen.has(m));
+};
+
+const number = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+export const say = value => number.format(value);
+// A year earlier is a fairer comparison than the quarter before, because church years have seasons.
+export function comparison(h, id, measure, period) {
+  const now = valueOf(h, id, measure, period), then = valueOf(h, id, measure, shift(period, -12));
+  if (!now?.complete || !then?.complete || tooSmall(h, measure, now.value) || tooSmall(h, measure, then.value)) return '';
+  const gap = Math.round((now.value - then.value) * 1e6) / 1e6, when = periodName(shift(period, -12));
+  return gap ? say(Math.abs(gap)) + (gap > 0 ? ' more than ' : ' fewer than ') + when : 'The same as ' + when;
+}
+// Moves into or out of an organization, one line for each time it happened.
+export function movesOf(h, id) {
+  const lines = new Map();
+  for (const move of h.moves) if (move.from === id || move.to === id) {
+    const other = h.orgs.get(move.to === id ? move.from : move.to).name, tail = move.to === id ? ' moved here from ' + other : ' moved to ' + other;
+    const at = move.period + tail;
+    if (!lines.has(at)) lines.set(at, { period: move.period, names: [], tail });
+    lines.get(at).names.push(h.orgs.get(move.org).name);
+  }
+  return [...lines.values()].map(line => ({ period: line.period, text: list(line.names) + line.tail + '.' }));
+}
+const list = names => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
+
+// What is different after the files were read again, grouped by report.
+export function changesBetween(before, after) {
+  const groups = new Map();
+  for (const o of after.orgs.values()) for (const [measure, figures] of o.figures) for (const [period, fact] of figures) {
+    const old = before.orgs.get(o.id)?.figures.get(measure)?.get(period);
+    if (old && old.value === fact.value && old.draft === fact.draft) continue;
+    const at = o.id + '|' + period;
+    if (!groups.has(at)) groups.set(at, { org: o.id, name: o.name, period, file: fact.file, isNew: true, measures: [] });
+    const group = groups.get(at);
+    if (old) group.isNew = false;
+    group.measures.push(measure);
+  }
+  let gone = 0;
+  for (const o of before.orgs.values()) for (const [measure, figures] of o.figures) for (const period of figures.keys()) if (!after.orgs.get(o.id)?.figures.get(measure)?.has(period)) gone++;
+  return { groups: [...groups.values()], gone };
+}
+
+// Tables for the Builder, with the same small-count rule as the screen.
+export function historyTable(h, id, measure, step) {
+  return { name: h.orgs.get(id).name + ' ' + h.measures[measure].label, columns: ['Period', h.measures[measure].label, 'Coverage'],
+    rows: periods(h, step).map(p => { const x = valueOf(h, id, measure, p); return [periodName(p), x ? tooSmall(h, measure, x.value) ? 'Under 5' : x.value : null, x ? x.note || (x.draft ? 'Draft' : 'Complete') : 'No report']; }) };
+}
+export function membersTable(h, id, measures, period) {
+  const views = measures.map(m => breakdown(h, id, m, period));
+  return { name: h.orgs.get(id).name + ' ' + period, columns: ['Organization', ...measures.map(m => h.measures[m].label)],
+    rows: members(h, id, period).ids.map((kid, i) => [h.orgs.get(kid).name, ...views.map(view => view.rows[i].hidden ? 'Hidden' : view.rows[i].value)]) };
+}
+
+// Quarters approved in Review, by local field, in the form this history reads. Church figures are left out: they are often too small to share.
+export function approvedTable(state, union) {
+  const title = slug => slug.split('-').filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+  const lines = new Map();
+  for (const row of state.rows) {
+    const period = quarter(row.date);
+    if (row.reporter !== 'register' || row.union !== union || !state.approvals.has(row.union + '|' + period)) continue;
+    const at = [period, row.union, row.mission].join('|');
+    if (!lines.has(at)) lines.set(at, { head: [period, title(row.mission), 'Local field', title(row.union), 'Approved'], sums: {} });
+    const { sums } = lines.get(at);
+    sums[row.metric] = (sums[row.metric] ?? 0) + row.count;
+  }
+  const used = Object.keys(METRICS).filter(m => [...lines.values()].some(line => m in line.sums));
+  return { name: 'Approved figures', columns: ['Period', 'Organization', 'Level', 'Parent', 'Status', ...used.map(m => METRICS[m][0])],
+    rows: [...lines].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([, line]) => [...line.head, ...used.map(m => line.sums[m] ?? null)]) };
+}
+
+export const TEMPLATE = { name: 'Union history', columns: ['Period', 'Organization', 'Level', 'Parent', 'Status', 'Reported', 'Membership', 'Baptisms', 'Professions of faith', 'Transfers in', 'Transfers out', 'Deaths', 'Dropped', 'Missing', 'Churches', 'Companies'],
+  rows: [['2026 Q3', 'Example Mission', 'Mission', 'Example Union Mission', 'Draft', '2026-10-08', 12000, 140, 22, 60, 55, 18, 9, 12, 96, 40]] };
+
+// Fictional figures. The union begins in 2025, when four fields leave an older union, as really happens.
+export function sampleFiles(withLast = false) {
+  const fields = [['North Mission', 'Mission', 31000, 260, 188], ['East Conference', 'Conference', 42000, 330, 240], ['West Mission', 'Mission', 18500, 150, 121], ['Palm Islands Mission', 'Mission', 6200, 48, 57]];
+  const head = ['Period', 'Organization', 'Level', 'Parent', 'Status', 'Membership', 'Baptisms', 'Professions of faith', 'Deaths', 'Churches'];
+  const wave = (n, i) => ((n * 7 + i * 5) % 9 - 4) / 40, season = [.82, 1.18, .94, 1.06];
+  const files = fields.map(([name, level, base, pace, churches], i) => {
+    let total = base;
+    const rows = [];
+    for (let n = 0; n < 23; n++) {
+      const y = 2021 + Math.floor(n / 4), q = n % 4, added = Math.round(pace * season[q] * (1 + n / 60 + wave(n, i))), faith = Math.round(i === 3 ? 3 + n % 6 : pace * .14 * (1 + wave(n + 3, i))), lost = Math.round(base / 640 * (1 + wave(n + 5, i)));
+      total += added + faith - lost;
+      rows.push([y + ' Q' + (q + 1), name, level, n < 16 ? 'Island Union Conference' : 'Coastal Union Mission', n === 22 ? 'Draft' : 'Approved', total, added, faith, lost, churches + Math.floor(n / 5)]);
+    }
+    const late = i === 3 && !withLast ? rows.slice(0, -1) : rows;
+    return { name: name + '.xlsx', when: Date.UTC(2026, 9, 5 + i), tables: [{ name: 'Figures', columns: head, rows: late }] };
+  });
+  const fix = files[1].tables[0].rows[20];
+  files.push({ name: 'East Conference correction.csv', when: Date.UTC(2026, 9, 12), tables: [{ name: 'Correction', columns: ['Period', 'Organization', 'Baptisms'], rows: [[fix[0], fix[1], fix[6] - 11]] }] });
+  return files;
+}

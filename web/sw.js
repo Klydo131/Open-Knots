@@ -3,7 +3,7 @@
 const savedFirst = false;
 // Only the app itself is saved here. Reports, review codes and directory results never are.
 const NAME = 'open-knots-app';
-const files = ['./', 'styles.css', 'powerpoint.js', 'app.mjs', 'story.mjs', 'atlas.mjs', 'icons.mjs', 'review.mjs', 'table.mjs',
+const files = ['./', 'styles.css', 'powerpoint.js', 'app.mjs', 'story.mjs', 'atlas.mjs', 'icons.mjs', 'review.mjs', 'table.mjs', 'history.mjs', 'board.mjs', 'world.mjs',
   'project.mjs', 'office.mjs', 'builder.mjs', 'journey.mjs', 'store.mjs', 'model.mjs', 'slides.mjs', 'chart.mjs', 'directory-map.mjs',
   'philippines.mjs', 'reporting-shader.webp', 'instrument-sans.woff2', 'app.webmanifest', 'icon-192.png', 'icon-512.png'];
 // The web edition can live in a subfolder, so paths start from wherever this file was registered.

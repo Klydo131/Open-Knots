@@ -303,6 +303,60 @@ export function comparison(h, id, measure, period) {
   const gap = Math.round((now.value - then.value) * 1e6) / 1e6, when = periodName(shift(period, -12));
   return gap ? say(Math.abs(gap)) + (gap > 0 ? ' more than ' : ' fewer than ') + when : 'The same as ' + when;
 }
+// How the membership went from one count to the next, in the order of the church's own report form: the count before, what was added, what was subtracted, the count now.
+export const ADDED = ['baptism', 'former_member_baptism', 'profession_of_faith', 'transfer_in'], SUBTRACTED = ['transfer_out', 'death', 'dropped', 'missing', 'membership_removed'];
+// Who is counted, down to the organizations that report their own membership. Two counts can be compared only when this is the same.
+const counted = (h, id, p, deep = 0) => h.orgs.get(id).figures.get('membership')?.has(p) && deep ? id : id + '(' + (deep > 9 ? '' : members(h, id, p).ids.map(kid => counted(h, kid, p, deep + 1)).sort().join()) + ')';
+export function changeOf(h, id, period, months = 12) {
+  const memo = ['c', id, period, months].join('|');
+  if (h.cache.has(memo)) return h.cache.get(memo);
+  const result = explain(h, id, period, months);
+  h.cache.set(memo, result);
+  return result;
+}
+function explain(h, id, period, months) {
+  const size = span(period)[1], list = Array.from({ length: Math.max(1, months / size) }, (_, i, all = Math.max(1, months / size)) => shift(period, (i + 1 - all) * size)), start = shift(list[0], -size);
+  const opening = valueOf(h, id, 'membership', start), closing = valueOf(h, id, 'membership', period);
+  if (!opening?.complete || !closing?.complete || tooSmall(h, 'membership', opening.value) || tooSmall(h, 'membership', closing.value) || counted(h, id, start) !== counted(h, id, period)) return null;
+  const read = measure => {
+    const found = list.map(p => valueOf(h, id, measure, p)), have = found.filter(Boolean), value = sum(have), small = have.filter(x => tooSmall(h, measure, x.value)).length, few = sum(have.filter(x => tooSmall(h, measure, x.value)));
+    // One small part, or parts that can add up in only one way, could be worked out from the total.
+    return { measure, label: h.measures[measure].label, value, reported: have.length > 0, full: have.length === found.length && have.every(x => x.complete), draft: have.some(x => x.draft), hidden: tooSmall(h, measure, value) || small === 1 || (small > 1 && (few === small || few === small * 4)) };
+  };
+  let added = ADDED.map(read), subtracted = SUBTRACTED.map(read);
+  // Removals are the same people as dropped and missing, told in one figure.
+  const apart = subtracted.some(x => ['dropped', 'missing'].includes(x.measure) && x.reported);
+  subtracted = subtracted.filter(x => x.measure !== (apart ? 'membership_removed' : ''));
+  const all = [...added, ...subtracted], absent = all.filter(x => !x.reported && !(x.measure === 'membership_removed' || x.measure === 'former_member_baptism')).map(x => x.label), there = all.filter(x => x.reported);
+  if (!there.length) return null;
+  // The two counts are shown, so one hidden figure alone could be worked out. The next smallest is hidden with it.
+  if (there.filter(x => x.hidden && x.value).length === 1) { const next = there.filter(x => !x.hidden && x.value).sort((a, b) => a.value - b.value)[0]; if (next) next.hidden = true; }
+  const secret = there.some(x => x.hidden), full = there.every(x => x.full), total = side => sum(side.filter(x => x.reported && !x.hidden));
+  added = added.filter(x => x.reported); subtracted = subtracted.filter(x => x.reported);
+  const clean = side => side.map(x => x.hidden ? { ...x, value: null } : x);
+  return { from: list[0], to: period, start, opening: opening.value, closing: closing.value, net: closing.value - opening.value, added: clean(added), subtracted: clean(subtracted), totals: [total(added), total(subtracted)],
+    secret, full, absent, draft: opening.draft || closing.draft || there.some(x => x.draft), gap: secret || !full ? null : closing.value - opening.value - total(added) + total(subtracted) };
+}
+// The newest year that every report is in for, or the newest one that can be told at all.
+export function latestChange(h, id, list) {
+  let first = null;
+  for (const p of list.slice(-5).reverse()) { const found = changeOf(h, id, p); if (found?.full) return found; first ??= found; }
+  return first;
+}
+// Counts that the reported changes do not explain, one organization and period at a time.
+export const gapsIn = (h, id, change) => {
+  const size = span(change.to)[1], found = [];
+  for (let p = change.from; span(p)[0] <= span(change.to)[0]; p = shift(p, size)) for (const kid of h.kids.has(id) ? members(h, id, p).ids : [id]) {
+    const one = changeOf(h, kid, p, size);
+    if (one?.gap) found.push({ id: kid, name: h.orgs.get(kid).name, period: p, gap: one.gap, absent: one.absent });
+  }
+  return found;
+};
+export function changeTable(h, id, change) {
+  const row = (side, sign) => x => [x.label, side, x.hidden ? 'Hidden' : sign * x.value];
+  return { name: h.orgs.get(id).name + ' change', columns: ['Step', 'Part', 'People'], rows: [['Members, ' + periodName(change.start), 'Count', change.opening], ...change.added.map(row('Added', 1)), ...change.subtracted.map(row('Subtracted', -1)),
+    ...(change.gap ? [['Not explained', 'Difference', change.gap]] : []), ['Members, ' + periodName(change.to), 'Count', change.closing]] };
+}
 // Moves into or out of an organization, one line for each time it happened.
 export function movesOf(h, id) {
   const lines = new Map();
@@ -367,15 +421,16 @@ export const TEMPLATE = { name: 'Union history', columns: ['Period', 'Organizati
 // Fictional figures. The union begins in 2025, when four fields leave an older union, as really happens.
 export function sampleFiles(withLast = false) {
   const fields = [['North Mission', 'Mission', 31000, 260, 188], ['East Conference', 'Conference', 42000, 330, 240], ['West Mission', 'Mission', 18500, 150, 121], ['Palm Islands Mission', 'Mission', 6200, 48, 57]];
-  const head = ['Period', 'Organization', 'Level', 'Parent', 'Status', 'Membership', 'Baptisms', 'Professions of faith', 'Deaths', 'Churches'];
+  const head = ['Period', 'Organization', 'Level', 'Parent', 'Status', 'Membership', 'Baptisms', 'Professions of faith', 'Transfers in', 'Transfers out', 'Deaths', 'Dropped', 'Missing', 'Churches'];
   const wave = (n, i) => ((n * 7 + i * 5) % 9 - 4) / 40, season = [.82, 1.18, .94, 1.06];
   const files = fields.map(([name, level, base, pace, churches], i) => {
     let total = base;
     const rows = [];
     for (let n = 0; n < 23; n++) {
       const y = 2021 + Math.floor(n / 4), q = n % 4, added = Math.round(pace * season[q] * (1 + n / 60 + wave(n, i))), faith = Math.round(i === 3 ? 3 + n % 6 : pace * .14 * (1 + wave(n + 3, i))), lost = Math.round(base / 640 * (1 + wave(n + 5, i)));
-      total += added + faith - lost;
-      rows.push([y + ' Q' + (q + 1), name, level, n < 16 ? 'Island Union Conference' : 'Coastal Union Mission', n === 22 ? 'Draft' : 'Approved', total, added, faith, lost, churches + Math.floor(n / 5)]);
+      const [came, went, dropped, missing] = [.34, .29, .24, .15].map((part, k) => Math.round(pace * part * (1 + wave(n + 2 * k + 1, i))));
+      total += added + faith + came - went - lost - dropped - missing;
+      rows.push([y + ' Q' + (q + 1), name, level, n < 16 ? 'Island Union Conference' : 'Coastal Union Mission', n === 22 ? 'Draft' : 'Approved', total, added, faith, came, went, lost, dropped, missing, churches + Math.floor(n / 5)]);
     }
     const late = i === 3 && !withLast ? rows.slice(0, -1) : rows;
     return { name: name + '.xlsx', when: Date.UTC(2026, 9, 5 + i), tables: [{ name: 'Figures', columns: head, rows: late }] };

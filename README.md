@@ -83,10 +83,13 @@ The Union board brings the figures of many missions and conferences together, ke
 | Code, Status, Reported | Optional. A short code, which keeps two organizations with one name apart. Approved, Draft or Closed. The report date as 2026-10-06 |
 | Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Deaths, Dropped, Missing, Churches, Companies |
 
-There are two pictures:
+There are three pictures:
 
 - **Ribbons** show the history of a measure. Each field is one band, as thick as its figure from zero. A dashed outline is a report that is not in yet, drawn at the last figure for up to a year. When there are many fields, the largest have a band each and the rest share one.
 - **Gathering** shows people who join, such as baptisms. The newest are in white, and everyone before them is in color. One figure stands for a round number of people, written beside the picture. Hidden counts are left out of the crowd.
+- **Added and subtracted** shows how the membership went from one count to the next over a year, in the order of the church's own report form: baptisms, professions of faith and transfers in on one side, transfers out, deaths, dropped and missing on the other. What is left is the growth.
+
+**Do the figures add up?** Members before, plus added, less subtracted, should give members now. The board checks this for each field and period, and lists the ones to ask about. It never corrects a figure by itself.
 
 The rules behind the figures:
 

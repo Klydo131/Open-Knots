@@ -27,7 +27,7 @@ export function scenes(s,cfg){
 }
 
 // Seeded landscape is decorative. The light field alone encodes event counts.
-function landscape(w,h){
+export function landscape(w,h){
  const bg=document.createElement('canvas');bg.width=w;bg.height=h;
  const g=bg.getContext('2d');
  let seed=2026;

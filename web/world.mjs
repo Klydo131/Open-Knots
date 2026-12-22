@@ -170,7 +170,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
         group.style.display = row ? '' : 'none';
         if (!row) return;
         const inside = row.h >= ROW - .5, left = edge + fan, y = inside ? row.row : row.row + (row.tall - row.h) / 2, bend = (a, b) => 'C' + (edge + fan / 2) + ' ' + a + ' ' + (edge + fan / 2) + ' ' + b + ' ' + left + ' ' + b, end = inside ? left + block + 3 : left + 14, late = group.classList.contains('held');
-        line.setAttribute('d', 'M' + edge + ' ' + row.y + bend(row.y, y) + 'H' + end + 'V' + (y + row.h) + 'H' + left + 'C' + (edge + fan / 2) + ' ' + (y + row.h) + ' ' + (edge + fan / 2) + ' ' + (row.y + row.h) + ' ' + edge + ' ' + (row.y + row.h) + (late ? '' : 'Z'));
+        line.setAttribute('d', 'M' + (edge - 1) + ' ' + row.y + 'H' + edge + bend(row.y, y) + 'H' + end + 'V' + (y + row.h) + 'H' + left + 'C' + (edge + fan / 2) + ' ' + (y + row.h) + ' ' + (edge + fan / 2) + ' ' + (row.y + row.h) + ' ' + edge + ' ' + (row.y + row.h) + 'H' + (edge - 1) + (late ? '' : 'Z'));
         const tall = row.h >= 74, middle = row.row + row.tall / 2, big = tall ? Math.min(46, row.h * .42) : 0, start = left + (inside ? 12 : 22);
         name.setAttribute('x', start); name.setAttribute('y', tall ? middle - big * .32 : middle + 5.5);
         value.setAttribute('x', tall ? start : left + block - 16); value.setAttribute('y', tall ? middle + big * .68 : middle + 5.5);

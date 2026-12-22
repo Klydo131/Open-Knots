@@ -458,6 +458,9 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .ask::backdrop { background:#07211d80; }
 .ask input.action,.ask select { width:100%; min-width:0; }
 .ask .pair { align-items:end; }
+.connection { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:0; font-size:13px; color:var(--muted); }
+.connections { display:grid; gap:6px; }
+.builder-bar~.card,.ways~.card { margin-bottom:14px; }
 .found { display:grid; gap:12px; }
 .callout.error { background:#fdecec; color:#8c1d1d; margin:0; }
 .review { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; background:#fff3dc; color:#5c3a00; }

@@ -67,6 +67,15 @@ export function toCsv(table) {
   return '\uFEFF' + [table.columns, ...table.rows].map(line => line.map(field).join(',')).join('\r\n') + '\r\n';
 }
 
+// The two forms a spreadsheet or slide app looks for when someone pastes.
+export function toClipboard(table) {
+  const safe = value => typeof value === 'string' && /^[=+\-@\t]/.test(value) ? "'" + value : String(value ?? '');
+  const html = value => safe(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>');
+  const lines = [table.columns, ...table.rows];
+  return { text: lines.map(line => line.map(value => safe(value).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'),
+    html: '<table>' + lines.map((line, r) => '<tr>' + line.map(value => r ? '<td>' + html(value) + '</td>' : '<th>' + html(value) + '</th>').join('') + '</tr>').join('') + '</table>' };
+}
+
 const column = (table, name) => {
   const i = table.columns.indexOf(name);
   if (i < 0) throw new Error('Choose a column first.');

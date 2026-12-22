@@ -1,5 +1,6 @@
 import { makeTable, MAX_ROWS, MAX_COLUMNS, uniqueName } from './table.mjs';
-import { chartData, describe, palette, slideTable, HEIGHT, WIDTH } from './project.mjs';
+import { chartData, describe, newId, palette, slideTable, HEIGHT, MAX_SERIES, WIDTH } from './project.mjs';
+import { themes } from './slides.mjs';
 
 // PowerPoint and Excel files. JSZip and PptxGenJS come from the vendored powerpoint.js.
 const hex = color => color.slice(1).toUpperCase();
@@ -121,6 +122,7 @@ function chartXml(item, data, sheet, colors) {
     '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>';
 }
 
+export const sheetTitle = name => name.replace(/[[\]:*?/\\]/g, ' ').replace(/^[\s']+|[\s']+$/g, '').replace(/^history$/i, 'History data');
 // One sheet per table, as a named Excel Table that Power BI can load, then one sheet per slide
 // with its words, pictures and live charts. Video cannot live in a workbook, so its first picture stands in.
 export async function makeWorkbook(project, outputType = 'blob') {
@@ -128,7 +130,7 @@ export async function makeWorkbook(project, outputType = 'blob') {
   const types = [], sheets = [], shared = new Map();
   const add = (path, body, type) => { zip.file(path, body); if (type) types.push(`<Override PartName="/${path}" ContentType="${packageTypes}${type}+xml"/>`); };
   const string = value => { if (!shared.has(value)) shared.set(value, shared.size); return shared.get(value); };
-  const sheetName = (wanted, fallback) => uniqueName(wanted.replace(/[[\]:*?/\\]/g, ' ').replace(/^[\s']+|[\s']+$/g, '').replace(/^history$/i, 'History data'),
+  const sheetName = (wanted, fallback) => uniqueName(sheetTitle(wanted),
     sheets.map(s => s.name), fallback, 31);
   const addSheet = (name, body, rels) => {
     sheets.push({ name });
@@ -233,17 +235,20 @@ export async function makeWorkbook(project, outputType = 'blob') {
   return zip.generateAsync({ type: outputType, compression: 'DEFLATE', mimeType: packageTypes + 'spreadsheetml.sheet' });
 }
 
-// Reads the values in an .xlsx file, including the last saved result of each formula.
-export async function readWorkbook(bytes) {
+const all = (node, name) => node ? [...node.getElementsByTagNameNS('*', name)] : [];
+async function openPackage(bytes, limit, wrong) {
   let zip;
-  try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error('Open an .xlsx file. Save older .xls or .ods files as .xlsx first.'); }
-  const unpacked = Object.values(zip.files).reduce((sum, file) => sum + (file._data?.uncompressedSize ?? 0), 0);
-  if (unpacked > 150e6) throw new Error('This workbook is too large to open.');
-  const read = async path => {
+  try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error(wrong); }
+  if (Object.values(zip.files).reduce((sum, file) => sum + (file._data?.uncompressedSize ?? 0), 0) > limit) throw new Error('This file is too large to open.');
+  return { zip, read: async path => {
     const file = zip.file(path.replace(/^\//, ''));
     return file && new DOMParser().parseFromString(await file.async('string'), 'application/xml');
-  };
-  const all = (node, name) => node ? [...node.getElementsByTagNameNS('*', name)] : [];
+  } };
+}
+
+// Reads the values in an .xlsx file, including the last saved result of each formula.
+export async function readWorkbook(bytes) {
+  const { read } = await openPackage(bytes, 150e6, 'Open an .xlsx file. Save older .xls or .ods files as .xlsx first.');
   // Phonetic guides (rPh) sit beside the real text and are left out.
   const words = node => all(node, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('').replace(/_x([0-9A-Fa-f]{4})_/g, (_, code) => String.fromCharCode(parseInt(code, 16)));
   const book = await read('xl/workbook.xml');
@@ -284,4 +289,146 @@ export async function readWorkbook(bytes) {
   }
   if (!tables.length) throw new Error('No sheet in this workbook has a header row with data under it.');
   return tables;
+}
+
+// Reads an ordinary .pptx: words, pictures, MP4 videos, tables, charts and notes, each where it sat on the slide.
+// Anything the Builder cannot hold is counted in "left", so the person is told instead of finding out later.
+export async function readPowerPoint(bytes, name, readMedia) {
+  const { zip, read } = await openPackage(bytes, 400e6, 'Open a .pptx file. Save older .ppt or .odp files as .pptx first.');
+  const deck = await read('ppt/presentation.xml');
+  if (!deck) throw new Error('This file is not a PowerPoint presentation.');
+  const child = (node, ...names) => names.reduce((at, wanted) => at && [...at.children].find(x => x.localName === wanted), node) ?? null;
+  const links = async path => {
+    const at = path.lastIndexOf('/') + 1, list = all(await read(path.slice(0, at) + '_rels/' + path.slice(at) + '.rels'), 'Relationship');
+    return new Map(list.map(x => [x.getAttribute('Id'), { kind: x.getAttribute('Type').split('/').pop(), outside: x.getAttribute('TargetMode') === 'External',
+      path: decodeURIComponent(new URL(x.getAttribute('Target'), 'http://x/' + path).pathname.slice(1)) }]));
+  };
+  const linked = (map, kind) => [...map.values()].find(x => x.kind === kind)?.path;
+  const related = node => node?.getAttributeNS(office, 'embed') || node?.getAttributeNS(office, 'link') || node?.getAttributeNS(office, 'id');
+  const size = all(deck, 'sldSz')[0], full = [size.getAttribute('cx') / EMU, size.getAttribute('cy') / EMU];
+  const scale = Math.min(WIDTH / full[0], HEIGHT / full[1]), shift = [(WIDTH - full[0] * scale) / 2, (HEIGHT - full[1] * scale) / 2];
+  const tables = [], media = {}, slides = [], left = {}, seen = new Map();
+  let redrawn = 0;
+  const skip = what => { left[what] = (left[what] ?? 0) + 1; };
+  const addTable = (wanted, grid) => {
+    if (tables.length === 50) return null;
+    const table = { ...makeTable('', grid), name: uniqueName(wanted, tables.map(t => t.name), 'Table', 31) };
+    tables.push(table);
+    return table;
+  };
+  const loaded = new Map(), layer = async path => {
+    if (!loaded.has(path)) loaded.set(path, { page: await read(path), rels: await links(path) });
+    return loaded.get(path);
+  };
+  const paths = await links('ppt/presentation.xml'), order = all(deck, 'sldId').map(x => paths.get(related(x))?.path).filter(Boolean);
+  if (!order.length) throw new Error('This presentation has no slides.');
+  if (order.length > 200) throw new Error('A presentation can have up to 200 slides.');
+  let theme;
+  for (const [n, path] of order.entries()) {
+    const { page, rels } = await layer(path), layout = await layer(linked(rels, 'slideLayout') ?? ''), master = await layer(linked(layout.rels, 'slideMaster') ?? '');
+    if (!theme) {
+      const styles = await read(linked(master.rels, 'theme') ?? ''), map = all(master.page, 'clrMap')[0];
+      const paint = [page, layout.page, master.page].map(x => all(x, 'bg')[0]).find(Boolean), exact = all(paint, 'srgbClr')[0]?.getAttribute('val');
+      const scheme = all(paint, 'schemeClr')[0]?.getAttribute('val') ?? 'bg1', swatch = all(all(styles, 'clrScheme')[0], map?.getAttribute(scheme) ?? scheme)[0]?.children[0];
+      const color = (exact ?? swatch?.getAttribute('lastClr') ?? swatch?.getAttribute('val') ?? 'FFFFFF').toUpperCase();
+      const [red, green, blue] = [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16));
+      theme = Object.keys(themes).find(key => hex(palette(key).bg) === color) ?? (red * .3 + green * .59 + blue * .11 < 128 ? 'Aurora' : 'Paper');
+    }
+    const colors = palette(theme), items = [];
+    const spot = (xfrm, move) => {
+      const off = child(xfrm, 'off'), ext = child(xfrm, 'ext');
+      if (!off || !ext) return null;
+      const [x, y, w, h] = [...move(Number(off.getAttribute('x')) / EMU, Number(off.getAttribute('y')) / EMU), ext.getAttribute('cx') / EMU * move.w, ext.getAttribute('cy') / EMU * move.h];
+      return { x: x * scale + shift[0], y: y * scale + shift[1], w: Math.max(.2, w * scale), h: Math.max(.2, h * scale) };
+    };
+    const push = item => items.length < 100 ? items.push({ id: newId(), ...item }) : skip('extra item');
+    const readText = (shape, move) => {
+      const ph = all(child(shape, 'nvSpPr'), 'ph')[0], body = child(shape, 'txBody'), kind = ph?.getAttribute('type') ?? (ph ? 'body' : '');
+      if (['dt', 'ftr', 'sldNum'].includes(kind)) return;
+      const lines = body ? all(body, 'p') : [], words = lines.map(p => [...p.children].map(x => x.localName === 'br' ? '\n' : ['r', 'fld'].includes(x.localName) ? child(x, 't')?.textContent ?? '' : '').join(''));
+      if (!words.join('').trim()) { if (!ph) skip('shape'); return; }
+      // A placeholder takes its place and size from the layout, and then from the master.
+      const group = value => ({ ctrTitle: 'title', subTitle: 'body', obj: 'body' })[value] ?? value;
+      const like = ph ? [layout.page, master.page].map(x => all(x, 'sp').find(y => {
+        const other = all(child(y, 'nvSpPr'), 'ph')[0];
+        return other && (ph.hasAttribute('idx') && x === layout.page ? other.getAttribute('idx') === ph.getAttribute('idx') : group(other.getAttribute('type') ?? 'body') === group(kind));
+      })).filter(Boolean) : [];
+      const family = [shape, ...like], place = family.map(x => spot(child(x, 'spPr', 'xfrm'), move)).find(Boolean);
+      if (!place) return skip('text without a place');
+      const first = lines.find((_, i) => words[i].trim()), run = all(first, 'rPr')[0];
+      const levels = [...family.map(x => child(x, 'txBody', 'lstStyle', 'lvl1pPr')), ph && child(all(master.page, 'txStyles')[0], group(kind) === 'title' ? 'titleStyle' : 'bodyStyle', 'lvl1pPr')];
+      const of = attribute => [run, ...levels.map(x => child(x, 'defRPr'))].map(x => x?.getAttribute(attribute)).find(Boolean);
+      const align = [child(first, 'pPr'), ...levels].map(x => x?.getAttribute('algn')).find(Boolean);
+      const shrink = Number(all(body, 'normAutofit')[0]?.getAttribute('fontScale') ?? 100000) / 100000, points = Math.min(200, Math.max(8, Math.round(Number(of('sz') ?? 1800) / 100 * shrink * scale)));
+      const frame = child(body, 'bodyPr'), inset = side => Number(frame?.getAttribute(side) ?? (side[0] === 'l' || side[0] === 'r' ? 91440 : 45720)) / EMU * scale;
+      const box = { x: place.x + inset('lIns'), y: place.y + inset('tIns'), w: Math.max(.2, place.w - inset('lIns') - inset('rIns')), h: Math.max(.2, place.h - inset('tIns') - inset('bIns')) };
+      const fill = child(shape, 'spPr', 'solidFill'), filled = fill && lines.length === 1, own = value => ['accent', 'second'].find(key => hex(colors[key]) === value?.toUpperCase()) ?? 'ink';
+      // Words set in the middle or at the bottom of a tall box start lower down.
+      const anchor = family.map(x => child(x, 'txBody', 'bodyPr')?.getAttribute('anchor')).find(Boolean), rows = words.join('\n').split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length * points / 144 / box.w)), 0);
+      const drop = filled || !['ctr', 'b'].includes(anchor) ? 0 : Math.max(0, box.h - rows * points * 1.2 / 72) * (anchor === 'b' ? 1 : .5);
+      const bullets = group(kind) === 'body' && kind !== 'subTitle' && lines.length > 1, outline = child(run, 'ln');
+      push({ type: 'text', ...(filled ? place : box), y: (filled ? place.y : box.y) + drop, h: (filled ? place.h : box.h) - drop,
+        text: words.map((line, i) => bullets && line.trim() && !child(lines[i], 'pPr', 'buNone') ? '• ' + line : line).join('\n').trim().slice(0, 5000), size: points,
+        bold: of('b') === '1', italic: of('i') === '1', align: { ctr: 'center', r: 'right' }[align] ?? 'left',
+        font: /times|georgia|garamond|cambria|serif|palatino|baskerville/i.test(child(run, 'latin')?.getAttribute('typeface') ?? '') ? 'Times New Roman' : 'Arial',
+        color: own(all(filled ? fill : outline ?? child(run, 'solidFill'), 'srgbClr')[0]?.getAttribute('val')), effect: filled ? 'box' : outline ? 'outline' : all(run, 'glow').length ? 'glow' : 'none' });
+    };
+    const readPicture = async (pic, move) => {
+      const place = spot(child(pic, 'spPr', 'xfrm'), move), video = all(child(pic, 'nvPicPr'), 'videoFile')[0], alt = all(pic, 'cNvPr')[0]?.getAttribute('descr') ?? '';
+      const target = rels.get(related(video ?? all(pic, 'blip')[0])), extension = target?.path.split('.').pop().toLowerCase();
+      const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4' }[extension], file = !target?.outside && target && zip.file(target.path);
+      const what = video ? 'video' : 'picture';
+      if (!place || !type?.startsWith(video ? 'video' : 'image') || !file) return skip(what);
+      if (!seen.has(target.path)) {
+        try { const id = newId(); media[id] = await readMedia(new File([await file.async('arraybuffer')], target.path.split('/').pop(), { type })); seen.set(target.path, id); } catch { return skip(what); }
+      }
+      push({ type: video ? 'video' : 'image', media: seen.get(target.path), alt, ...place });
+    };
+    const readChart = async (path, place) => {
+      const chart = await read(path), plot = [...child(chart?.documentElement, 'chart', 'plotArea')?.children ?? []].find(x => all(x, 'ser').length);
+      const points = (node, count) => { const list = Array(count).fill(null); for (const pt of all(node, 'pt')) list[Number(pt.getAttribute('idx'))] = child(pt, 'v')?.textContent ?? null; return list; };
+      const series = plot ? [...plot.children].filter(x => x.localName === 'ser') : [], count = Math.max(0, ...all(plot, 'ptCount').map(x => Number(x.getAttribute('val'))));
+      if (!series.length || !count || count > MAX_ROWS || !child(series[0], 'val')) return skip('chart');
+      let columns = series.map((x, i) => [all(child(x, 'tx'), 'v')[0]?.textContent ?? 'Series ' + (i + 1), points(child(x, 'val'), count).map(v => v === null ? null : Number(v))]);
+      let labels = points(child(series[0], 'cat'), count).map((v, i) => v ?? String(i + 1)), kind = plot.localName === 'lineChart' ? 'line' : child(plot, 'barDir')?.getAttribute('val') === 'bar' ? 'bar' : 'column';
+      const heading = all(child(chart.documentElement, 'chart', 'title'), 't').map(x => x.textContent).join('');
+      const steps = columns.map(c => c[0]).join() === 'Base,Total,Added,Removed';
+      if (!steps && !['barChart', 'lineChart'].includes(plot.localName)) redrawn++;
+      if (steps) {
+        columns = [['Members', columns[1][1].map((v, i) => v || columns[2][1][i] - columns[3][1][i])]];
+        labels = labels.map(label => label.replace(/\n[^\n]*$/, '')); kind = 'bridge';
+      }
+      const table = addTable(steps ? 'Membership change' : heading || 'Slide ' + (n + 1) + ' chart', [[steps ? 'Line' : 'Label', ...columns.map(c => c[0])], ...labels.map((label, i) => [label, ...columns.map(c => c[1][i])])]);
+      if (!table) return skip('chart');
+      push({ type: 'chart', table: table.name, kind, title: steps ? heading.replace(/ \((scale starts at|last figure is off by) [^)]*\)/g, '') : heading, label: table.columns[0], values: table.columns.slice(1, 1 + MAX_SERIES), ...place });
+    };
+    const walk = async (parent, move) => {
+      for (const node of parent.children) {
+        if (node.localName === 'sp') readText(node, move);
+        else if (node.localName === 'pic') await readPicture(node, move);
+        else if (node.localName === 'AlternateContent') { const other = child(node, 'Fallback') ?? child(node, 'Choice'); if (other) await walk(other, move); }
+        else if (node.localName === 'cxnSp') skip('shape');
+        else if (node.localName === 'grpSp') {
+          const xfrm = child(node, 'grpSpPr', 'xfrm'), get = (part, a) => Number(child(xfrm, part)?.getAttribute(a) ?? 0) / EMU;
+          const wide = get('chExt', 'cx') ? get('ext', 'cx') / get('chExt', 'cx') : 1, high = get('chExt', 'cy') ? get('ext', 'cy') / get('chExt', 'cy') : 1;
+          await walk(node, Object.assign((x, y) => move(get('off', 'x') + (x - get('chOff', 'x')) * wide, get('off', 'y') + (y - get('chOff', 'y')) * high), { w: move.w * wide, h: move.h * high }));
+        } else if (node.localName === 'graphicFrame') {
+          const place = spot(child(node, 'xfrm'), move), grid = all(node, 'tbl')[0], chart = all(node, 'chart')[0];
+          if (!place) skip('graphic');
+          else if (grid) {
+            const cells = [...grid.children].filter(x => x.localName === 'tr').map(row => [...row.children].filter(x => x.localName === 'tc').map(cell => all(cell, 'p').map(p => all(p, 't').map(t => t.textContent).join('')).join('\n')));
+            let table = null;
+            try { table = addTable('Slide ' + (n + 1) + ' table', cells); } catch { /* An empty or very wide table is counted below. */ }
+            if (table) push({ type: 'table', table: table.name, ...place }); else skip('table');
+          } else if (chart) await readChart(rels.get(related(chart))?.path ?? '', place);
+          else skip('diagram');
+        }
+      }
+    };
+    const tree = all(page, 'spTree')[0];
+    if (tree) await walk(tree, Object.assign((x, y) => [x, y], { w: 1, h: 1 }));
+    const said = all(await read(linked(rels, 'notesSlide') ?? ''), 'sp').find(x => all(x, 'ph')[0]?.getAttribute('type') === 'body');
+    slides.push({ notes: said ? all(said, 'p').map(p => all(p, 't').map(t => t.textContent).join('')).join('\n').trim().slice(0, 5000) : '', items });
+  }
+  return { project: { title: name.slice(0, 80), theme, tables, slides, media }, left, redrawn };
 }

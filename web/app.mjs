@@ -3,7 +3,7 @@ import { icon } from './icons.mjs';
 import { atlas } from './atlas.mjs';
 import { officeLocations } from './directory-map.mjs';
 import { reviewPanel } from './review.mjs';
-import { builder, restoreBuilder } from './builder.mjs';
+import { builder, receiveFiles, restoreBuilder } from './builder.mjs';
 import { launch } from './journey.mjs';
 import { quarter } from './model.mjs';
 import { drawSlide, themes, monthlyStory } from './slides.mjs';
@@ -1254,7 +1254,13 @@ function render() {
   page.querySelector('h1').tabIndex = -1;
 }
 
-restoreBuilder().then(() => { if (view === 'builder') render(); });
+const restored = restoreBuilder().then(() => { if (view === 'builder') render(); });
+// "Open with Open Knots" in the computer's file list, once the app is installed.
+globalThis.launchQueue?.setConsumer(async ({ files }) => {
+  if (!files?.length) return;
+  await restored;
+  receiveFiles(files); view = 'builder'; render();
+});
 render();
 try {
   const response = await fetch('/demo.csv');

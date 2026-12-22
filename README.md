@@ -43,6 +43,22 @@ Exports were checked in LibreOffice and against the Office file format rules. Th
 
 ### Saving
 
+**Work with Excel, Google Sheets, PowerPoint and Power BI.** Open Knots connects through files, so it needs no sign-in and sends nothing itself.
+
+| You want to | Do this | Needs |
+| --- | --- | --- |
+| Use figures that change in Excel or Google Sheets | **Data, Connect a file**. When the file is saved again, choose **Update** | Chrome or Edge |
+| Keep an Excel or PowerPoint file up to date | **Share, Keep a connected file**. Figures edited in that Excel file can come back with **Use the figures from Excel** | Chrome or Edge |
+| Continue a PowerPoint made elsewhere | **File, Open PowerPoint**. Words, pictures, MP4 videos, tables, charts and notes come in. The app lists what it left out | Any browser |
+| Move one table or chart | **Copy table** or **Copy chart as a picture**, then paste | Any current browser |
+| Open files from the computer's file list | Install the app, then choose **Open with** | Chrome or Edge on a computer |
+
+For Google Sheets and Slides, keep an .xlsx or .pptx file in a folder that Google Drive for desktop syncs and edit that file. Google [saves changes back to the same Office file](https://support.google.com/drive/answer/9276408). A native Google Sheet has no file on the computer, so copy its cells or download it as .xlsx. Power BI [checks a workbook on OneDrive about every hour](https://learn.microsoft.com/en-us/power-bi/connect-data/refresh-excel-file-onedrive).
+
+A connected file is rewritten whole, so keep your own formulas and notes in another file. If another app changed it, Open Knots stops and asks before replacing it. Opening another presentation disconnects the files.
+
+Videos can have captions from a .vtt or .srt file. They show when you present here, not in the PowerPoint file.
+
 **New slide, Membership change** shows why membership moved: opening, baptisms, professions of faith, letters, deaths, dropped, missing, record corrections and closing. Type totals only. If your report's closing figure does not match, the difference gets its own bar. When the scale does not start at zero, the chart says so.
 
 **Data, Replace with new figures** reuses a presentation next quarter. Charts and tables update and the design stays. Typed words cannot update by themselves, so slides to check are marked, and a copy of the old presentation is downloaded first unless you untick it.

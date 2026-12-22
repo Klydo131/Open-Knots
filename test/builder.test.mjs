@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { parseDelimited, makeTable, cellValue, toCsv, sortRows, filterRows, groupRows, columnsToRows, move } from '../web/table.mjs';
-import { sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable } from '../web/project.mjs';
+import { parseDelimited, makeTable, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, columnsToRows, move } from '../web/table.mjs';
+import { sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
 import { makeWorkbook, makePowerPoint } from '../web/office.mjs';
 
 globalThis.window = globalThis; // The vendored bundle attaches itself to window, as in the browser.
@@ -137,4 +137,22 @@ test('the membership chart stays live in Excel and PowerPoint', async () => {
   assert.match(await book.file('xl/workbook.xml').async('string'), /Pastor's.*Steps 1.*Slide 1/);
   const deck = await JSZip.loadAsync(await makePowerPoint(project, 'nodebuffer'));
   assert.match(await deck.file('ppt/charts/chart' + Object.keys(deck.files).map(f => f.match(/^ppt\/charts\/chart(\d+)\.xml$/)?.[1]).find(Boolean) + '.xml').async('string'), /stacked[\s\S]*<a:noFill\/>/);
+});
+test('copied tables paste as cells and cannot start a formula or markup', () => {
+  const { text, html } = toClipboard(makeTable('T', [['a', 'b'], ['=1+1', -5], ['<b>\n&', 'x\ty']]));
+  assert.equal(text, "a\tb\n'=1+1\t-5\n<b> &\tx y");
+  assert.equal(html, "<table><tr><th>a</th><th>b</th></tr><tr><td>'=1+1</td><td>-5</td></tr><tr><td>&lt;b&gt;<br>&amp;</td><td>x\ty</td></tr></table>");
+});
+test('a table keeps its connected file through new figures and a restart', () => {
+  const project = sampleProject(), name = project.tables[0].name;
+  project.tables[0].link = 'i1abc';
+  const next = replaceTable(project, name, makeTable('Other', [['Church', 'Worship service'], ['Hope', 1]]));
+  assert.equal(openProject(saveProject(next)).tables[0].link, 'i1abc');
+  next.tables[0].link = '__proto__';
+  assert.equal(openProject(saveProject(next)).tables[0].link, undefined);
+});
+test('caption files are read, and anything else is refused', () => {
+  assert.equal(readCaptions('\uFEFF1\r\n00:00:01,000 --> 00:00:02,500\r\nHello, all\r\n'), 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500\nHello, all');
+  assert.equal(readCaptions('WEBVTT\n\n00:01.000 --> 00:02.000\nHi'), 'WEBVTT\n\n00:01.000 --> 00:02.000\nHi');
+  assert.throws(() => readCaptions('<script>'), /not a caption/);
 });

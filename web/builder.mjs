@@ -1,19 +1,21 @@
-import { parseDelimited, makeTable, toCsv, sortRows, filterRows, groupRows, columnsToRows, move, cellValue, uniqueName,
+import { parseDelimited, makeTable, toCsv, toClipboard, sortRows, filterRows, groupRows, columnsToRows, move, cellValue, uniqueName,
   FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS } from './table.mjs';
 import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES,
   LAYOUTS, palette, textItem, dataItem, newId, sampleProject, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
-  MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable } from './project.mjs';
-import { makePowerPoint, makeWorkbook, readWorkbook } from './office.mjs';
+  MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions } from './project.mjs';
+import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetTitle } from './office.mjs';
 import { themes } from './slides.mjs';
 import { icon } from './icons.mjs';
 import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
 import { keyAction, stepIndex } from './story.mjs';
 
 let project = sampleProject(), step = 'slides', slideAt = 0, tableAt = 0, chosen = null, pageAt = 0;
-let past = [], lastEdit = null;
+let past = [], ahead = [], lastEdit = null;
 const urls = new Map();
 const PAGE = 50;
 
+let shortcut = () => {};
+document.addEventListener('keydown', event => shortcut(event));
 // Menus close on a click elsewhere or on Escape.
 const closeMenus = keep => document.querySelectorAll('.menu[open]').forEach(menu => { if (menu !== keep) menu.open = false; });
 document.addEventListener('click', event => closeMenus(event.target.closest('.menu')));
@@ -22,11 +24,19 @@ document.addEventListener('keydown', event => {
   if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
 });
 
-// Saving. Each change goes to this browser within half a second, then to the chosen cloud folder.
-let owner = false, unsaved = false, localSaved = '', localTimer, cloudTimer, cloud = null, keeps = null, announce = () => {};
+// Saving. Each change goes to this browser within half a second, then to every connected file.
+let owner = false, unsaved = false, localSaved = '', localTimer, keeps = null, announce = () => {};
+// Files Open Knots writes: the project itself, an Excel workbook and a PowerPoint file, each at most once.
+const out = {}, MAKE = { cloud: saveProject, xlsx: makeWorkbook, pptx: makePowerPoint };
+// Files Open Knots reads: one entry per connected table, found by the table's link.
+let links = {};
 const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 addEventListener('beforeunload', event => { if (unsaved) event.preventDefault(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (unsaved) keepLocal(); if (cloud?.waiting) keepCloud(); } });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return lookForChanges();
+  if (unsaved) keepLocal();
+  for (const kind in out) if (out[kind].waiting) keepFile(kind);
+});
 async function keepLocal() {
   clearTimeout(localTimer);
   if (!owner) return;
@@ -39,35 +49,68 @@ async function keepLocal() {
   } catch { localSaved = 'This browser could not save your work. Use Save project now.'; }
   announce();
 }
-async function keepCloud(force = false) {
-  clearTimeout(cloudTimer);
-  const target = cloud;
-  if (!target || target.busy || (!force && ['ask', 'conflict'].includes(target.state))) return;
+const storeLinks = () => writeKey('links', links).catch(() => {});
+const storeOut = (kind, target) => writeKey(kind, target ? { handle: target.handle, seen: target.seen } : null);
+async function keepFile(kind, force = false) {
+  const target = out[kind];
+  if (!target) return;
+  clearTimeout(target.timer);
+  if (target.busy || (!force && ['ask', 'conflict'].includes(target.state))) return;
   const saving = project;
   target.busy = true;
   try {
-    target.state = await writeFile(target, saveProject(saving), force) ? 'saved' : 'conflict';
+    target.state = await writeFile(target, await MAKE[kind](saving), force) ? 'saved' : 'conflict';
     target.time = clock();
     if (saving === project) target.waiting = false;
-    if (target === cloud) await writeKey('cloud', { handle: target.handle, seen: target.seen });
+    if (target === out[kind]) await storeOut(kind, target);
   } catch (error) { target.state = error.name === 'NotAllowedError' ? 'ask' : 'failed'; }
   target.busy = false;
-  if (target.waiting && ['saved', 'failed'].includes(target.state)) laterCloud();
+  if (target === out[kind] && target.waiting && ['saved', 'failed'].includes(target.state)) laterFile(kind);
   announce();
 }
 // Large projects wait longer, so a video is not uploaded again after every small change.
-const laterCloud = () => { clearTimeout(cloudTimer); cloudTimer = setTimeout(keepCloud, Object.values(project.media).reduce((n, m) => n + m.data.length, 0) > 10e6 ? 60000 : 4000); };
+function laterFile(kind) {
+  const target = out[kind], big = Object.values(project.media).reduce((n, m) => n + m.data.length, 0) > 10e6;
+  clearTimeout(target.timer);
+  target.timer = setTimeout(keepFile, big ? 60000 : target.state === 'failed' ? 15000 : 4000, kind);
+}
+function connectOut(kind, target) {
+  clearTimeout(out[kind]?.timer);
+  if (target) out[kind] = target; else delete out[kind];
+  storeOut(kind, target).catch(() => {});
+}
+// Notices when Excel, Google Drive or another app has saved one of the connected files.
+let looking = false;
+async function lookForChanges() {
+  if (looking || document.hidden) return;
+  looking = true;
+  let news = false;
+  const note = (item, key, value) => { if (item[key] !== value) { item[key] = value; news = true; } };
+  for (const { link } of project.tables) if (links[link] && links[link].state !== 'ask') {
+    try { note(links[link], 'state', (await links[link].handle.getFile()).lastModified === links[link].seen ? 'same' : 'changed'); }
+    catch (error) { note(links[link], 'state', error.name === 'NotAllowedError' ? 'ask' : 'gone'); }
+  }
+  for (const target of Object.values(out)) if (target.state === 'saved' && !target.busy && target.seen !== undefined) {
+    try {
+      const { lastModified } = await target.handle.getFile();
+      if (!target.busy && lastModified !== target.seen) note(target, 'state', 'conflict');
+    } catch { /* The next save reports a missing file. */ }
+  }
+  looking = false;
+  if (news) announce();
+}
+setInterval(lookForChanges, 3000);
 function touched() {
   unsaved = true;
   clearTimeout(localTimer); localTimer = setTimeout(keepLocal, 500);
-  if (cloud) { cloud.waiting = true; laterCloud(); }
+  for (const kind in out) { out[kind].waiting = true; laterFile(kind); }
 }
 function replaceProject(next, target = null) {
-  project = next; past = []; lastEdit = null; slideAt = tableAt = pageAt = 0; chosen = null;
-  clearTimeout(cloudTimer);
-  cloud = target;
+  project = next; past = []; ahead = []; lastEdit = null; slideAt = tableAt = pageAt = 0; chosen = null;
+  // Connected files belong to the presentation that was open, so another one never writes over them.
+  for (const kind in MAKE) connectOut(kind, kind === 'cloud' ? target : null);
+  links = {}; storeLinks();
   unsaved = true; keepLocal();
-  writeKey('cloud', target && { handle: target.handle, seen: target.seen }).catch(() => {});
 }
 // One tab owns the saved copy, so two tabs cannot overwrite each other.
 export async function restoreBuilder() {
@@ -83,15 +126,25 @@ export async function restoreBuilder() {
     if (!kept) return;
     project = openProject(saveProject(kept));
     localSaved = 'Restored from this computer';
-    const target = await readKey('cloud');
-    if (target) cloud = { ...target, waiting: true, state: await target.handle.queryPermission({ mode: 'readwrite' }) === 'granted' ? 'saved' : 'ask' };
-    if (cloud?.state === 'saved') laterCloud();
+    for (const kind in MAKE) {
+      const target = await readKey(kind);
+      if (!target) continue;
+      out[kind] = { ...target, waiting: true, state: await target.handle.queryPermission({ mode: 'readwrite' }) === 'granted' ? 'saved' : 'ask' };
+      if (out[kind].state === 'saved') laterFile(kind);
+    }
+    links = await readKey('links') ?? {};
+    for (const link of Object.values(links)) link.state = await link.handle.queryPermission({ mode: 'read' }) === 'granted' ? 'same' : 'ask';
+    lookForChanges();
   } catch { localSaved = 'The last saved copy could not be opened.'; owner = false; }
 }
+
+const arrived = [];
+export function receiveFiles(handles) { arrived.push(...handles); }
 
 // Repeated edits to one field count as a single undo step.
 function edit(next, key = null) {
   if (!key || key !== lastEdit) past = [...past.slice(-49), project];
+  ahead = [];
   lastEdit = key;
   project = { ...project, ...next };
   touched();
@@ -101,9 +154,9 @@ const slide = () => project.slides[slideAt];
 const setTable = (next, key) => edit({ tables: project.tables.map((t, i) => i === tableAt ? next : t) }, key);
 const setSlide = (next, key) => edit({ slides: project.slides.map((s, i) => i === slideAt ? { ...s, ...next } : s) }, key);
 const setItem = (id, next, key) => setSlide({ items: slide().items.map(item => item.id === id ? { ...item, ...next } : item) }, key);
-function addTables(list) {
+function addTables(list, fresh = false) {
   const tables = [...project.tables];
-  for (const t of list) tables.push({ ...t, name: uniqueName(t.name, tables.map(x => x.name), 'Table', 31) });
+  for (const t of list) tables.push({ name: uniqueName(t.name, tables.map(x => x.name), 'Table', 31), columns: t.columns, rows: t.rows, ...(fresh && t.link && { link: t.link }) });
   if (tables.length > 50) throw new Error('A project can have up to 50 tables.');
   edit({ tables });
   tableAt = project.tables.length - list.length; pageAt = 0;
@@ -289,7 +342,15 @@ function drawItem(item, playing = false, deck = project) {
     const view = document.createElement(still ? 'img' : 'video');
     view.src = mediaUrl(item.media, still && item.type === 'video');
     if (still) { view.alt = describe(project, item); view.draggable = false; }
-    else { view.controls = playing; view.preload = 'metadata'; view.setAttribute('aria-label', describe(project, item)); }
+    else {
+      if (item.captions && playing) {
+        const track = document.createElement('track');
+        if (!urls.has(item.captions)) urls.set(item.captions, URL.createObjectURL(new Blob([item.captions], { type: 'text/vtt' })));
+        Object.assign(track, { kind: 'captions', label: 'Captions', default: true, src: urls.get(item.captions) });
+        view.append(track);
+      }
+      view.controls = playing; view.preload = 'metadata'; view.setAttribute('aria-label', describe(project, item));
+    }
     node.append(view);
   }
   return node;
@@ -336,20 +397,125 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     list.addEventListener('click', event => { if (event.target.closest('button')) closeMenus(); });
     return element('details', 'menu', summary, list);
   }
-  const undo = iconButton('undo-2', 'Undo', () => {
-    project = past.at(-1); past = past.slice(0, -1); lastEdit = null; chosen = null; touched();
+  function travel(back) {
+    if (!(back ? past : ahead).length) return;
+    const from = project;
+    if (back) { project = past.at(-1); past = past.slice(0, -1); ahead = [...ahead, from]; }
+    else { project = ahead.at(-1); ahead = ahead.slice(0, -1); past = [...past, from]; }
+    lastEdit = null; chosen = null; touched();
     slideAt = Math.min(slideAt, project.slides.length - 1);
     tableAt = Math.max(0, Math.min(tableAt, project.tables.length - 1));
     redraw();
-  });
-  undo.disabled = !past.length;
-  const changed = () => { undo.disabled = !past.length; };
+  }
+  const undo = iconButton('undo-2', 'Undo', () => travel(true)), redo = iconButton('redo-2', 'Redo', () => travel(false));
+  const changed = () => { undo.disabled = !past.length; redo.disabled = !ahead.length; };
+  changed();
+  shortcut = event => {
+    const key = event.key.toLowerCase(), back = key === 'z' && !event.shiftKey;
+    // Inside a text field the browser's own undo is what people expect.
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || !(key === 'z' || key === 'y') || !top.isConnected || document.querySelector('dialog[open]') || event.target.matches?.('input,textarea,select')) return;
+    event.preventDefault();
+    attempt(() => travel(back))();
+  };
   const replacing = 'This replaces the presentation that is open now. Save it first if you want to keep it. Continue?';
   const saveFile = () => download(fileName('.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
   const kinds = [{ description: 'Open Knots presentation', accept: { 'application/json': ['.json'] } }];
   // Closing the file window is a choice, not an error.
   const picking = async open => { try { return await open(); } catch (error) { if (error.name === 'AbortError') return null; throw error; } };
-  const saving = element('div', 'saving');
+  const saving = element('div', 'saving'), connections = element('div', 'connections');
+  const APP = { xlsx: 'Excel', pptx: 'PowerPoint' };
+  const outNote = kind => {
+    const { state, waiting, time, handle: { name } } = out[kind];
+    return { saved: waiting ? 'Saving to ' + name + '…' : name + ' is up to date' + (time ? ' (' + time + ')' : '') + '.', ask: name + ' is paused until you allow it again.',
+      failed: name + ' could not be saved. If it is open in ' + APP[kind] + ', close it there. It will try again.', conflict: name + ' was changed in another app, so it was not replaced.' }[state];
+  };
+  const resume = async kind => { if (await out[kind].handle.requestPermission({ mode: 'readwrite' }) === 'granted') { out[kind].state = 'saved'; await keepFile(kind); } };
+  const outButtons = kind => [...(out[kind].state === 'ask' ? [button('Resume ' + APP[kind] + ' file', () => resume(kind))] : []),
+    ...(out[kind].state === 'conflict' ? [...(kind === 'xlsx' ? [button('Use the figures from Excel', pullWorkbook)] : []), button('Replace the ' + APP[kind] + ' file', () => keepFile(kind, true))] : [])];
+  const connectionList = () => Object.keys(APP).filter(kind => out[kind]).map(kind => element('p', 'connection', element('span', '', outNote(kind)),
+    button('Disconnect ' + APP[kind], () => { connectOut(kind, null); announce(); redraw(); })));
+  async function connectOutput(kind) {
+    const type = 'application/vnd.openxmlformats-officedocument.' + (kind === 'xlsx' ? 'spreadsheetml.sheet' : 'presentationml.presentation');
+    const handle = await picking(() => showSaveFilePicker({ suggestedName: fileName('.' + kind), types: [{ description: APP[kind] + ' file', accept: { [type]: ['.' + kind] } }] }));
+    if (!handle) return;
+    for (const link of Object.values(links)) if (await link.handle.isSameEntry(handle)) throw new Error('Your figures come from this file, and Open Knots would write over it. Choose a new file.');
+    connectOut(kind, { handle, state: 'saved', waiting: true });
+    await keepFile(kind, true);
+    redraw();
+  }
+  // Brings in a changed file. A column that a chart needs and cannot find goes to the form, where it can be matched.
+  async function pull(name) {
+    const at = project.tables.findIndex(t => t.name === name), t = project.tables[at], link = links[t.link];
+    const file = await link.handle.getFile(), tables = await readTables(file);
+    const next = tables.find(x => x.name === link.sheet) ?? (tables.length === 1 ? tables[0] : null);
+    const done = () => { link.seen = file.lastModified; link.state = 'same'; storeLinks(); };
+    if (!next) throw new Error('The sheet “' + link.sheet + '” is no longer in ' + file.name + '.');
+    if (same(t, next)) { done(); announce(); return; }
+    tableAt = at;
+    if (!next.rows.length || lostColumns(project, name, next).length) return replaceForm([next], done);
+    edit(replaceTable(project, name, next));
+    done(); redraw();
+    status(name + ' now has the figures from ' + file.name + '. Undo brings the old ones back.');
+  }
+  const same = (a, b) => JSON.stringify([a.columns, a.rows]) === JSON.stringify([b.columns, b.rows]);
+  async function pullWorkbook() {
+    const target = out.xlsx, file = await target.handle.getFile(), tables = await readWorkbook(await file.arrayBuffer());
+    let next = project, count = 0;
+    for (const t of project.tables) {
+      const found = tables.find(x => x.name === sheetTitle(t.name));
+      if (!found || same(t, found)) continue;
+      const lost = lostColumns(next, t.name, found);
+      if (lost.length) throw new Error('A chart needs the column ' + lost.join(', ') + ' in the sheet “' + found.name + '”. Put it back in Excel, or replace the Excel file.');
+      next = replaceTable(next, t.name, found); count++;
+    }
+    target.seen = file.lastModified; target.state = 'saved';
+    if (count) edit(next); else await storeOut('xlsx', target);
+    redraw();
+    status(count ? 'Updated ' + count + (count === 1 ? ' table' : ' tables') + ' from ' + file.name + '. Undo brings the old figures back.' : 'The figures in ' + file.name + ' are the same as here.');
+  }
+  async function readDeck(file) {
+    if (file.size > MAX_PROJECT) throw new Error('This presentation is too large.');
+    if (!confirm(replacing)) return;
+    status('Opening ' + file.name + '…');
+    let room = MAX_MEDIA;
+    const { project: next, left, redrawn } = await readPowerPoint(await file.arrayBuffer(), file.name.replace(/\.pptx$/i, ''), async item => {
+      if ((room -= item.size) < 0) throw new Error('No room left.');
+      return item.type === 'video/mp4' ? (await readVideo(item)).media : readImage(item);
+    });
+    replaceProject(next); step = 'slides'; redraw();
+    const missed = Object.entries(left).map(([what, n]) => n + ' ' + what + (n > 1 ? 's' : ''));
+    status('Opened ' + file.name + '. Your original file is unchanged. Colors follow the theme here, and template pictures, cropping, rotation and animation are not brought in.' + (missed.length ? ' Left out: ' + missed.join(', ') + '.' : '') + (redrawn ? ' ' + redrawn + (redrawn > 1 ? ' charts became columns.' : ' chart became columns.') : ''));
+  }
+  // Files opened from the computer's own file list, when Open Knots is installed.
+  const openOutside = async handle => {
+    if (/\.pptx$/i.test(handle.name)) await readDeck(await handle.getFile());
+    else if (/\.json$/i.test(handle.name)) {
+      const next = openProject(await (await handle.getFile()).text());
+      if (confirm(replacing)) { replaceProject(next); redraw(); }
+    } else { await connectFile(handle); step = 'data'; redraw(); }
+  };
+  if (arrived.length) queueMicrotask(attempt(async () => { for (const handle of arrived.splice(0)) await openOutside(handle); }));
+  async function connectFile(handle) {
+    const file = await handle.getFile(), tables = await readTables(file);
+    for (const t of tables) { t.link = newId(); links[t.link] = { handle, sheet: t.name, seen: file.lastModified, state: 'same' }; }
+    addTables(tables, true);
+    storeLinks();
+  }
+  async function copy(parts, what) {
+    if (!navigator.clipboard?.write) throw new Error('This browser cannot copy here. Download the file instead.');
+    try { await navigator.clipboard.write([new ClipboardItem(parts)]); } catch { throw new Error('The browser did not allow copying. Click the page and try again.'); }
+    status(what + ' copied. Paste it into Excel, Google Sheets, PowerPoint, Google Slides or Word.');
+  }
+  // Drawn at three times its size, so it stays sharp on a projector.
+  async function chartPicture(it) {
+    const colors = palette(project.theme), svg = chartSvg(it, chartData(project, it), colors), w = it.w * 216, h = it.h * 216;
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', w); svg.setAttribute('height', h);
+    const image = new Image(), url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+    try {
+      image.src = url; await image.decode();
+      return await picture(image, Math.round(w), Math.round(h), 'image/png', c => { c.fillStyle = colors.bg; c.fillRect(0, 0, w, h); c.drawImage(image, 0, 0, w, h); });
+    } finally { URL.revokeObjectURL(url); }
+  }
   async function openCloudFile(target) {
     const file = await target.handle.getFile();
     if (file.size > MAX_PROJECT) throw new Error('This project file is too large.');
@@ -358,13 +524,13 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   }
   announce = () => {
     const parts = [iconed(element('span', 'saved', localSaved || 'Your work saves on this computer as you go.'), 'save')];
-    if (keeps === false && !cloud) parts.push(element('span', 'warn', 'This browser may clear it if the disk gets full. Install the app or keep a cloud copy.'));
+    if (keeps === false && !out.cloud) parts.push(element('span', 'warn', 'This browser may clear it if the disk gets full. Install the app or keep a cloud copy.'));
     if (!cloudSupported()) parts.push(element('span', '', 'Cloud copy: use Save project and put the file in your Google Drive, OneDrive or Dropbox folder. Chrome and Edge can do this by themselves.'));
-    else if (!cloud) parts.push(button('Keep a cloud copy', async () => {
+    else if (!out.cloud) parts.push(button('Keep a cloud copy', async () => {
       const handle = await picking(() => showSaveFilePicker({ suggestedName: fileName('.open-knots.json'), types: kinds }));
       if (!handle) return;
-      cloud = { handle, state: 'saved', waiting: true };
-      await keepCloud(true);
+      connectOut('cloud', { handle, state: 'saved', waiting: true });
+      await keepFile('cloud', true);
     }), button('Open cloud copy', async () => {
       const picked = await picking(() => showOpenFilePicker({ types: kinds }));
       if (!picked || !confirm(replacing)) return;
@@ -372,19 +538,25 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       await openCloudFile({ handle: picked[0] });
     }), element('span', '', 'Pick your Google Drive, OneDrive or Dropbox folder.'));
     else {
-      const { name } = cloud.handle;
+      const { cloud } = out, { name } = cloud.handle;
       parts.push(element('span', '', { saved: cloud.waiting ? 'Cloud copy: saving to ' + name + '…' : 'Cloud copy: saved to ' + name + (cloud.time ? ' at ' + cloud.time : ''),
         ask: 'Cloud copy is paused until you allow it again.', failed: 'Cloud copy could not be saved. It will try again.',
         conflict: name + ' was changed somewhere else. Your work here is safe on this computer.' }[cloud.state]));
-      if (cloud.state === 'ask') parts.push(button('Resume cloud copy', async () => {
-        if (await cloud.handle.requestPermission({ mode: 'readwrite' }) === 'granted') { cloud.state = 'saved'; await keepCloud(); }
-      }));
-      if (cloud.state === 'conflict') parts.push(button('Open the other version', () => confirm(replacing) && openCloudFile(cloud)), button('Keep mine', () => keepCloud(true)));
-      parts.push(button('Stop cloud copy', async () => { cloud = null; await writeKey('cloud', null); announce(); }));
+      if (cloud.state === 'ask') parts.push(button('Resume cloud copy', () => resume('cloud')));
+      if (cloud.state === 'conflict') parts.push(button('Open the other version', () => confirm(replacing) && openCloudFile(cloud)), button('Keep mine', () => keepFile('cloud', true)));
+      parts.push(button('Stop cloud copy', () => { connectOut('cloud', null); announce(); }));
     }
+    for (const kind of ['xlsx', 'pptx']) if (out[kind] && out[kind].state !== 'saved') parts.push(element('span', 'warn', outNote(kind)), ...outButtons(kind));
+    for (const t of project.tables) {
+      const link = links[t.link], name = link?.handle.name;
+      if (link?.state === 'changed') parts.push(element('span', 'warn', name + ' has new figures for ' + t.name + '.'), button('Update ' + t.name, () => pull(t.name)));
+      if (link?.state === 'ask') parts.push(element('span', '', t.name + ' is connected to ' + name + '.'), button('Reconnect ' + t.name, async () => {
+        if (await link.handle.requestPermission({ mode: 'read' }) === 'granted') { link.state = 'same'; await lookForChanges(); announce(); }
+      }));
+    }
+    connections.replaceChildren(...connectionList());
     saving.replaceChildren(...parts);
   };
-  announce();
   const title = named(element('input', 'deck-title'), 'Presentation title');
   title.value = project.title; title.maxLength = 80; title.spellcheck = false;
   title.oninput = () => { edit({ title: title.value }, 'title'); changed(); };
@@ -396,6 +568,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     redraw();
   });
   iconed(openFile.lastChild, 'folder-open');
+  const openPowerPoint = pickFile('Open PowerPoint', '.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation', readDeck);
+  iconed(openPowerPoint.lastChild, 'presentation');
   const steps = element('div', 'segmented', ...[['data', 'Data', 'sheet'], ['slides', 'Slides', 'presentation'], ['export', 'Share', 'share-2']].map(([key, label, name]) => {
     const b = iconed(action(label, () => { step = key; status(''); redraw(`[data-step=${key}]`); }), name);
     b.dataset.step = key;
@@ -405,8 +579,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   const top = element('div', 'builder-bar', element('h1', 'visually-hidden', 'Builder'),
     element('div', 'bar-start', menu('File', 'file-text',
       iconed(button('New presentation', () => { if (confirm(replacing)) { replaceProject(sampleProject()); redraw(); } }), 'file-plus-2'),
-      openFile, iconed(button('Save project', saveFile), 'save')), title), steps,
-    element('div', 'bar-end', undo, iconed(action('Present', present, true), 'play')));
+      openFile, openPowerPoint, iconed(button('Save project', saveFile), 'save')), title), steps,
+    element('div', 'bar-end', undo, redo, iconed(action('Present', present, true), 'play')));
 
   const saveCopy = () => download(fileName('-before-' + new Date().toLocaleDateString('en-CA') + '.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
   // A small form over the page. Errors appear inside it, because the page behind cannot be read.
@@ -469,9 +643,9 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     dataItem('chart', from, { kind: 'bridge', title: 'What changed', y: 1.85, h: 4.3 }),
     textItem('Body', { text: made.summary, y: 6.35, w: 11.9, h: .75, size: 18 })];
 
-  function replaceForm() {
+  function replaceForm(given = [], done = () => {}) {
     const old = table(), paste = element('textarea', 'speaker'), keep = keepBox(true), found = element('div', 'found');
-    let tables = [], at = 0, renamed = {};
+    let tables = given, at = 0, renamed = {};
     paste.rows = 4; paste.placeholder = 'Copy the new cells, with their column names, and paste them here.';
     const form = ask('Replace “' + old.name + '” with new figures', 'Replace figures', () => {
       const next = tables[at];
@@ -481,6 +655,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       if (lost.some(name => !renamed[name])) throw new Error('Choose the new column for ' + lost.filter(name => !renamed[name]).join(', ') + '.');
       if (keep.on) saveCopy();
       edit(replaceTable(project, old.name, next, renamed));
+      done();
       pageAt = 0;
       const count = project.slides.filter(s => s.check).length;
       if (count) { step = 'slides'; slideAt = project.slides.findIndex(s => s.check); chosen = null; }
@@ -495,6 +670,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       try { tables = paste.value.trim() ? [makeTable('New figures', parseDelimited(paste.value))] : []; at = 0; form.say(''); } catch (error) { tables = []; form.say(error.message); }
       review();
     };
+    review();
     function review() {
       const next = tables[at];
       renamed = {};
@@ -559,7 +735,13 @@ export function builder({ element, action, text, toolbar, select, check, card, s
           addTables(await readTables(file));
           redraw();
         }),
-        button('Use Studio figures', () => { addTables(figures()); redraw(); })));
+        ...(cloudSupported() ? [button('Connect a file', async () => {
+          const picked = await picking(() => showOpenFilePicker({ types: [{ description: 'Excel or CSV', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'], 'text/csv': ['.csv'] } }] }));
+          if (!picked) return;
+          await connectFile(picked[0]); redraw();
+        })] : []),
+        button('Use Studio figures', () => { addTables(figures()); redraw(); })),
+      ...(cloudSupported() ? [text('A connected file stays yours. When you save it in Excel, or in Google Sheets as an Excel file in a synced folder, the new figures are offered here.', 'hint')] : []));
     if (!project.tables.length) return [element('div', 'builder builder-data', sources)];
     const t = table();
     const options = t.columns.map(name => [name, name]);
@@ -638,8 +820,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     });
     return [element('div', 'builder builder-data', element('div', 'builder-side', sources, tools), card(
       element('div', 'toolbar', select('Table', project.tables.map((x, i) => [String(i), x.name]), String(tableAt), value => { tableAt = Number(value); pageAt = 0; redraw(); }), field('Table name', title)),
+      ...(links[t.link] ? [element('p', 'connection', element('span', '', 'Connected to ' + links[t.link].handle.name + '. Changes you make here are not written to it.'),
+        button('Disconnect file', () => { delete links[t.link]; storeLinks(); redraw(); }))] : []),
       element('div', 'table-wrap', grid),
-      toolbar(iconed(action('Replace with new figures', replaceForm, true), 'sheet'), ...(membershipValues(t) ? [action('Edit membership figures', () => membershipForm(t.name))] : []), addRow, addColumn, action('Delete table', () => { edit({ tables: project.tables.filter((_, i) => i !== tableAt) }); tableAt = 0; redraw(); }),
+      toolbar(iconed(button('Copy table', () => { const { html, text: plain } = toClipboard(table());
+        return copy({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) }, 'Table'); }), 'copy'), iconed(action('Replace with new figures', () => replaceForm(), true), 'sheet'), ...(membershipValues(t) ? [action('Edit membership figures', () => membershipForm(t.name))] : []), addRow, addColumn, action('Delete table', () => { edit({ tables: project.tables.filter((_, i) => i !== tableAt) }); tableAt = 0; redraw(); }),
         ...(pages > 1 ? [previous, text('Rows ' + (pageAt * PAGE + 1) + ' to ' + Math.min(t.rows.length, (pageAt + 1) * PAGE) + ' of ' + t.rows.length, 'hint'), next] : []))))];
   }
 
@@ -792,10 +977,15 @@ export function builder({ element, action, text, toolbar, select, check, card, s
             return box;
           });
           controls.push(pickOne('Chart', 'kind', Object.entries(CHARTS)), pickOne('Labels', 'label', source.columns.map(c => [c, c])),
-            element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'));
+            element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'),
+            iconed(button('Copy chart as a picture', () => { if (!chartData(project, item())) throw new Error('Choose a table and columns first.'); return copy({ 'image/png': chartPicture(item()) }, 'Chart'); }), 'copy'));
         }
       } else {
         controls.push(typed('Description for people who cannot see it', 'alt'));
+        if (it.type === 'video') controls.push(text(it.captions ? 'Captions are on when you present.' : 'Add captions for people who cannot hear the video.', 'hint'),
+          it.captions ? button('Remove captions', () => { bind('captions', undefined); inspect(); })
+            : pickFile('Add captions', '.vtt,.srt', async file => { bind('captions', readCaptions(await file.text())); inspect(); }),
+          text('PowerPoint does not receive them. Add the same file there with Insert Captions.', 'hint'));
         if (it.type === 'image') controls.push(button('Fill the slide', async () => {
           const media = project.media[it.media];
           const image = await createImageBitmap(await (async () => new Blob([Uint8Array.from(atob(media.data), c => c.charCodeAt(0))], { type: media.type }))());
@@ -888,7 +1078,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   }
 
   function exportStep() {
-    const way = (name, works, limits, control) => card(element('h2', '', name), text(works), text(limits, 'hint'), toolbar(control));
+    const way = (name, works, limits, ...controls) => card(element('h2', '', name), text(works), text(limits, 'hint'), toolbar(...controls));
+    const connect = kind => !cloudSupported() || out[kind] ? [] : [button('Keep a connected ' + APP[kind] + ' file', () => connectOutput(kind))];
     const print = busy('PDF', async () => {
       const pages = element('div', 'print-deck', ...project.slides.map((_, i) => drawSlideAt(i)));
       document.body.append(pages);
@@ -898,13 +1089,14 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     });
     const toCheck = project.slides.flatMap((s, i) => s.check ? [i + 1] : []);
     return [...(toCheck.length ? [element('div', 'callout review', element('span', '', 'The figures changed. Check the words on slide ' + toCheck.join(', ') + ' before you share.'),
-      button('Check now', () => { step = 'slides'; slideAt = toCheck[0] - 1; chosen = null; redraw(); }))] : []), element('div', 'builder ways',
+      button('Check now', () => { step = 'slides'; slideAt = toCheck[0] - 1; chosen = null; redraw(); }))] : []),
+      ...(cloudSupported() ? [card(element('h2', '', 'Connected files'), text('A connected file is rewritten a few seconds after each change here. Put it in your OneDrive, Google Drive or Dropbox folder and Excel, Google Sheets, PowerPoint, Google Slides and Power BI can use the newest version. Keep your own formulas and notes in another file.'), connections)] : []), element('div', 'builder ways',
       way('PowerPoint (.pptx)', 'For PowerPoint, Keynote, LibreOffice Impress and Google Slides. Words, charts and tables stay editable, and videos are inside the file.',
         'Google Slides may drop embedded videos or turn charts into pictures. Add videos there from Google Drive.',
-        busy('PowerPoint', async () => download(fileName('.pptx'), await makePowerPoint(project)), true)),
+        busy('PowerPoint', async () => download(fileName('.pptx'), await makePowerPoint(project)), true), ...connect('pptx')),
       way('Excel (.xlsx)', 'For Excel, Google Sheets, Numbers, LibreOffice Calc and Power BI. Each table is a sheet with a named table, and each slide is a sheet with its words, pictures and live charts.',
         'Spreadsheets cannot play video, so its first picture is used. Google Sheets may leave out words and pictures placed over cells.',
-        busy('Excel', async () => download(fileName('.xlsx'), await makeWorkbook(project)), true)),
+        busy('Excel', async () => download(fileName('.xlsx'), await makeWorkbook(project)), true), ...connect('xlsx')),
       way('Power BI', 'In Power BI choose Get data, then Excel workbook, open the Excel file and tick the tables named Table_1, Table_2 and so on.',
         'Power BI takes the data and builds its own visuals. Words, pictures and video do not carry over. Power BI Desktop runs on Windows only, so on Mac and Linux upload the file to Power BI in a browser.',
         busy('Excel for Power BI', async () => download(fileName('.xlsx'), await makeWorkbook({ ...project, slides: [] })))),
@@ -914,5 +1106,6 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       way('Project file', 'Keep this to edit later in Open Knots on Windows, Mac or Linux.', 'Holds your tables, slides, pictures and videos. Store it as privately as the data inside it.',
         button('Project file', saveFile)))];
   }
+  announce();
   return [top, saving, ...{ data: dataStep, slides: slidesStep, export: exportStep }[step]()];
 }

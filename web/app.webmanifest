@@ -4,6 +4,18 @@
   "description": "Present church reports and stories from your own computer.",
   "start_url": "./",
   "display": "standalone",
+  "launch_handler": { "client_mode": "focus-existing" },
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+        "text/csv": [".csv"],
+        "application/json": [".json"]
+      }
+    }
+  ],
   "background_color": "#f5f7f7",
   "theme_color": "#116451",
   "icons": [

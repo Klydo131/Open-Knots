@@ -5,6 +5,7 @@ import { themes } from './slides.mjs';
 export const WIDTH = 13.333, HEIGHT = 7.5;
 export const FORMAT = 'open-knots-presentation';
 export const MAX_IMAGE = 15e6, MAX_VIDEO = 80e6, MAX_MEDIA = 120e6, MAX_PROJECT = 180e6;
+export const MAX_CAPTIONS = 300000;
 export const CHART_ROWS = 40, SLIDE_ROWS = 12, MAX_SERIES = 3;
 // Arial and Times New Roman have same-width stand-ins on Linux, so lines break in the same places.
 export const FONTS = ['Arial', 'Times New Roman'];
@@ -167,6 +168,14 @@ export function renameColumn(project, name, from, to) {
       ? { ...item, label: swap(item.label), values: item.values.map(swap) } : item) })) };
 }
 
+// Browsers play WebVTT captions. The older SRT form differs in its heading and its decimal commas.
+export function readCaptions(input) {
+  const words = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  if (!/^(\d+:)?\d\d:\d\d[.,]\d{3} +--> +(\d+:)?\d\d:\d\d[.,]\d{3}/m.test(words)) throw new Error('This is not a caption file. Choose a .vtt or .srt file.');
+  if (words.length > MAX_CAPTIONS - 10) throw new Error('This caption file is too large.');
+  return words.startsWith('WEBVTT') ? words : 'WEBVTT\n\n' + words.replace(/^.*-->.*$/gm, line => line.replaceAll(',', '.'));
+}
+
 // Columns a chart uses that are gone, or no longer hold numbers, in the new figures.
 export function lostColumns(project, name, next) {
   const old = project.tables.find(t => t.name === name), lost = new Set();
@@ -186,7 +195,7 @@ export function replaceTable(project, name, next, renamed = {}) {
     const typed = /\d/.test([slide.notes, ...items.map(item => item.type === 'text' ? item.text : item.title ?? '')].join(' '));
     return { ...slide, items, ...((shown || typed) && { check: true }) };
   });
-  return { ...project, slides, tables: project.tables.map(t => t.name === name ? { ...next, name } : t) };
+  return { ...project, slides, tables: project.tables.map(t => t.name === name ? { ...next, name, ...(t.link && { link: t.link }) } : t) };
 }
 
 export function saveProject(project) {
@@ -216,7 +225,7 @@ export function openProject(input) {
   for (const t of data.tables) {
     if (!Array.isArray(t?.columns) || !t.columns.length || !Array.isArray(t.rows) || !t.rows.every(Array.isArray)) bad();
     const table = makeTable('', [t.columns, ...t.rows]);
-    tables.push({ ...table, name: uniqueName(text(t.name), tables.map(x => x.name), 'Table', 31) });
+    tables.push({ ...table, name: uniqueName(text(t.name), tables.map(x => x.name), 'Table', 31), ...(/^i[a-z0-9]{1,20}$/.test(t.link) && { link: t.link }) });
   }
   const slides = data.slides.map(slide => {
     if (!Array.isArray(slide?.items) || slide.items.length > 100) bad();
@@ -230,7 +239,8 @@ export function openProject(input) {
         label: text(item.label), values: Array.isArray(item.values) ? item.values.slice(0, MAX_SERIES).map(v => text(v)) : [] };
       if (item.type === 'table') return { ...base, table: text(item.table) };
       if ((item.type === 'image' || item.type === 'video') && Object.hasOwn(media, item.media) &&
-          media[item.media].type.startsWith(item.type)) return { ...base, media: item.media, alt: text(item.alt, 500) };
+          media[item.media].type.startsWith(item.type)) return { ...base, media: item.media, alt: text(item.alt, 500),
+        ...(typeof item.captions === 'string' && item.captions.startsWith('WEBVTT') && { captions: item.captions.slice(0, MAX_CAPTIONS) }) };
       return bad();
     }) };
   });

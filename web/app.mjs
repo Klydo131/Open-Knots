@@ -12,7 +12,7 @@ import { quarter } from './model.mjs';
 import { drawSlide, themes, monthlyStory } from './slides.mjs';
 import {
   HEADER, MAX_BYTES, METRICS, createState, ingest, reconcile, assess, reviewWeek,
-  submitFieldQuarter, approveQuarter, reportRows, reportCsv, record,
+  submitFieldQuarter, approveQuarter, reportRows, reportCsv, shareable, record,
   exportSession, importSession, MAX_SESSION_BYTES,
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
@@ -246,7 +246,7 @@ function mobileChart(series) {
     meter.setAttribute('aria-hidden', 'true');
     return element('div', '',
       element('div', 'chart-mobile-label', element('strong', '', point.label),
-        element('span', '', format.format(point.value)),
+        element('span', '', point.value === null ? 'Hidden' : format.format(point.value)),
         element('small', '', point.approved ? 'Approved' : 'In review')),
       meter);
   }));
@@ -258,11 +258,13 @@ function overview(published = false) {
   const availableQuarters = [...state.approvals].filter(key => key.startsWith(union + '|')).sort().reverse();
   const selectedQuarter = published && !availableQuarters.includes(quarterId) ? availableQuarters[0] ?? '' : quarterId;
   const period = selectedQuarter.split('|')[1];
-  const rows = reportRows(state, union, published).filter(row => !published || row.period === period);
+  const totals = reportRows(state, union, published).filter(row => !published || row.period === period);
+  const rows = published ? shareable(totals) : totals;
   const chartRows = rows.filter(row => row.metric === metric).slice(-8);
-  const series = chartRows.map(row => ({
+  const points = list => list.map(row => ({
     label: row.period, value: row.value, approved: row.approval === 'approved',
   }));
+  const series = points(chartRows);
   const approved = state.approvals.has(selectedQuarter);
   const reviewed = current.filter(group => group.reviewed).length;
   const fields = fieldStatuses(current);
@@ -276,7 +278,7 @@ function overview(published = false) {
   const demo = mode === 'demo';
   const prefix = demo ? 'open-knots-demo-' : 'open-knots-';
   const chartPeriod = published ? period?.toLowerCase().replace(' ', '-') : 'trend';
-  const png = action(published ? 'Download PNG' : 'Download working PNG', () => exportChart(chartCanvas(series, chartTitle, chartContext),
+  const png = action(published ? 'Download PNG' : 'Download working PNG', () => exportChart(chartCanvas(points(shareable(chartRows)), chartTitle, chartContext),
     [prefix + union, metric, chartPeriod].join('-') + '.png'));
   const csv = action(published ? 'Download CSV' : 'Download working CSV', () => downloadText(prefix + (published ? 'approved' : 'working') + '.csv',
     reportCsv(rows, { demo }), 'text/csv'));
@@ -289,7 +291,7 @@ function overview(published = false) {
     element('summary', '', 'Chart settings and values'),
     element('div', 'toolbar', ...(!published && filter.querySelector('select').options.length > 1 ? [filter] : []), metricFilter()),
     ...(chartRows.length ? [table(['Quarter', 'Count', 'Status'], chartRows.map(row =>
-      [row.period, format.format(row.value), row.approval === 'approved' ? 'Approved' : 'In review']))] : []),
+      [row.period, row.value === null ? 'Hidden' : format.format(row.value), row.approval === 'approved' ? 'Approved' : 'In review']))] : []),
     ...(!published ? [toolbar(csv, png)] : []));
   chartSettings.classList.add('help', 'chart-settings');
   chartSettings.open = chartSettingsOpen;
@@ -312,7 +314,7 @@ function overview(published = false) {
       action('Back to overview', () => navigate('overview'))),
     ...(approved ? [
       element('div', 'split', chart, card(badge('Approved'), element('h2', 'help', 'Share approved data'),
-        text('Download approved totals for a spreadsheet or the selected chart for slides.'), element('div', 'help', toolbar(csv, png)))),
+        text('Download approved totals for a spreadsheet or the selected chart for slides. Counts of 1 to 4 are hidden in both.'), element('div', 'help', toolbar(csv, png)))),
     ] : [card(element('h2', '', 'No approved quarter yet'),
       text('Review church reports and submit field summaries before approving a quarter.'),
       element('div', 'help', current.length ? toReview : action('Import data', () => navigate('sources'), true)))]),

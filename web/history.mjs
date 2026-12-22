@@ -168,6 +168,9 @@ export const hasMembers = (h, id) => h.kids.has(id);
 export function valueOf(h, id, measure, period) {
   const memo = id + '|' + measure + '|' + period;
   if (h.cache.has(memo)) return h.cache.get(memo);
+  // Nobody reports this measure for so short a period, so there is nothing to look for.
+  if (!h.cache.has('least')) { const least = new Map(); for (const o of h.orgs.values()) for (const [m, figures] of o.figures) for (const p of figures.keys()) least.set(m, Math.min(least.get(m) ?? 12, span(p)[1])); h.cache.set('least', least); }
+  if (!(span(period)[1] >= h.cache.get('least').get(measure))) return null;
   const result = work(h, id, measure, period);
   h.cache.set(memo, result);
   return result;
@@ -212,20 +215,107 @@ function lastKnown(h, id, measure, period) {
 // Counts of 1 to 4 people can point to a person, so they are not shown.
 export const tooSmall = (h, measure, value) => !h.measures[measure].things && Number.isInteger(value) && value > 0 && value < 5;
 
-// The members of an organization side by side. A hidden figure must not be found from the total, so others are hidden with it until more than one answer fits.
+// Which figures are hidden, decided once for every view: organization, quarter, year and measure. A small count could be worked out from
+// a sum that holds, such as four quarters and their year, so in every such sum other figures are hidden until more than one answer fits.
+const at = (id, measure, period) => id + '|' + measure + '|' + period;
+const figure = (h, cell) => h.cache.get(cell) ?? valueOf(h, ...cell.split('|'));
+const carry = p => { const [from, size] = span(p); return size === 12 ? null : size === 3 ? written(Math.floor(from / 12) * 12, 12) : written(Math.floor(from / 3) * 3, 3); };
+// Each sum is a total, written with -1, and its parts, each with its figure. It is built once, and only kept when it holds.
+const SUMS = {
+  time: (h, id, measure, p) => { const parts = inside(p).filter(q => valueOf(h, id, measure, q)); return (h.measures[measure].kind === 'level' ? parts.slice(-1) : parts).map(q => [at(id, measure, q), 1]); },
+  members: (h, id, measure, p) => members(h, id, p).ids.map(kid => {
+    if (valueOf(h, kid, measure, p)) return [at(kid, measure, p), 1];
+    for (let back = span(p)[1]; h.measures[measure].kind === 'level' && back <= 12; back += span(p)[1]) if (valueOf(h, kid, measure, shift(p, -back))) return [at(kid, measure, shift(p, -back)), 1];
+  }).filter(Boolean),
+  change: (h, id, _, p) => {
+    const there = m => valueOf(h, id, m, p), apart = there('dropped') || there('missing');
+    return [[at(id, 'membership', shift(p, -span(p)[1])), 1], ...ADDED.filter(there).map(m => [at(id, m, p), 1]), ...SUBTRACTED.filter(m => there(m) && !(apart && m === 'membership_removed')).map(m => [at(id, m, p), -1])];
+  },
+  removed: (h, id, _, p) => ['dropped', 'missing'].map(m => [at(id, m, p), 1]),
+};
+function sumOf(h, kind, id, measure, p) {
+  const total = at(id, measure, p), memo = kind + '|' + total;
+  if (h.cache.has(memo)) return h.cache.get(memo);
+  const parts = figure(h, total) ? SUMS[kind](h, id, measure, p) : [], sum = [[total, -1], ...parts].map(([key, sign]) => [key, sign, figure(h, key)?.value]);
+  const holds = parts.length && sum.every(([,, n]) => n !== undefined) && Math.abs(sum.reduce((all, [, sign, n]) => all + sign * n, 0)) < 1e-6;
+  h.cache.set(memo, holds ? sum : null);
+  return holds ? sum : null;
+}
+function sumsWith(h, cell) {
+  const [id, measure, period] = cell.split('|'), size = span(period)[1], level = h.measures[measure].kind === 'level', change = ADDED.includes(measure) || SUBTRACTED.includes(measure);
+  const found = [sumOf(h, 'time', id, measure, period), carry(period) && sumOf(h, 'time', id, measure, carry(period)), sumOf(h, 'members', id, measure, period)];
+  for (const top of new Set(h.orgs.get(id).links.map(link => link.parent))) for (let on = 0; on <= (level ? 12 : 0); on += size) found.push(sumOf(h, 'members', top, measure, shift(period, on)));
+  if (measure === 'membership' || change) found.push(sumOf(h, 'change', id, 'membership', period));
+  if (measure === 'membership') found.push(sumOf(h, 'change', id, 'membership', shift(period, size)));
+  if (['dropped', 'missing', 'membership_removed'].includes(measure)) found.push(sumOf(h, 'removed', id, 'membership_removed', period));
+  return found.filter(sum => sum?.some(([key]) => key === cell));
+}
+// The hidden figures that these sums settle together, by elimination. Whole numbers below a prime keep it exact.
+function solved(sums, hidden) {
+  const prime = 67108859, rows = new Map(), seen = new Set(), holds = new Map();
+  const inverse = a => { let [r, s, x, y] = [a, prime, 1, 0]; while (s) { const q = Math.floor(r / s); [r, s, x, y] = [s, r - q * s, y, x - q * y]; } return (x % prime + prime) % prime; };
+  const less = (line, row, by, lead) => { for (const [key, n] of row) { const now = ((line.get(key) ?? 0) + prime - by * n % prime) % prime; if (now) { line.set(key, now); if (lead) holds.get(key)?.add(lead) ?? holds.set(key, new Set([lead])); } else line.delete(key); } };
+  for (const sum of sums) {
+    if (seen.has(sum)) continue;
+    seen.add(sum);
+    const secret = sum.filter(([key]) => hidden.has(key));
+    const line = new Map(secret.map(([key, sign]) => [key, sign < 0 ? prime - 1 : 1]));
+    for (const [key] of secret) if (rows.has(key)) less(line, rows.get(key), line.get(key));
+    if (!line.size) continue;
+    const [lead, first] = line.entries().next().value, by = inverse(first);
+    for (const [key, n] of line) { line.set(key, n * by % prime); holds.get(key)?.add(lead) ?? holds.set(key, new Set([lead])); }
+    for (const other of [...holds.get(lead)]) if (other !== lead && rows.get(other)?.has(lead)) less(rows.get(other), line, rows.get(other).get(lead), other);
+    rows.set(lead, line);
+  }
+  return [...rows].filter(([, row]) => row.size === 1).map(([key]) => key);
+}
+function hiddenIn(h) {
+  if (h.cache.has('hidden')) return h.cache.get('hidden');
+  const hidden = new Set(), wait = [], sums = new Map(), hide = key => { if (!hidden.has(key)) { hidden.add(key); wait.push(key); } };
+  const value = key => figure(h, key).value, small = key => value(key) < 5 && tooSmall(h, key.split('|')[1], value(key));
+  const sumsOf = key => { if (!sums.has(key)) sums.set(key, sumsWith(h, key)); return sums.get(key); };
+  // One hidden figure is the difference. Hidden figures of at least 1 that add up to their number are all 1. Of two, someone may guess that one is 1 to 4 and the other no larger than the smallest one shown.
+  const open = sum => {
+    const secret = sum.filter(([key]) => hidden.has(key));
+    if (secret.length < 2) return secret.length === 1;
+    if (secret.some(([, sign]) => sign !== secret[0][1])) return false;
+    const all = secret.reduce((total, [,, n]) => total + n, 0), most = Math.min(...sum.slice(1).filter(([key, sign, n]) => sign === secret[0][1] && !hidden.has(key) && n > 0).map(([,, n]) => n));
+    return secret.length > 2 ? all <= secret.length : [1, 2, 3, 4].filter(few => all - few > 0 && all - few <= most).length < 2;
+  };
+  // The next one to hide opens as few other sums as it can, and is a part before a total and a change before a membership.
+  const cost = (key, total) => sumsOf(key).filter(sum => !sum.some(([other]) => other !== key && hidden.has(other))).length + (total ? 1 : 0) + (key.split('|')[1] === 'membership' ? 9 : 0) + (hasMembers(h, key.split('|')[0]) ? 2 : 0);
+  for (const o of h.orgs.values()) for (const [measure, figures] of o.figures) for (const [period, fact] of figures) if (tooSmall(h, measure, fact.value)) hide(at(o.id, measure, period));
+  const hideOneOf = sum => {
+    const next = sum.filter(([key,, n]) => n && !hidden.has(key)).sort((a, b) => Math.abs(a[2]) - Math.abs(b[2])).slice(0, 12).map(([key]) => [key, cost(key, key === sum[0][0])]).sort((a, b) => a[1] - b[1])[0];
+    if (next) hide(next[0]);
+    return Boolean(next);
+  };
+  do {
+    // Each sum is looked at once a round, however many of its figures were hidden.
+    while (wait.length) for (const sum of new Set(wait.splice(0).flatMap(sumsOf))) {
+      for (const [key,, n] of sum) if (n > 0 && n < 5 && small(key)) hide(key);
+      while (open(sum) && hideOneOf(sum));
+    }
+    // Several sums together can still have one answer, as in a puzzle.
+    for (const key of solved([...hidden].flatMap(sumsOf), hidden)) if (small(key)) sumsOf(key).some(hideOneOf);
+  } while (wait.length);
+  h.cache.set('hidden', hidden);
+  return hidden;
+}
+// The figure as anyone may see it. Every view and every table asks here.
+export function shown(h, id, measure, period) {
+  const x = valueOf(h, id, measure, period), hidden = Boolean(x) && (tooSmall(h, measure, x.value) || hiddenIn(h).has(at(id, measure, period)));
+  return x && { ...x, value: hidden ? null : x.value, hidden };
+}
+
+// The members of an organization side by side.
 export function breakdown(h, id, measure, period) {
   const memo = 'b|' + id + '|' + measure + '|' + period;
   if (h.cache.has(memo)) return h.cache.get(memo);
-  const total = valueOf(h, id, measure, period), { ids, before } = members(h, id, period), level = h.measures[measure].kind === 'level';
-  const rows = ids.map(kid => { const x = valueOf(h, kid, measure, period); return { id: kid, name: h.orgs.get(kid).name, ...x, value: x?.value ?? null, hidden: Boolean(x) && tooSmall(h, measure, x.value) }; });
-  const adds = total?.own && rows.length && rows.every(row => row.complete) && !rows.some(row => row.hidden) ? sum(rows) : null;
-  // A small last known figure is part of the total too, though its row says that no report is in.
-  const carried = level && !total?.own ? rows.filter(row => row.value === null).map(row => lastKnown(h, row.id, measure, period)?.value).filter(value => tooSmall(h, measure, value ?? 0)) : [];
-  const open = rows.filter(row => !row.hidden && row.value > 0).sort((a, b) => a.value - b.value), secret = [...rows.filter(row => row.hidden).map(row => row.value), ...carried];
-  while (secret.length && open.length && answers(secret, open[0].value) < 2) { const row = open.shift(); row.hidden = true; secret.push(row.value); }
-  for (const row of rows) if (row.hidden) row.value = null;
-  const small = Boolean(total) && tooSmall(h, measure, total.value);
-  const found = { total: total && { ...total, value: small ? null : total.value, hidden: small }, rows, before, adds: adds !== null && adds !== total.value ? adds : null };
+  const total = shown(h, id, measure, period), { ids, before } = members(h, id, period);
+  const rows = ids.map(kid => ({ id: kid, name: h.orgs.get(kid).name, value: null, hidden: false, ...shown(h, kid, measure, period) }));
+  const adds = total?.own && !total.hidden && rows.length && rows.every(row => row.complete && !row.hidden) ? sum(rows) : null;
+  const found = { total, rows, before, adds: adds !== null && adds !== total.value ? adds : null };
   h.cache.set(memo, found);
   return found;
 }
@@ -259,14 +349,6 @@ export function bandsOf(h, id, measure, list, most = Infinity) {
   h.cache.set(memo, result);
   return result;
 }
-// How many ways the hidden figures could add up, for someone who knows that at least one is 1 to 4 and none is above the smallest one shown.
-function answers(secret, most) {
-  const all = secret.reduce((total, value) => total + value, 0);
-  if (secret.length === 1) return 1;
-  if (secret.length > 2) return all > secret.length ? 2 : 1;
-  return [1, 2, 3, 4].filter(value => all - value > 0 && all - value <= most).length;
-}
-
 // Who has sent anything for this period.
 export function reporting(h, id, period) {
   const [at] = span(period), till = end(period);
@@ -298,8 +380,8 @@ const number = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 export const say = value => number.format(value);
 // A year earlier is a fairer comparison than the quarter before, because church years have seasons.
 export function comparison(h, id, measure, period) {
-  const now = valueOf(h, id, measure, period), then = valueOf(h, id, measure, shift(period, -12));
-  if (!now?.complete || !then?.complete || tooSmall(h, measure, now.value) || tooSmall(h, measure, then.value)) return '';
+  const now = shown(h, id, measure, period), then = shown(h, id, measure, shift(period, -12));
+  if (!now?.complete || !then?.complete || now.hidden || then.hidden) return '';
   const gap = Math.round((now.value - then.value) * 1e6) / 1e6, when = periodName(shift(period, -12));
   return gap ? say(Math.abs(gap)) + (gap > 0 ? ' more than ' : ' fewer than ') + when : 'The same as ' + when;
 }
@@ -316,12 +398,12 @@ export function changeOf(h, id, period, months = 12) {
 }
 function explain(h, id, period, months) {
   const size = span(period)[1], list = Array.from({ length: Math.max(1, months / size) }, (_, i, all = Math.max(1, months / size)) => shift(period, (i + 1 - all) * size)), start = shift(list[0], -size);
-  const opening = valueOf(h, id, 'membership', start), closing = valueOf(h, id, 'membership', period);
-  if (!opening?.complete || !closing?.complete || tooSmall(h, 'membership', opening.value) || tooSmall(h, 'membership', closing.value) || counted(h, id, start) !== counted(h, id, period)) return null;
+  const opening = shown(h, id, 'membership', start), closing = shown(h, id, 'membership', period);
+  if (!opening?.complete || !closing?.complete || opening.hidden || closing.hidden || counted(h, id, start) !== counted(h, id, period)) return null;
   const read = measure => {
-    const found = list.map(p => valueOf(h, id, measure, p)), have = found.filter(Boolean), value = sum(have), small = have.filter(x => tooSmall(h, measure, x.value)).length, few = sum(have.filter(x => tooSmall(h, measure, x.value)));
-    // One small part, or parts that can add up in only one way, could be worked out from the total.
-    return { measure, label: h.measures[measure].label, value, reported: have.length > 0, full: have.length === found.length && have.every(x => x.complete), draft: have.some(x => x.draft), hidden: tooSmall(h, measure, value) || small === 1 || (small > 1 && (few === small || few === small * 4)) };
+    // A year that ends in any quarter is a sum the other views do not know, so one hidden part hides it.
+    const found = list.map(p => valueOf(h, id, measure, p)), have = found.filter(Boolean), value = sum(have);
+    return { measure, label: h.measures[measure].label, value, reported: have.length > 0, full: have.length === found.length && have.every(x => x.complete), draft: have.some(x => x.draft), hidden: tooSmall(h, measure, value) || list.some(p => shown(h, id, measure, p)?.hidden) };
   };
   let added = ADDED.map(read), subtracted = SUBTRACTED.map(read);
   // Removals are the same people as dropped and missing, told in one figure.
@@ -390,7 +472,7 @@ export function changesBetween(before, after) {
 // Tables for the Builder, with the same small-count rule as the screen.
 export function historyTable(h, id, measure, step) {
   return { name: h.orgs.get(id).name + ' ' + h.measures[measure].label, columns: ['Period', h.measures[measure].label, 'Coverage'],
-    rows: periods(h, step).map(p => { const x = valueOf(h, id, measure, p); return [periodName(p), x ? tooSmall(h, measure, x.value) ? 'Under 5' : x.value : null, x ? x.note || (x.draft ? 'Draft' : 'Complete') : 'No report']; }) };
+    rows: periods(h, step).map(p => { const x = shown(h, id, measure, p); return [periodName(p), x ? x.hidden ? 'Hidden' : x.value : null, x ? x.note || (x.draft ? 'Draft' : 'Complete') : 'No report']; }) };
 }
 export function membersTable(h, id, measures, period) {
   const views = measures.map(m => breakdown(h, id, m, period));

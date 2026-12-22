@@ -1,0 +1,92 @@
+// Plays a curious viewer: takes every figure the board shows, in every view, and tries to work out the hidden ones.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ADDED, SUBTRACTED, breakdown, buildHistory, changeOf, comparison, historyTable, membersTable, sampleFiles } from '../web/history.mjs';
+
+const FLOWS = ['baptism', 'profession_of_faith', 'transfer_in', 'transfer_out', 'death', 'dropped', 'missing'];
+const HEADS = ['Baptisms', 'Professions of faith', 'Transfers in', 'Transfers out', 'Deaths', 'Dropped', 'Missing'];
+const sign = m => ADDED.includes(m) ? 1 : -1;
+const YEARS = [2024, 2025], quarters = YEARS.flatMap(y => [1, 2, 3, 4].map(q => y + ' Q' + q)), months = YEARS.flatMap(y => [...Array(12)].map((_, i) => y + '-' + String(i + 1).padStart(2, '0')));
+const quarterOf = p => p[4] === '-' ? p.slice(0, 4) + ' Q' + Math.ceil(p.slice(5) / 3) : p;
+
+// Fields with their own reports, in one union or in two under a division. Everything above them is added up by the app.
+function world(seed, fields, small, raw = quarters, unions = 1) {
+  let n = seed * 7919 + 17;
+  const random = most => { n = (n * 48271) % 2147483647; return n % most; };
+  const truth = new Map(), rows = [], tree = new Map([...Array(fields)].map((_, f) => ['field_' + f, ['field_' + f]]));
+  for (let u = 0; u < unions; u++) tree.set('union_' + u, [...Array(fields).keys()].filter(f => f % unions === u).map(f => 'field_' + f));
+  if (unions > 1) tree.set('division', [...Array(fields).keys()].map(f => 'field_' + f));
+  for (let f = 0; f < fields; f++) {
+    let total = 900 + random(5000);
+    for (const q of raw) {
+      const now = FLOWS.map(() => random(100) < small ? random(6) : 5 + random(60));
+      total += now.reduce((sum, value, i) => sum + sign(FLOWS[i]) * value, 0);
+      rows.push([q, 'Field ' + f, 'Union ' + f % unions, total, ...now]);
+      ['membership', ...FLOWS].forEach((m, i) => truth.set(['field_' + f, m, q].join('|'), [total, ...now][i]));
+    }
+  }
+  if (unions > 1) for (let u = 0; u < unions; u++) rows.push([raw[0], 'Union ' + u, 'Division', null, ...FLOWS.map(() => null)]);
+  return { truth, raw, tree, h: buildHistory([{ name: 'a.csv', when: 1, tables: [{ name: 'S', columns: ['Period', 'Organization', 'Parent', 'Membership', ...HEADS], rows }] }]) };
+}
+
+// Everything on the board becomes an equation in the fields' quarterly figures. What is left with one answer is a leak.
+function attack({ truth, h, raw, tree }) {
+  const orgs = [...tree.keys()].filter(o => o.startsWith('field')), equations = [], steps = { ...(raw === months && { month: months }), quarter: quarters, year: YEARS.map(String) };
+  const say = (keys, value) => equations.push([new Map(keys.map(([k, s = 1]) => [k, s])), value]);
+  const inside = p => raw.filter(q => q === p || p.length === 4 && q.startsWith(p) || quarterOf(q) === p);
+  for (const [step, list] of Object.entries(steps)) for (const m of ['membership', ...FLOWS]) {
+    const cells = (org, p) => tree.get(org).flatMap(o => (m === 'membership' ? inside(p).slice(-1) : inside(p)).map(q => [[o, m, q].join('|')]));
+    for (const org of tree.keys()) {
+      historyTable(h, org, m, step).rows.forEach((row, i) => { if (typeof row[1] === 'number') say(cells(org, list[i]), row[1]); });
+      for (const p of list) {
+        const view = breakdown(h, org, m, p);
+        for (const row of view.rows) if (row.value !== null) say(cells(row.id, p), row.value);
+        if (view.total.value !== null) say(cells(org, p), view.total.value);
+        membersTable(h, org, [m], p).rows.forEach((row, i) => { if (typeof row[1] === 'number') say(cells(view.rows[i].id, p), row[1]); });
+        const words = comparison(h, org, m, p).match(/^([\d,]+) (more|fewer)|^The same/), before = (p.slice(0, 4) - 1) + p.slice(4);
+        if (words) say([...cells(org, p), ...cells(org, before).map(([k]) => [k, -1])], words[1] ? Number(words[1].replace(/,/g, '')) * (words[2] === 'more' ? 1 : -1) : 0);
+      }
+    }
+  }
+  for (const org of tree.keys()) for (const list of Object.values(steps)) for (const [i, p] of list.entries()) for (const many of [1, list.length / 2]) {
+    const change = changeOf(h, org, p, many === 1 ? 24 / list.length : 12), window = list.slice(Math.max(0, i + 1 - many), i + 1);
+    if (change) for (const x of [...change.added, ...change.subtracted]) if (x.value !== null) say(tree.get(org).flatMap(o => window.flatMap(inside).map(q => [[o, x.measure, q].join('|')])), x.value);
+  }
+  for (const o of orgs) raw.forEach((q, i) => { if (i) say([[[o, 'membership', q].join('|')], [[o, 'membership', raw[i - 1]].join('|'), -1], ...FLOWS.map(m => [[o, m, q].join('|'), -sign(m)])], 0); });
+  // Known figures first, then elimination over fractions kept as remainders of a large prime.
+  const P = 2147483629n, mod = x => ((x % P) + P) % P, inverse = a => { let [r, s, x, y] = [a, P, 1n, 0n]; while (s) { const q = r / s; [r, s, x, y] = [s, r - q * s, y, x - q * y]; } return mod(x); };
+  const known = new Map();
+  for (let more = true; more;) {
+    more = false;
+    for (const [cells, value] of equations) {
+      const open = [...cells].filter(([k]) => !known.has(k)), rest = value - [...cells].reduce((sum, [k, s]) => sum + (known.get(k) ?? 0) * s, 0);
+      if (open.length === 1) { known.set(open[0][0], rest * open[0][1]); more = true; }
+      // A hidden figure is never 0, so figures that add up to their number are all 1.
+      else if (open.length && open.every(([, s]) => s === 1) && rest === open.length) { for (const [k] of open) known.set(k, 1); more = true; }
+    }
+  }
+  const pivots = new Map();
+  for (const [cells] of equations) {
+    const line = new Map([...cells].filter(([k]) => !known.has(k)).map(([k, s]) => [k, mod(BigInt(s))]));
+    for (const [k, row] of pivots) if (line.has(k)) { const by = line.get(k); for (const [j, v] of row) { const now = mod((line.get(j) ?? 0n) - by * v); now ? line.set(j, now) : line.delete(j); } }
+    if (!line.size) continue;
+    const [first, lead] = line.entries().next().value, by = inverse(lead);
+    for (const [j, v] of line) line.set(j, mod(v * by));
+    for (const row of pivots.values()) if (row.has(first)) { const times = row.get(first); for (const [j, v] of line) { const now = mod((row.get(j) ?? 0n) - times * v); now ? row.set(j, now) : row.delete(j); } }
+    pivots.set(first, line);
+  }
+  const found = new Set([...known.keys(), ...[...pivots].filter(([, row]) => row.size === 1).map(([k]) => k)]);
+  const small = [...truth].filter(([k, v]) => v > 0 && v < 5 && !k.includes('membership')).map(([k]) => k);
+  return { small: small.length, leaks: small.filter(k => found.has(k)), shown: [...truth.keys()].filter(k => known.has(k)).length / truth.size };
+}
+
+const look = (name, worlds) => test(name, () => {
+  const found = worlds.map(world => attack(world)), small = found.reduce((sum, x) => sum + x.small, 0), leaks = found.reduce((sum, x) => sum + x.leaks.length, 0);
+  if (process.env.SHOW) console.log(name, { small, leaks, shown: found.reduce((sum, x) => sum + x.shown, 0) / found.length });
+  assert.ok(small > 100, 'the test needs small counts to look for');
+  assert.equal(leaks, 0, leaks + ' of ' + small + ' small counts can be worked out');
+});
+const seeds = (...list) => list.flatMap(seed => [2, 8, 25].map(share => [seed * 31 + share, share]));
+look('no hidden count can be worked out from everything the board shows', [2, 4, 7].flatMap(fields => seeds(1, 2, 3).map(([seed, share]) => world(seed + fields, fields, share))));
+look('nor from monthly reports', seeds(1, 2).map(([seed, share]) => world(seed, 3, share, months)));
+look('nor from unions in a division', seeds(1, 2, 3).map(([seed, share]) => world(seed, 6, share, quarters, 2)));

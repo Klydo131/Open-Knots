@@ -56,7 +56,7 @@ test('one small count hides a second one, so it cannot be worked out from the to
   assert.equal(view.total.value, 63);
   assert.deepEqual(view.rows.map(row => [row.value, row.hidden]), [[null, true], [null, true], [40, false], [0, false]]);
   assert.deepEqual(membersTable(h, 'u', ['baptism'], '2026 Q1').rows.map(row => row[1]), ['Hidden', 'Hidden', 40, 0]);
-  assert.equal(historyTable(h, 'a', 'baptism', 'quarter').rows[0][1], 'Under 5');
+  assert.equal(historyTable(h, 'a', 'baptism', 'quarter').rows[0][1], 'Hidden');
 });
 test('unclear sheets, rows and measures are named and never guessed', () => {
   const h = buildHistory([file('a.csv', 1, ['Period', 'Organization', 'Parent', 'Baptisms', 'Tithe'], ['2026 Q1', 'A', 'A', 5, 9], ['spring', 'A', 'U', 5, 9], ['2026 Q1', '', 'U', 5, 9], ['2026 Q1', 'B', 'U', 'many', 9], ['2026 Q1', 'C', 'U', -4, 9]),

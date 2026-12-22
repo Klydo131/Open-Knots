@@ -208,7 +208,7 @@ export function approveQuarter(state, key, attested) {
     throw new Error('Submit all local field summaries and confirm union coverage first.');
   }
   state.approvals.add(key);
-  record(state, 'Union approval recorded', key.replace('|', ' · '));
+  record(state, 'Union approval recorded', key.split('|').join(' · '));
 }
 
 export function reportRows(state, union, approvedOnly) {

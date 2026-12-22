@@ -366,7 +366,7 @@ function drawSlide(slide, playing = false, deck = project) {
 
 export function builder({ element, action, text, toolbar, select, check, card, status, download, render, figures }) {
   const attempt = task => async (...input) => {
-    try { status(''); await task(...input); } catch (error) { status(error.message || 'That did not work. Try again.', true); }
+    try { status(''); await task(...input); } catch (error) { status(error instanceof DOMException || !error.message ? 'The browser did not allow that. Try again.' : error.message, true); }
   };
   const field = (label, control) => element('label', 'field', label, control);
   const redraw = focus => { render(); if (focus) document.querySelector(focus)?.focus({ preventScroll: true }); };
@@ -516,10 +516,10 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       return await picture(image, Math.round(w), Math.round(h), 'image/png', c => { c.fillStyle = colors.bg; c.fillRect(0, 0, w, h); c.drawImage(image, 0, 0, w, h); });
     } finally { URL.revokeObjectURL(url); }
   }
-  async function openCloudFile(target) {
+  async function openCloudFile(target, state = 'saved') {
     const file = await target.handle.getFile();
     if (file.size > MAX_PROJECT) throw new Error('This project file is too large.');
-    replaceProject(openProject(await file.text()), { handle: target.handle, seen: file.lastModified, state: 'saved', time: clock() });
+    replaceProject(openProject(await file.text()), { handle: target.handle, seen: file.lastModified, state, time: clock() });
     redraw();
   }
   announce = () => {
@@ -533,9 +533,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       await keepFile('cloud', true);
     }), button('Open cloud copy', async () => {
       const picked = await picking(() => showOpenFilePicker({ types: kinds }));
-      if (!picked || !confirm(replacing)) return;
-      if (await picked[0].requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('Allow editing so your changes can be saved back to this file.');
-      await openCloudFile({ handle: picked[0] });
+      if (!picked) return;
+      // Browsers allow this question only for a few seconds after a click, so it comes before ours.
+      // Without the right to write, the backup still opens and "Resume cloud copy" asks again.
+      const allowed = await picked[0].requestPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+      if (confirm(replacing)) await openCloudFile({ handle: picked[0] }, allowed === 'granted' ? 'saved' : 'ask');
     }), element('span', '', 'Pick your Google Drive, OneDrive or Dropbox folder.'));
     else {
       const { cloud } = out, { name } = cloud.handle;

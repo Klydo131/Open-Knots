@@ -16,7 +16,9 @@ import {
   exportSession, importSession,
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
-import { MAX_LOCKED_BYTES, MIN_PASSWORD, lock, lockedParts, unlock } from './lock.mjs';
+import { ask, newPassword } from './ask.mjs';
+import { learn } from './learn.mjs';
+import { MAX_LOCKED_BYTES, MIN_PASSWORD, lock, lockReport, lockedName, lockedParts, unlock } from './lock.mjs';
 import { mappedOffices, officeMap } from './directory-map.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -893,14 +895,23 @@ function library() {
   }, true);
   save.disabled = !rows.length || state.library.length >= 20;
   const history = approvedTable(state, union);
-  const share = action('Download for the Union board', () => downloadText((mode === 'demo' ? 'DEMO-' : '') + union + '-history.csv', toCsv(history), 'text/csv'));
+  const share = action('Download for the Union board', () => {
+    const secret = newPassword({ element, text }), locking = check('Lock it with a password, so that only the union can open it', on => { secret.boxes.hidden = !on; });
+    const file = (mode === 'demo' ? 'DEMO-' : '') + union + '-history.csv';
+    locking.firstChild.checked = true;
+    ask({ element, action, toolbar }, 'Download for the Union board', 'Download', async () => {
+      if (!locking.firstChild.checked) return void downloadText(file, toCsv(history), 'text/csv');
+      downloadText(lockedName(file), await lockReport(file, new TextEncoder().encode(toCsv(history)), secret.password()), 'application/json');
+      status('Locked file downloaded. Tell the union its password another way, such as by phone.');
+    }, text('This file holds approved totals, small counts included.', 'hint'), locking, secret.boxes);
+  });
   share.disabled = !history.rows.length;
   return [
     heading('Library & history', 'Keep approved snapshots and inspect the checks performed in this session.', filter),
     card(element('h2', '', 'Approved snapshots'),
       text('Snapshots retain the approved totals as they were at capture time. Download a copy before closing the tab.'),
       element('div', 'help', toolbar(save, share)),
-      text('The Union board file holds approved totals for each mission or conference, for the shared folder. Church figures are not in it. Small counts are, so the totals stay right.', 'hint'),
+      text('The Union board file holds approved totals for each mission or conference, for the shared folder. Church figures are not in it. Small counts are, so the totals stay right. Lock it before you share it.', 'hint'),
       ...(state.library.length >= 20 ? [text('The session library has reached its limit of 20 snapshots.')] : []),
       ...(snapshots.length ? [table(['Saved at', 'Union', 'Totals', 'File'], snapshots.map(snapshot => [
         snapshot.created, display(snapshot.union), String(snapshot.rows.length), action('Download JSON', () =>
@@ -1318,6 +1329,7 @@ function render() {
   page.replaceChildren(...({ studio,
     builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures }),
     board: () => board({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'board' }),
+    learn: () => learn({ element, action, text, toolbar, card, render, navigate }),
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
   page.querySelector('h1').tabIndex = -1;

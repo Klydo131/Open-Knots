@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockedParts, unlock, unlockWith } from '../web/lock.mjs';
+import { MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockReport, lockedName, lockedParts, openReport, unlock, unlockWith } from '../web/lock.mjs';
 import { MAX_SESSION_BYTES } from '../web/model.mjs';
 
 const WORDS = 'mangga ulan Niño bangka', open = async (file, password) => unlock(lockedParts(file), password);
@@ -47,4 +47,15 @@ test('one key saves many times, opens on another computer with the password, and
   await assert.rejects(crypto.subtle.exportKey('raw', here.key));
   await assert.rejects(unlockWith(await keyFor('another long password'), lockedParts(one)), /password is wrong/);
   assert.throws(() => lockedParts(one.slice(0, -20)), /damaged/, 'a file that was cut off');
+});
+test('a locked report for the Union board opens with one of several passwords', async () => {
+  const bytes = new Uint8Array([80, 75, 0, 255, 10]), file = await lockReport('East.xlsx', bytes, WORDS);
+  assert.ok(!file.includes('East'));
+  assert.deepEqual(await openReport(file, ['a wrong password', WORDS]), { name: 'East.xlsx', bytes });
+  assert.equal(await openReport(file, []), null);
+  assert.equal(await openReport(file, ['a wrong password']), null);
+  await assert.rejects(openReport('{}', [WORDS]), /not a locked report/);
+  await assert.rejects(openReport(await lock('{"name":"East.exe","data":""}', WORDS), [WORDS]), /does not hold/);
+  await assert.rejects(openReport(await lock('null', WORDS), [WORDS]), /does not hold/);
+  assert.equal(lockedName('East Q3.xlsx'), 'East Q3.locked.json');
 });

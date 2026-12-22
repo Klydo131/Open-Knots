@@ -4,6 +4,8 @@ A local reporting prototype for reconciling organization submissions, reviewing 
 
 This is release candidate 1.0.0-rc.1, with the quarterly presentation Studio. Use synthetic records only, and keep the MIT and third-party notices with any copy.
 
+New here? Read [the guide](docs/guide.md): install it, learn it, and make an app like it with AI or by hand. Inside the app, **Learn** has short lessons on the real buttons.
+
 ## First five minutes
 
 Use a supported, patched Node runtime. From this folder run `node --test` and `node server.mjs`, then open http://127.0.0.1:4876. The offline HTML edition works independently and omits shared review and live directory calls.
@@ -99,7 +101,9 @@ The rules behind the figures:
 - **The parent can change.** When fields move to a new union, each period counts under the union of that time. Years before a union began are drawn lighter and labeled.
 - **A field that splits, merges or closes** needs one last row with the status Closed. Until then the board waits for its report.
 - **Unknown columns are named, not guessed.** To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning, where the kind is `adds up` or `count at a date`.
-- **Counts of 1 to 4 are hidden** in every view and table, with others until they cannot be worked out from the totals, the years or the membership. The more small counts a report has, the more is hidden. People who can open the folder still see them.
+- **Counts of 1 to 4 are hidden** in every view and table, with others until they cannot be worked out from the totals, the years or the membership. The more small counts a report has, the more is hidden. People who can open the folder still see them in reports that are not locked.
+
+**Locked reports.** **Lock a report** turns an Excel or CSV file into a `.locked.json` file for the shared folder, and **Download for the Union board** locks its file unless you untick it. The board asks for the password and opens every report that it fits. It keeps typed passwords only until the page closes, so it asks again after a restart. Each mission can have its own password. Each locked file takes a moment to open, so send one file with many periods instead of many files.
 
 The board only reads the folder. It remembers which folder it was, not the figures. **Library & history, Download for the Union board** turns approved quarters into a file for the folder.
 

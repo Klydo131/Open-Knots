@@ -8,9 +8,13 @@ import { readKey, writeKey } from './store.mjs';
 import { calm, svg, makeWorld, shownValue } from './world.mjs';
 import { keepPlace, takeTables } from './builder.mjs';
 import { keyAction, stepIndex } from './story.mjs';
+import { LOCKED_REPORT, lockReport, lockedName, openReport } from './lock.mjs';
+import { ask, newPassword, passwordBox } from './ask.mjs';
 
 const EVERY = 5000, SCENE = 14000, MOST = () => innerHeight > innerWidth ? 6 : 8;
-const files = new Map(); // path: { sig, when, tables, error }
+const files = new Map(); // path: { sig, when, tables, error, locked }
+const passwords = []; // Typed since the page opened. They are never saved.
+const SAMPLE_PASSWORD = 'mangga ulan bato bangka';
 let source = null; // { kind: 'folder' | 'files' | 'sample', name, handle, state, checked }
 let history = null, news = [], fresh = new Set(), freshUntil = 0;
 let at = { org: '', measure: '', step: '', period: '', shown: [] };
@@ -20,6 +24,13 @@ const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
 async function readSource(file) {
   if (/\.gsheet$/i.test(file.name)) throw new Error('This is only a link to a Google Sheet. Keep the sheet in the folder as an Excel file (.xlsx).');
+  if (LOCKED_REPORT.test(file.name)) {
+    // Locking makes a file about twice as large.
+    if (file.size > MAX_FILE * 2) throw new Error('This locked file is too large.');
+    const inside = await openReport(await file.text(), passwords);
+    if (!inside) throw Object.assign(new Error('This report is locked. Type its password on the board.'), { locked: file });
+    return readSource(new File([inside.bytes], inside.name));
+  }
   if (file.size > MAX_FILE) throw new Error('This file is larger than 20 MB.');
   if (/\.xlsx$/i.test(file.name)) {
     if (!globalThis.JSZip) await new Promise(done => addEventListener('load', done, { once: true }));
@@ -37,7 +48,7 @@ async function readSource(file) {
 async function* walk(folder, path = '', depth = 0) {
   for await (const [name, handle] of folder.entries()) {
     if (/^[.~]/.test(name)) continue;
-    if (handle.kind === 'directory') { if (depth < 3) yield* walk(handle, path + name + '/', depth + 1); } else if (/\.(csv|xlsx|gsheet)$/i.test(name)) yield { path: path + name, handle };
+    if (handle.kind === 'directory') { if (depth < 3) yield* walk(handle, path + name + '/', depth + 1); } else if ((/\.(csv|xlsx|gsheet)$/i.test(name) || LOCKED_REPORT.test(name))) yield { path: path + name, handle };
   }
 }
 async function take(path, file) {
@@ -46,10 +57,22 @@ async function take(path, file) {
   try { files.set(path, { sig, when: file.lastModified, tables: await readSource(file), error: '' }); } catch (error) {
     if (error.name === 'NotFoundError') throw error;
     // A half-synced or locked file keeps its last good figures and is tried again.
-    files.set(path, { when: file.lastModified, tables: [], ...old, sig: error.name === 'NotReadableError' ? '' : sig, error: error.name === 'NotReadableError' ? 'This file is in use. It will be read again.' : error.message });
+    files.set(path, { when: file.lastModified, tables: [], ...old, sig: error.name === 'NotReadableError' ? '' : sig, error: error.name === 'NotReadableError' ? 'This file is in use. It will be read again.' : error.message, locked: error.locked });
     return old?.error !== files.get(path).error;
   }
   return true;
+}
+
+// Opens what a new password can open, and says how many reports that were.
+async function tryPassword(password) {
+  if (!password) throw new Error('Type the password first.');
+  const waiting = [...files].filter(([, file]) => file.locked);
+  passwords.unshift(password);
+  for (const [path, file] of waiting) { file.sig = ''; await take(path, file.locked); }
+  const opened = waiting.filter(([path]) => !files.get(path)?.locked).length;
+  if (!opened) { passwords.shift(); throw new Error('This password does not open any of the locked reports.'); }
+  rebuild();
+  return opened;
 }
 
 function rebuild() {
@@ -243,7 +266,7 @@ export function board(ui) {
     status(!files.size ? 'There are no Excel or CSV files in ' + handle.name + ' yet. New ones will appear here by themselves.' : '');
   };
   const input = element('input');
-  Object.assign(input, { type: 'file', multiple: true, accept: '.csv,.xlsx', hidden: true });
+  Object.assign(input, { type: 'file', multiple: true, accept: '.csv,.xlsx,.json', hidden: true });
   input.onchange = attempt(async () => {
     if (!input.files.length) return;
     begin({ kind: 'files', name: input.files.length + (input.files.length === 1 ? ' file' : ' files'), state: 'files' });
@@ -251,6 +274,43 @@ export function board(ui) {
     rebuild(); redraw(); ready();
   });
   const sample = last => { if (!last) begin({ kind: 'sample', name: 'Sample data', state: 'files' }); sampleFiles(last).forEach(file => files.set(file.name, file)); if (last) source.done = true; rebuild(); redraw(); if (!last) ready(); };
+  // The last sample report, sent the way a careful mission would send it.
+  const lockedSample = async () => {
+    const [{ name, tables: [table] }] = sampleFiles(true).slice(3), csv = new TextEncoder().encode(toCsv({ ...table, rows: table.rows.slice(-1) }));
+    const locked = lockedName(name); status('Locking the sample…');
+    await take(locked, new File([await lockReport(name.replace('.xlsx', '.csv'), csv, SAMPLE_PASSWORD)], locked, { lastModified: Date.UTC(2026, 9, 20) }));
+    source.done = true; rebuild(); redraw(); status(''); document.querySelector('.board-locked input')?.focus();
+  };
+  const reportFile = Object.assign(element('input'), { type: 'file', accept: '.csv,.xlsx', hidden: true });
+  reportFile.setAttribute('aria-label', 'Report to lock');
+  reportFile.onchange = attempt(async () => {
+    const file = reportFile.files[0], secret = newPassword({ element, text });
+    reportFile.value = '';
+    if (!file) return;
+    if (!/\.(csv|xlsx)$/i.test(file.name)) throw new Error('Choose an Excel (.xlsx) or CSV file.');
+    await readSource(file); // A file the board could not read is better found out here.
+    ask({ element, action, toolbar }, 'Lock ' + file.name, 'Download locked report', async () => {
+      const bytes = await file.arrayBuffer(), locked = await lockReport(file.name, bytes, secret.password()), back = await openReport(locked, [secret.password()]);
+      if (back?.bytes.length !== bytes.byteLength) throw new Error('The report could not be locked. Try again.');
+      download(lockedName(file.name), new Blob([locked], { type: 'application/json' }));
+      status('Locked report downloaded. Put it in the shared folder in place of the open one, and tell the union its password another way, such as by phone.');
+    }, secret.boxes);
+  });
+  const lockTool = button('Lock a report', () => reportFile.click());
+  const lockedOnes = () => {
+    const count = [...files.values()].filter(file => file.locked).length;
+    if (!count) return [];
+    const secret = passwordBox(element, 'off'), open = button(count === 1 ? 'Open it' : 'Open them', async () => {
+      open.disabled = true;
+      try { const n = await tryPassword(secret.value); redraw(); screen?.paint(true); status(n + (n === 1 ? ' locked report' : ' locked reports') + ' opened.'); } finally { open.disabled = false; }
+    }, true);
+    secret.onkeydown = event => { if (event.key === 'Enter') open.click(); };
+    const box = card(element('h2', '', count + (count === 1 ? ' report is locked' : ' reports are locked')),
+      text((source.kind === 'sample' ? 'This is a sample, so its password is “' + SAMPLE_PASSWORD + '”. ' : '') + 'The password is kept until this page closes and is never saved. Later reports with the same password open by themselves.'),
+      element('label', 'field', 'Password', secret), toolbar(open));
+    box.classList.add('board-locked');
+    return [box];
+  };
   const template = () => download('union-history-template.csv', new Blob([toCsv(TEMPLATE)], { type: 'text/csv;charset=utf-8' }));
   const choose = [
     ...(folderSupported() ? [button('Connect a folder', connect, true)] : []),
@@ -264,10 +324,10 @@ export function board(ui) {
       element('li', '', 'Make one folder in Google Drive, OneDrive or Dropbox that syncs to this computer. Give every mission or conference its own folder inside it.'),
       element('li', '', 'Each one saves its figures there as Excel or CSV. Use the template, or the columns you already have, as long as there is a Period and an Organization column.'),
       element('li', '', 'Connect the folder here. New reports appear by themselves as soon as the folder syncs.')),
-    toolbar(...choose, button('See a sample', () => sample(false)), button('Download the template', template)),
+    toolbar(...choose, button('See a sample', () => sample(false)), button('Download the template', template), lockTool, reportFile),
     ...(folderSupported() ? [] : [text('This browser cannot watch a folder. Use Chrome or Edge on a computer for the live board. Opening files works here.', 'callout')]),
-    text('Use totals only, never names or membership numbers of people. Open Knots reads these files and sends them nowhere. Anyone who can open the folder can read what is in it.', 'callout'),
-    ...problems())];
+    text('Use totals only, never names or membership numbers of people. Open Knots reads these files and sends them nowhere. Anyone who can open the folder can read what is in it, unless the reports are locked. Missions can use “Lock a report” first.', 'callout'),
+    ...problems()), ...lockedOnes()];
 
   const h = history, measures = measuresOf(h, at.org), list = periods(h, at.step), org = h.orgs.get(at.org), up = parentOf(h, at.org), tops = topOrgs(h);
   const go = id => { at.org = id; settle(); remember(); redraw(); };
@@ -328,7 +388,8 @@ export function board(ui) {
   const page = [
     top(button('Show on screen', () => showScreen(ui), true),
       button('Use in Builder', () => { takeTables([historyTable(h, at.org, at.measure, at.step), ...(ring ? [membersTable(h, at.org, at.shown, at.period)] : []), ...(crossing() ? [changeTable(h, at.org, crossing().change)] : [])]); ui.navigate('builder'); })),
-    element('div', 'board-line', line, ...(faults ? [button(faults + (faults === 1 ? ' thing needs' : ' things need') + ' attention', () => { const list = document.querySelector('.board-issues'); list.open = true; list.scrollIntoView({ block: 'center' }); list.firstChild.focus(); })] : []), toolbar(...(source.kind === 'sample' && !source.done ? [button('Add the last sample report', () => sample(true))] : []), ...choose.map(node => { node.classList.remove('primary'); return node; }))),
+    element('div', 'board-line', line, ...(faults ? [button(faults + (faults === 1 ? ' thing needs' : ' things need') + ' attention', () => { const list = document.querySelector('.board-issues'); list.open = true; list.scrollIntoView({ block: 'center' }); list.firstChild.focus(); })] : []), toolbar(...(source.kind === 'sample' && !source.done ? [button('Add the last sample report', () => sample(true)), button('Try a locked report', lockedSample)] : []), ...choose.map(node => { node.classList.remove('primary'); return node; }))),
+    ...lockedOnes(),
     element('div', 'scopebar',
       ...(tops.length > 1 && !up ? [select('Organization', tops.map(id => [id, h.orgs.get(id).name]), at.org, go)] : []),
       ...(up ? [element('div', 'field', 'Inside ' + h.orgs.get(up).name, button('Back to ' + h.orgs.get(up).name, () => go(up)))] : []),
@@ -366,7 +427,7 @@ export function board(ui) {
   function meaning() {
     return element('details', 'tool', element('summary', '', 'What each measure means'), table(['Measure', 'Over time', 'Meaning'], Object.entries(history.measures).filter(([m]) => measures.includes(m) || !Object.hasOwn(MEASURES, m)).map(([, m]) => [m.label, m.kind === 'flow' ? 'Adds up' : 'Count at a date', m.meaning]), true),
       text('To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning. Write “adds up” or “count at a date” as the kind. Averages and percentages cannot be added together, so leave them out.', 'hint'),
-      toolbar(button('Download the template', template)));
+      toolbar(button('Download the template', template), lockTool, reportFile));
   }
 }
 

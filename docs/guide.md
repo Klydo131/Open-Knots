@@ -1,0 +1,142 @@
+# Open Knots: install it, use it, make one like it
+
+- [Install it](#install-it)
+- [Learn to use it](#learn-to-use-it)
+- [Make an app like this with AI](#make-an-app-like-this-with-ai)
+- [Make an app like this by hand](#make-an-app-like-this-by-hand)
+- [Which way is better?](#which-way-is-better)
+
+Use made-up figures while you learn. Never use real names or real church records.
+
+## Install it
+
+### The easy way: one file
+
+1. Get the file `Open_Knots.html` from the person who shared Open Knots with you.
+2. Save it on your computer, for example in Documents.
+3. Double-click it. It opens in your browser and works without internet.
+
+### The full app
+
+It opens in its own window, like other programs. You need Chrome or Edge.
+
+1. Install Node.js from [nodejs.org](https://nodejs.org). Choose the version marked LTS.
+2. On the [Open Knots page](https://github.com/Klydo131/Open-Knots) choose **Code**, then **Download ZIP**. Unpack it.
+3. Open a terminal in the unpacked folder.
+   - **Windows:** open the folder, type `cmd` in the address bar and press Enter.
+   - **Mac:** open Terminal, type `cd ` with a space, drag the folder into the window and press Enter.
+   - **Linux:** right-click in the folder and choose **Open in Terminal**.
+4. Type `node server.mjs` and press Enter.
+5. Open `http://127.0.0.1:4876` in Chrome or Edge and choose **Install app** at the top.
+
+After that, open Open Knots from your programs. It works when the terminal is closed and without internet.
+
+| Problem | Try this |
+| --- | --- |
+| `node` is not recognized | Close the terminal, open a new one and try again. If it stays, install Node.js again. |
+| The address does not open | Look at the terminal. The line `node server.mjs` must still be running the first time. |
+| There is no **Install app** button | Use Chrome or Edge. If it is already installed, the button does not appear. |
+| Your work is not on the other computer | Work does not move by itself. Choose **File, Save locked project** and open that file there. |
+
+Phones: there is no phone app. The pages fit a phone screen, but installing on a phone needs the web edition, which is not published yet.
+
+## Learn to use it
+
+Open **Learn** at the top of the app. It has four short lessons on the real app. Each one points at a button and waits for you to press it.
+
+| Lesson | You will |
+| --- | --- |
+| Make a presentation | Type figures, make slides and present |
+| See a union's whole history | Play years of figures and open a locked report |
+| Tell the story of a quarter | Go through one measure in four steps |
+| Keep your work safe | Lock files with a password |
+
+To send a report to a union: open **Union board**, choose **Lock a report**, pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
+
+## Make an app like this with AI
+
+Open Knots was made this way. A person said what was needed in plain words. An AI wrote the code and the tests. The person tried the result, said what was wrong and decided what went in.
+
+You need a computer, an AI that can write and run code, such as Claude Code, and a free GitHub account to keep every version.
+
+1. **Say who it is for and what hurts.** Not "make a dashboard", but the real problem:
+   > Our missions send quarterly totals in Excel. Our union wants to see the history on a screen in meetings. It must work without internet and never send our data anywhere. I am not a programmer, so use simple words.
+2. **Start very small.** Ask for one thing you can try today:
+   > First make one page that opens an Excel file and shows one chart. Use made-up figures.
+3. **Try it yourself.** Press everything. Say what you see, not what you think is wrong in the code: "On my phone the second box goes off the screen."
+4. **Ask for proof.** "It works" is not proof:
+   > Write a test for this. Break it on purpose and show me that the test notices. What did you not check?
+5. **Ask what could go wrong,** above all with private data:
+   > Act as someone who wants to find out a hidden number. Can you work it out from the other pages?
+6. **Save each good version** on GitHub before you ask for the next change.
+7. **Repeat** with one small change at a time.
+
+**A true story.** Open Knots hides counts of 1 to 4, because a small number can point to one person. The AI's first version looked right and its tests passed. Then it was asked to attack its own work. Every one of the 660 hidden numbers in that check could be worked out from other pages. It was fixed, and a test now plays the attacker. Without the question, nobody would have known.
+
+Never give an AI real names, real records or passwords. Have an expert look at an app before it holds real data about people.
+
+## Make an app like this by hand
+
+Every web app has three parts:
+
+| Part | Language | Job |
+| --- | --- | --- |
+| What is on the page | HTML | Words, boxes and buttons |
+| How it looks | CSS | Colors, sizes and places |
+| What it does | JavaScript | Reads, counts and draws |
+
+### Your first app, in about an hour
+
+[`first-app.html`](first-app.html) is a complete small app in about 60 lines. It reads figures, checks them, adds them up and draws a chart.
+
+1. Open a plain text editor. [Visual Studio Code](https://code.visualstudio.com) is free.
+2. Make a new file called `first-app.html`.
+3. Type the code from [`first-app.html`](first-app.html). Typing teaches more than copying.
+4. Save it and double-click it. It opens in your browser.
+5. Change something, save and reload. Try another color, then another title.
+6. Type a word where a number should be. The app tells you which line to check.
+
+Then add one thing at a time:
+
+1. A button that sorts the churches from highest to lowest.
+2. A second number for each church.
+3. A button that saves the figures as a CSV file.
+
+[MDN Learn web development](https://developer.mozilla.org/en-US/docs/Learn_web_development) teaches all three languages for free.
+
+### How Open Knots is put together
+
+It uses the same three parts, only more of them. Nothing has to be installed to change it.
+
+| To change | Open |
+| --- | --- |
+| The page around everything | `web/index.html` |
+| Colors and sizes | `web/styles.css` |
+| Studio, Review, Import data | `web/app.mjs` and `web/model.mjs` |
+| Builder | `web/builder.mjs`, `web/project.mjs` and `web/slides.mjs` |
+| Excel and PowerPoint files | `web/office.mjs` |
+| Union board | `web/board.mjs`, `web/history.mjs` and `web/world.mjs` |
+| Passwords | `web/lock.mjs` and `web/ask.mjs` |
+| The lessons | `web/learn.mjs` |
+| The small server on your own computer | `server.mjs` |
+| The tests | `test` |
+
+1. Run `node --test`. Everything should pass before you change anything.
+2. Run `node server.mjs` and open `http://127.0.0.1:4876`.
+3. Change one thing. Stop the server with Ctrl+C, start it again and reload the page.
+4. Add a test for it and run `node --test` again.
+5. Read [CONTRIBUTING.md](../CONTRIBUTING.md) before you send the change.
+
+To make the single file yourself, install Python 3, run `npm ci --ignore-scripts --prefix tools` once, then `python3 tools/build.py`. The file is `dist/Open_Knots_Studio_RC1.html`.
+
+## Which way is better?
+
+| | With AI | By hand |
+| --- | --- | --- |
+| First version | Fast | Slow |
+| You must be good at | Explaining, trying things and doubting the answer | Thinking in small steps and reading errors |
+| You understand the code | Only if you ask about it | Yes, you wrote it |
+| Common danger | It looks finished but is quietly wrong | You stop before it is finished |
+| Cost | Most AI tools have limits or a price | Free, apart from your time |
+
+They work well together. Write the first small app by hand, so you know what the parts are. Then use AI for the larger one, and ask it to explain what it wrote.

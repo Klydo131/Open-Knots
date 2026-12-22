@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My first report app</title>
+  <!-- 1. How it looks -->
+  <style>
+    body { font: 18px/1.5 sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    textarea { width: 100%; box-sizing: border-box; font: inherit; }
+    .bar { background: #2b45e0; color: white; padding: 6px 10px; margin: 6px 0; border-radius: 6px; box-sizing: border-box; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <!-- 2. What is on the page -->
+  <h1>Visitors by church</h1>
+  <label for="figures">One church on each line, a comma, then the number:</label>
+  <textarea id="figures" rows="4">Hope, 10
+Grace, 20
+Riverside, 35</textarea>
+  <p id="total" role="status"></p>
+  <div id="chart"></div>
+
+  <!-- 3. What it does -->
+  <script>
+    const figures = document.querySelector('#figures');
+    const total = document.querySelector('#total');
+    const chart = document.querySelector('#chart');
+
+    function draw() {
+      const rows = figures.value.split('\n')
+        .filter(line => line.trim())
+        .map(line => { const [name, count] = line.split(','); return { name: name.trim(), count: Number(count) }; });
+
+      // Say what is wrong instead of guessing. An empty number is not zero.
+      const wrong = rows.find(row => !Number.isInteger(row.count) || row.count < 1);
+      if (wrong) { total.textContent = 'Check the number for ' + wrong.name + '.'; chart.replaceChildren(); return; }
+
+      total.textContent = 'Total: ' + rows.reduce((sum, row) => sum + row.count, 0);
+      const highest = Math.max(...rows.map(row => row.count));
+      chart.replaceChildren(...rows.map(row => {
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.style.width = row.count / highest * 100 + '%';
+        bar.textContent = row.name + ' ' + row.count;
+        return bar;
+      }));
+    }
+
+    figures.addEventListener('input', draw);
+    draw();
+  </script>
+</body>
+</html>

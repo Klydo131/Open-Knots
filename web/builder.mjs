@@ -8,7 +8,8 @@ import { themes } from './slides.mjs';
 import { icon } from './icons.mjs';
 import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
 import { keyAction, stepIndex } from './story.mjs';
-import { MIN_PASSWORD, keyFor, lockWith, lockedParts, sameSalt, unlockWith } from './lock.mjs';
+import { ask as askOver, newPassword as passwordBoxes, passwordBox } from './ask.mjs';
+import { keyFor, lockWith, lockedParts, sameSalt, unlockWith } from './lock.mjs';
 
 let project = sampleProject(), step = 'slides', slideAt = 0, tableAt = 0, chosen = null, pageAt = 0;
 let past = [], ahead = [], lastEdit = null;
@@ -466,13 +467,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   };
   const replacing = 'This replaces the presentation that is open now. Save it first if you want to keep it. Continue?';
   const saveFile = () => download(fileName('.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
-  // Two boxes for a new password. The key is made once, so saving later does not ask again.
-  function newPassword() {
-    const [first, again] = [0, 1].map(() => Object.assign(element('input', 'action'), { type: 'password', autocomplete: 'new-password', spellcheck: false }));
-    const boxes = element('div', 'locks', element('div', 'pair', field('Password', first), field('The same password again', again)),
-      text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. If you forget the password, the file cannot be opened by anyone.', 'hint'));
-    return { boxes, first, key: async () => { if (first.value !== again.value) throw new Error('The two passwords are not the same.'); return keyFor(first.value); } };
-  }
+  const newPassword = () => passwordBoxes({ element, text });
   const saveLocked = () => {
     const secret = newPassword();
     ask('Save a locked project', 'Save locked project', async () => {
@@ -490,7 +485,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     if (!parts && file.size > MAX_PROJECT) throw new Error('This project file is too large.');
     if (!parts) return use(openProject(words));
     if (known && sameSalt(known.salt, parts.salt)) { const open = await unlockWith(known, parts).catch(() => null); if (open !== null) return use(openProject(open), known); }
-    const secret = Object.assign(element('input', 'action'), { type: 'password', autocomplete: 'off', spellcheck: false });
+    const secret = passwordBox(element, 'off');
     ask('This presentation is locked', 'Open', async () => {
       const lock = await keyFor(secret.value, parts.salt);
       use(openProject(await unlockWith(lock, parts)), lock);
@@ -682,26 +677,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     element('div', 'bar-end', undo, redo, iconed(action('Present', present, true), 'play')));
 
   const saveCopy = () => download(fileName('-before-' + new Date().toLocaleDateString('en-CA') + '.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
-  // A small form over the page. Errors appear inside it, because the page behind cannot be read.
-  function ask(title, label, submit, ...content) {
-    const dialog = element('dialog', 'ask'), form = element('form', 'panel-body builder'), alert = element('p', 'callout error');
-    alert.setAttribute('role', 'alert'); alert.hidden = true;
-    const say = message => { alert.textContent = message; alert.hidden = !message; };
-    const send = element('button', 'action primary', label);
-    form.noValidate = true;
-    form.append(element('h2', '', title), ...content, alert, toolbar(send, action('Cancel', () => dialog.close())));
-    form.onsubmit = async event => {
-      event.preventDefault();
-      send.disabled = true;
-      try { say(''); if (await submit() !== false) dialog.close(); } catch (error) { say(error.message || 'That did not work. Try again.'); } finally { send.disabled = false; }
-    };
-    dialog.setAttribute('aria-label', title);
-    dialog.append(form);
-    dialog.onclose = () => dialog.remove();
-    document.body.append(dialog);
-    dialog.showModal();
-    return { form, send, say };
-  }
+  const ask = (...parts) => askOver({ element, action, toolbar }, ...parts);
   const keepBox = checked => { const box = check('Download a copy of the presentation as it is now', () => {}); box.firstChild.checked = checked; return { box, get on() { return box.firstChild.checked; } }; };
 
   function membershipForm(name) {

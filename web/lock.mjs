@@ -41,3 +41,23 @@ export function lockedParts(text) {
   } catch { /* Said below. */ }
   throw new Error('This locked file is damaged.');
 }
+
+// A report for the Union board travels as one locked file, with its own name and contents inside.
+export const LOCKED_REPORT = /\.locked\.json$/i;
+export const lockedName = name => name.replace(/\.(csv|xlsx)$/i, '') + '.locked.json';
+export const lockReport = async (name, bytes, password) => lock(JSON.stringify({ name, data: write(new Uint8Array(bytes)) }), password);
+// Tries the passwords in turn. Null means that none of them opens it.
+export async function openReport(text, passwords) {
+  const parts = lockedParts(text);
+  if (!parts) throw new Error('This is not a locked report from Open Knots.');
+  for (const password of passwords) {
+    const plain = await unlock(parts, password).catch(() => null);
+    if (plain === null) continue;
+    try {
+      const { name, data } = JSON.parse(plain);
+      if (/\.(csv|xlsx)$/i.test(name)) return { name, bytes: read(data) };
+    } catch { /* Said below. */ }
+    throw new Error('This locked file does not hold an Excel or CSV report.');
+  }
+  return null;
+}

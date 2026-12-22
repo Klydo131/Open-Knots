@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import { MAX_BYTES, parseImport } from './web/model.mjs';
 import { getDirectory, getInstitutions } from './directory.mjs';
 
@@ -38,9 +38,17 @@ for (const [route, [file, type]] of routes) {
   assets.set(route, [await readFile(new URL('./web/' + file, import.meta.url)), type]);
 }
 if (fixture) {
-  const info = await stat(fixture);
-  if (!info.isFile() || info.size > MAX_BYTES) throw new Error('Invalid demo file.');
-  const body = await readFile(fixture);
+  // Check and read through one open handle, so the file can't be swapped between the two.
+  const handle = await open(fixture, 'r');
+  let body;
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > MAX_BYTES) throw new Error('Invalid demo file.');
+    body = await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+  if (body.length > MAX_BYTES) throw new Error('Invalid demo file.');
   parseImport(new TextDecoder('utf-8', { fatal: true }).decode(body));
   assets.set('/demo.csv', [body, 'text/csv; charset=utf-8']);
 }

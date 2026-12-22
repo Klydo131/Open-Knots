@@ -80,7 +80,7 @@ The Union board brings the figures of many missions and conferences together, ke
 | --- | --- |
 | Period | `2019`, `2026 Q3` or `2026-07` |
 | Organization, Level, Parent | Who reports, what it is, and what it belonged to in that period |
-| Code, Status, Reported | Optional. A short code, Approved or Draft, and the date of the report |
+| Code, Status, Reported | Optional. A short code, which keeps two organizations with one name apart. Approved, Draft or Closed. The report date as 2026-10-06 |
 | Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Deaths, Dropped, Missing, Churches, Companies |
 
 The rules behind the figures:
@@ -89,8 +89,9 @@ The rules behind the figures:
 - **Baptisms add up over a year. Membership does not:** its last count is used.
 - **A later report replaces an earlier one.** The earlier figure stays in the list of corrected figures.
 - **The parent can change.** When fields move to a new union, each period counts under the union of that time. Years before a union began are drawn lighter and labeled.
+- **A field that splits, merges or closes** needs one last row with the status Closed. Until then the board waits for its report.
 - **Unknown columns are named, not guessed.** To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning, where the kind is `adds up` or `count at a date`.
-- **Counts of 1 to 4 are hidden**, with one more so they cannot be worked out from the total. People who can open the folder still see them.
+- **Counts of 1 to 4 are hidden**, with others beside them until more than one answer fits the total. People who can open the folder still see them.
 
 The board only reads the folder. It remembers which folder it was, not the figures. **Library & history, Download for the Union board** turns approved quarters into a file for the folder.
 

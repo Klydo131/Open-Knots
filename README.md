@@ -67,6 +67,33 @@ Builder saves each change in this browser within a second and brings it back aft
 
 Studio does not save imported reports this way. Figures you choose to copy into Builder are saved with the project.
 
+## Union board
+
+The Union board brings the figures of many missions and conferences together, keeps their history and shows it live on a big screen. It starts with **See a sample**, where every figure is fictional.
+
+1. Make one folder that Google Drive, OneDrive or Dropbox syncs to the computer behind the screen. Give each mission or conference its own folder inside it.
+2. Each one saves its totals there as Excel or CSV. **Download the template** gives the columns.
+3. Choose **Connect a folder** in Chrome or Edge. The board looks for new and changed files every five seconds. A report arrives as soon as the sync app has brought it to this computer, so this is not instant.
+4. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures.
+
+| Column | Meaning |
+| --- | --- |
+| Period | `2019`, `2026 Q3` or `2026-07` |
+| Organization, Level, Parent | Who reports, what it is, and what it belonged to in that period |
+| Code, Status, Reported | Optional. A short code, Approved or Draft, and the date of the report |
+| Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Deaths, Dropped, Missing, Churches, Companies |
+
+The rules behind the figures:
+
+- **Empty is not zero.** Without every report the board says so, for example "3 of 4 reported".
+- **Baptisms add up over a year. Membership does not:** its last count is used.
+- **A later report replaces an earlier one.** The earlier figure stays in the list of corrected figures.
+- **The parent can change.** When fields move to a new union, each period counts under the union of that time. Years before a union began are drawn lighter and labeled.
+- **Unknown columns are named, not guessed.** To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning, where the kind is `adds up` or `count at a date`.
+- **Counts of 1 to 4 are hidden**, with one more so they cannot be worked out from the total. People who can open the folder still see them.
+
+The board only reads the folder. It remembers which folder it was, not the figures. **Library & history, Download for the Union board** turns approved quarters into a file for the folder.
+
 ## Story mode
 
 **Story mode** in Studio tells one measure in four steps: total, months, comparison and discussion. A presentation clicker moves through the steps, keys 1 to 3 highlight a month, and B or W blanks the screen.

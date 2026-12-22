@@ -73,18 +73,26 @@ export function buildHistory(files) {
       if (!period || !key(name)) return issue(where, 'Row ' + (n + 2) + ': ' + (period ? 'the organization is empty.' : 'write the period as 2026, 2026 Q3 or 2026-07.'));
       if (code) codes.set(key(name), key(code));
       const day = String(cell('reported') ?? ''), when = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(day) : file.when;
-      read.push({ period, name, code, level: cell('level'), parent: String(cell('parent') ?? '').trim(), draft: /draft|pending/i.test(cell('status') ?? ''),
+      if (day && day.length !== 10 || day && !/^\d{4}-/.test(day)) issue(where, 'Row ' + (n + 2) + ': “' + day + '” is not used as a report date. Write it as 2026-10-06.');
+      read.push({ period, name, code, level: cell('level'), parent: String(cell('parent') ?? '').trim(), draft: /draft|pending/i.test(cell('status') ?? ''), closed: /closed|merged|ended/i.test(cell('status') ?? ''),
         when: when || 0, file: where, line: n + 2, figures: columns.map(([m, i]) => [m, row[i] ?? null]) });
     });
   }
   const idOf = name => codes.get(key(name)) ?? key(name);
-  const org = (id, name) => { if (!h.orgs.has(id)) h.orgs.set(id, { id, name, level: '', links: [], from: Infinity, to: -Infinity, until: -Infinity, figures: new Map() }); return h.orgs.get(id); };
+  const org = (id, name) => { if (!h.orgs.has(id)) h.orgs.set(id, { id, name, level: '', links: [], from: Infinity, to: -Infinity, until: -Infinity, open: -Infinity, closed: null, figures: new Map() }); return h.orgs.get(id); };
   read.sort((a, b) => a.when - b.when || a.file.localeCompare(b.file, 'en') || a.line - b.line);
+  const homes = new Map();
   for (const row of read) {
     const at = span(row.period)[0], till = end(row.period), o = org(row.code ? key(row.code) : idOf(row.name), row.name);
     if (till >= o.to) { o.name = row.name; if (row.level) o.level = String(row.level); }
     o.from = Math.min(o.from, at); o.to = Math.max(o.to, till); o.until = Math.max(o.until, till);
     h.first = Math.min(h.first, at); h.last = Math.max(h.last, till);
+    // A closed organization still counts in the period it last reported for.
+    if (row.closed) o.closed = Math.max(o.closed ?? -Infinity, row.figures.some(([, value]) => value !== null) ? till : at); else o.open = Math.max(o.open, till);
+    if (row.parent) { const home = o.id + '|' + row.period, was = homes.get(home);
+      if (was && was.id !== idOf(row.parent)) issue(row.file, '“' + row.name + '” is under both ' + was.name + ' and ' + row.parent + ' in ' + row.period + '. If these are two organizations, give each one its own code.');
+      homes.set(home, { id: idOf(row.parent), name: row.parent });
+    }
     if (row.parent) { const parent = org(idOf(row.parent), row.parent).id; if (parent !== o.id) {
       o.links.push({ at, till, parent, period: row.period });
       // An organization is active while anything under it still reports.
@@ -94,6 +102,7 @@ export function buildHistory(files) {
     for (const [measure, raw] of row.figures) {
       if (raw === null) continue;
       const value = cellValue(raw), known = Object.hasOwn(MEASURES, measure);
+      if (/^\d{1,3}(\.\d{3})+$/.test(raw) && typeof raw === 'string') { issue(row.file, 'Row ' + row.line + ': “' + raw + '” can be read two ways. Write it without the dot.'); continue; }
       if (typeof value !== 'number' || (known && (value < 0 || !Number.isInteger(value)))) { issue(row.file, 'Row ' + row.line + ': “' + raw + '” is not a ' + (known ? 'whole number' : 'number') + ' for ' + h.measures[measure].label + '.'); continue; }
       if (!o.figures.has(measure)) o.figures.set(measure, new Map());
       const list = o.figures.get(measure), old = list.get(row.period);
@@ -107,7 +116,14 @@ export function buildHistory(files) {
   }
   for (const o of h.orgs.values()) {
     // Rows arrive in the order they were reported. A stable sort keeps the latest report last when two describe the same time.
-    o.links = o.links.sort((a, b) => a.at - b.at || b.till - a.till).filter((link, i, all) => all[i + 1]?.at !== link.at || all[i + 1]?.till !== link.till).filter((link, i, all) => !i || all[i - 1].parent !== link.parent);
+    o.links = o.links.sort((a, b) => a.at - b.at || b.till - a.till).filter((link, i, all) => all[i + 1]?.at !== link.at || all[i + 1]?.till !== link.till)
+      // A quarter knows better than its year who an organization belonged to.
+      .filter((link, i, all) => !(all[i + 1]?.at < link.till && all[i + 1].till - all[i + 1].at < link.till - link.at)).filter((link, i, all) => !i || all[i - 1].parent !== link.parent);
+  }
+  for (const o of h.orgs.values()) if (o.closed !== null && o.open > o.closed) o.closed = null;
+  for (const o of h.orgs.values()) if (o.links.length && o.from < o.links[0].at) {
+    issue('', o.name + ' has no parent before ' + o.links[0].period + '. The first one given, ' + h.orgs.get(o.links[0].parent).name + ', is used for the earlier years too.');
+    o.links[0].at = o.from;
   }
   // A loop, such as A under B under A, would never end.
   for (const o of h.orgs.values()) o.links = o.links.filter(link => {
@@ -139,7 +155,7 @@ export function members(h, id, period) {
   const memo = 'm|' + id + '|' + period;
   if (h.cache.has(memo)) return h.cache.get(memo);
   const [at] = span(period), till = end(period), before = till <= h.orgs.get(id).born;
-  const ids = [...h.kids.get(id) ?? []].filter(o => parentAt(h, o.id, before ? Infinity : till) === id && Math.min(o.from, o.born) < till && o.until >= at - 12).map(o => o.id);
+  const ids = [...h.kids.get(id) ?? []].filter(o => parentAt(h, o.id, before ? Infinity : till) === id && Math.min(o.from, o.born) < till && o.until >= at - 12 && (o.closed ?? Infinity) >= till).map(o => o.id);
   const found = { ids, before };
   h.cache.set(memo, found);
   return found;
@@ -157,7 +173,7 @@ export function valueOf(h, id, measure, period) {
 }
 function work(h, id, measure, period) {
   const own = h.orgs.get(id).figures.get(measure)?.get(period);
-  if (own) return { value: own.value, complete: true, note: '', draft: own.draft, basis: 'reported', file: own.file };
+  if (own) return { value: own.value, complete: true, note: '', draft: own.draft, basis: 'reported', own: true, file: own.file };
   const level = h.measures[measure].kind === 'level', parts = inside(period), unit = parts[0]?.[5] === 'Q' ? 'quarters' : 'months';
   const found = parts.map(p => valueOf(h, id, measure, p)), have = found.filter(Boolean);
   let time = null;
@@ -169,16 +185,21 @@ function work(h, id, measure, period) {
     time = { value: sum(have), complete: full && have.every(x => x.complete), draft: have.some(x => x.draft), basis: 'time',
       note: full ? have.find(x => x.note)?.note ?? '' : have.length + ' of ' + parts.length + ' ' + unit };
   }
+  if (time) time.own = have.some(x => x.own);
+  const { ids, before } = members(h, id, period), kids = ids.map(kid => valueOf(h, kid, measure, period));
+  // A union that began during the year: the earlier part was counted by the union before it.
+  if (time && !level && !before && !time.own && parts.some(p => members(h, id, p).before)) return { ...time, complete: false, note: [time.note, 'includes the part of the year before it began'].filter(Boolean).join(', ') };
   if (time?.complete) return time;
-  const { ids } = members(h, id, period), kids = ids.map(kid => valueOf(h, kid, measure, period));
   const known = kids.filter(Boolean);
   if (!known.length) return time;
   // For a count at a date, an organization that has not reported yet is still at its last known figure.
   const old = level ? ids.filter((_, i) => !kids[i]).map(kid => lastKnown(h, kid, measure, period)).filter(Boolean) : [];
   const all = known.length === ids.length;
   const added = { value: sum([...known, ...old]), complete: all && known.every(x => x.complete), draft: known.some(x => x.draft), basis: 'members',
-    note: all ? known.find(x => x.note)?.note ?? '' : known.length + ' of ' + ids.length + ' reported' + (old.length ? ', the rest at the last known figure' : '') };
-  return added.complete || !time || time.basis !== 'time' || level ? added : time;
+    note: all ? known.every(x => x.complete) ? '' : known.filter(x => x.complete).length + ' of ' + ids.length + ' complete' : known.length + ' of ' + ids.length + ' reported' + (old.length ? ', the rest at the last known figure' : '') };
+  // Members can only stand in for a year when they were the same all year, and never replace what the organization reported itself.
+  const same = parts.every(p => members(h, id, p).ids.join() === ids.join()), owned = found.some(x => x?.own);
+  return !time || (level ? !owned : same && !owned) ? added : time;
 }
 const sum = list => Math.round(list.reduce((total, x) => total + x.value, 0) * 1e6) / 1e6;
 function lastKnown(h, id, measure, period) {
@@ -190,15 +211,29 @@ function lastKnown(h, id, measure, period) {
 // Counts of 1 to 4 people can point to a person, so they are not shown.
 export const tooSmall = (h, measure, value) => !h.measures[measure].things && Number.isInteger(value) && value > 0 && value < 5;
 
-// The members of an organization side by side. One hidden figure could be worked out from the total, so a second one is hidden with it.
+// The members of an organization side by side. A hidden figure must not be found from the total, so others are hidden with it until more than one answer fits.
 export function breakdown(h, id, measure, period) {
-  const total = valueOf(h, id, measure, period), { ids, before } = members(h, id, period);
+  const memo = 'b|' + id + '|' + measure + '|' + period;
+  if (h.cache.has(memo)) return h.cache.get(memo);
+  const total = valueOf(h, id, measure, period), { ids, before } = members(h, id, period), level = h.measures[measure].kind === 'level';
   const rows = ids.map(kid => { const x = valueOf(h, kid, measure, period); return { id: kid, name: h.orgs.get(kid).name, ...x, value: x?.value ?? null, hidden: Boolean(x) && tooSmall(h, measure, x.value) }; });
-  const hidden = rows.filter(row => row.hidden);
-  if (hidden.length === 1) rows.filter(row => !row.hidden && row.value > 0).sort((a, b) => a.value - b.value).slice(0, 1).forEach(row => { row.hidden = true; });
+  const adds = total?.own && rows.length && rows.every(row => row.complete) && !rows.some(row => row.hidden) ? sum(rows) : null;
+  // A small last known figure is part of the total too, though its row says that no report is in.
+  const carried = level && !total?.own ? rows.filter(row => row.value === null).map(row => lastKnown(h, row.id, measure, period)?.value).filter(value => tooSmall(h, measure, value ?? 0)) : [];
+  const open = rows.filter(row => !row.hidden && row.value > 0).sort((a, b) => a.value - b.value), secret = [...rows.filter(row => row.hidden).map(row => row.value), ...carried];
+  while (secret.length && open.length && answers(secret, open[0].value) < 2) { const row = open.shift(); row.hidden = true; secret.push(row.value); }
   for (const row of rows) if (row.hidden) row.value = null;
   const small = Boolean(total) && tooSmall(h, measure, total.value);
-  return { total: total && { ...total, value: small ? null : total.value, hidden: small }, rows, before };
+  const found = { total: total && { ...total, value: small ? null : total.value, hidden: small }, rows, before, adds: adds !== null && adds !== total.value ? adds : null };
+  h.cache.set(memo, found);
+  return found;
+}
+// How many ways the hidden figures could add up, for someone who knows that at least one is 1 to 4 and none is above the smallest one shown.
+function answers(secret, most) {
+  const all = secret.reduce((total, value) => total + value, 0);
+  if (secret.length === 1) return 1;
+  if (secret.length > 2) return all > secret.length ? 2 : 1;
+  return [1, 2, 3, 4].filter(value => all - value > 0 && all - value <= most).length;
 }
 
 // Who has sent anything for this period.
@@ -207,7 +242,7 @@ export function reporting(h, id, period) {
   return members(h, id, period).ids.map(kid => {
     const o = h.orgs.get(kid), facts = [...o.figures.values()].flatMap(list => [...list].filter(([p]) => span(p)[0] >= at && end(p) <= till).map(([, fact]) => fact));
     const under = facts.length ? [] : reporting(h, kid, period);
-    return { id: kid, name: o.name, state: facts.some(f => f.draft) ? 'draft' : facts.length || under.some(x => x.state !== 'waiting') ? 'reported' : 'waiting' };
+    return { id: kid, name: o.name, state: facts.some(f => f.draft) ? 'draft' : facts.length || under.length && under.every(x => ['reported', 'draft'].includes(x.state)) ? 'reported' : under.some(x => x.state !== 'waiting') ? 'partly' : 'waiting' };
   });
 }
 
@@ -218,7 +253,7 @@ export function periods(h, step) {
     const [at, months] = span(p);
     if (months <= size) { from = Math.min(from, at); to = Math.max(to, at + months); }
   }
-  for (let at = Math.floor(from / size) * size; at < to && list.length < 600; at += size) list.push(written(at, size));
+  for (let at = Math.max(Math.floor(from / size), Math.ceil(to / size) - 600) * size; at < to && list.length < 600; at += size) list.push(written(at, size));
   return list;
 }
 export const stepsIn = h => Object.keys(STEPS).filter(step => periods(h, step).length);

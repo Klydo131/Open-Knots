@@ -116,3 +116,55 @@ test('a large history stays quick', () => {
   periods(h, 'quarter').forEach(p => breakdown(h, 'union', 'baptism', p));
   assert.ok(performance.now() - start < 5000);
 });
+
+const B = ['Period', 'Organization', 'Parent', 'Baptisms'], M = ['Period', 'Organization', 'Parent', 'Membership'];
+const total = (h, id, measure, period) => { const x = valueOf(h, id, measure, period); return [x.value, x.complete]; };
+test('a year with gaps, moves or mixed report lengths is never called complete or cut short', () => {
+  const moved = buildHistory([file('a', 1, B, ['2025 Q1', 'A', 'Old', 100], ['2025 Q3', 'A', 'New', 100], ['2025 Q4', 'A', 'New', 100], ...[1, 2, 3, 4].map(q => ['2025 Q' + q, 'B', 'Old', 10]))]);
+  assert.deepEqual(total(moved, 'old', 'baptism', '2025'), [140, false]);
+  const mixed = buildHistory([file('a', 1, B, ...['A', 'B', 'C'].map(x => ['2025', x, 'U', 100]), ...[1, 2, 3, 4].map(q => ['2025 Q' + q, 'D', 'U', 10]), ['2024', 'E', 'U', 9])]);
+  assert.deepEqual(total(mixed, 'u', 'baptism', '2025'), [340, false]);
+  assert.equal(valueOf(mixed, 'u', 'baptism', '2025').note, '4 of 5 reported');
+  const own = buildHistory([file('a', 1, ['Period', 'Organization', 'Parent', 'Membership', 'Baptisms'], ['2026 Q1', 'U', null, 1000, null], ['2026 Q2', 'U', null, 1010, null], ['2026 Q1', 'A', 'U', 100, 1], ['2026 Q2', 'A', 'U', 101, 1], ['2026 Q2', 'B', 'U', null, 1])]);
+  assert.equal(valueOf(own, 'u', 'membership', '2026').value, 1010);
+  const born = buildHistory([file('a', 1, B, ['2025 Q1', 'A', 'Old', 10], ['2025 Q2', 'A', 'Old', 10], ['2025 Q3', 'A', 'New', 10], ['2025 Q4', 'A', 'New', 10])]);
+  assert.match(valueOf(born, 'new', 'baptism', '2025').note, /before it began/);
+});
+test('an organization that closed is not carried forward or waited for', () => {
+  const h = buildHistory([file('a', 1, ['Period', 'Organization', 'Parent', 'Status', 'Membership'], ['2025 Q4', 'North', 'U', null, 1000], ['2025 Q4', 'South', 'U', null, 500], ['2026 Q1', 'North', 'U', 'Closed', null], ['2026 Q1', 'North East', 'U', null, 600], ['2026 Q1', 'North West', 'U', null, 410], ['2026 Q1', 'South', 'U', null, 505])]);
+  assert.deepEqual(total(h, 'u', 'membership', '2026 Q1'), [1515, true]);
+  assert.deepEqual(total(h, 'u', 'membership', '2025 Q4'), [1500, true]);
+  assert.ok(!reporting(h, 'u', '2026 Q1').some(x => x.name === 'North'));
+});
+test('two organizations with one name, unclear thousands and unclear dates are pointed out', () => {
+  const h = buildHistory([file('n', 1, B, ['2026 Q1', 'Bethel', 'North', 10]), file('s', 2, B, ['2026 Q1', 'Bethel', 'South', 7]), file('t', 3, [...B, 'Reported'], ['2026 Q1', 'X', 'North', '12.000', '10/06/2026'])]);
+  const said = h.issues.map(i => i.text).join('\n');
+  for (const part of [/“Bethel” is under both North and South/, /“12.000” can be read two ways/, /“10\/06\/2026”/]) assert.match(said, part);
+  assert.equal(valueOf(h, 'x', 'baptism', '2026 Q1'), null);
+});
+test('a parent that older rows leave out is taken from the first row that has one', () => {
+  const h = buildHistory([file('a', 1, B, ['2021', 'A', null, 5], ['2023', 'A', 'U', 6], ['2021', 'B', 'U', 7], ['2023', 'B', 'U', 8])]);
+  assert.deepEqual(total(h, 'u', 'baptism', '2021'), [12, true]);
+  assert.match(h.issues[0].text, /no parent before 2023/);
+});
+test('a yearly row does not invent moves between unions', () => {
+  const h = buildHistory([file('a', 1, B, ['2025', 'A', 'New', 40], ['2025 Q1', 'A', 'Old', 10], ['2025 Q3', 'A', 'New', 10])]);
+  assert.deepEqual(h.moves.map(m => [m.period, m.from, m.to]), [['2025 Q3', 'old', 'new']]);
+});
+test('a hidden count cannot be worked out from the rest of the view', () => {
+  const view = (...counts) => breakdown(buildHistory([file('a', 1, B, ...counts.map((n, i) => ['2026 Q1', 'F' + i, 'U', n]))]), 'u', 'baptism', '2026 Q1').rows.map(row => row.value);
+  assert.deepEqual(view(1, 1, 40), [null, null, null]);
+  assert.deepEqual(view(4, 20, 20, 45), [null, null, null, 45]);
+  assert.deepEqual(view(3, 20, 40), [null, null, 40]);
+  const h = buildHistory([file('a', 1, M, ['2026 Q1', 'A', 'U', 3], ['2026 Q1', 'B', 'U', 200], ['2026 Q1', 'C', 'U', 300], ['2026 Q2', 'B', 'U', 205], ['2026 Q2', 'C', 'U', 300])]);
+  assert.deepEqual(breakdown(h, 'u', 'membership', '2026 Q2').rows.map(row => row.value), [null, null, 300]);
+});
+test('gaps deeper down and totals that disagree are said plainly', () => {
+  const h = buildHistory([file('a', 1, ['Period', 'Organization', 'Parent', 'Baptisms'], ...['F', 'G'].flatMap(f => [1, 2, 3].map(n => ['2026 Q1', f + n, f, 10])), ['2026 Q1', 'F', 'U', null], ['2026 Q1', 'G', 'U', null], ['2026 Q2', 'F1', 'F', 10], ...[1, 2, 3].map(n => ['2026 Q2', 'G' + n, 'G', 10]))]);
+  assert.equal(valueOf(h, 'u', 'baptism', '2026 Q2').note, '1 of 2 complete');
+  assert.equal(reporting(h, 'u', '2026 Q2').find(x => x.name === 'F').state, 'partly');
+  const own = buildHistory([file('a', 1, B, ['2026 Q1', 'U', null, 50], ['2026 Q1', 'A', 'U', 20], ['2026 Q1', 'B', 'U', 25])]);
+  assert.equal(breakdown(own, 'u', 'baptism', '2026 Q1').adds, 45);
+  const old = buildHistory([file('a', 1, B, ['1926-07', 'A', 'U', 5], ['2026-07', 'A', 'U', 6])]);
+  assert.equal(periods(old, 'month').at(-1), '2026-07');
+});

@@ -2,7 +2,7 @@
 // The folder is only read. Nothing is copied into the browser except which folder it was.
 import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, members, breakdown, reporting, comparison, movesOf, changesBetween, periods, periodName, shift, span,
   stepsIn, topOrgs, parentOf, hasMembers, measuresOf, tooSmall, say, historyTable, membersTable, sampleFiles } from './history.mjs';
-import { parseDelimited, cellValue, toCsv } from './table.mjs';
+import { parseDelimited, toCsv } from './table.mjs';
 import { readWorkbook } from './office.mjs';
 import { readKey, writeKey } from './store.mjs';
 import { calm, svg, makeWorld, shownValue } from './world.mjs';
@@ -31,7 +31,7 @@ async function readSource(file) {
     throw error;
   }
   const [head, ...rows] = parseDelimited(text);
-  return [{ name: 'CSV', columns: head.map(cell => cell.trim()), rows: rows.map(row => row.map(cellValue)) }];
+  return [{ name: 'CSV', columns: head.map(cell => cell.trim()), rows: rows.map(row => row.map(cell => cell.trim() === '' ? null : cell)) }];
 }
 // Every mission can have its own folder inside the shared one.
 async function* walk(folder, path = '', depth = 0) {
@@ -67,7 +67,7 @@ function rebuild() {
 }
 // Keeps what is on screen when the data changes, and picks a sensible start.
 function settle() {
-  if (!history.orgs.size) return;
+  if (!history.facts) return;
   const newest = () => { const list = periods(history, at.step); return list.findLast(p => Object.keys(history.measures).some(m => valueOf(history, at.org, m, p))) ?? list.at(-1); };
   const steps = stepsIn(history), wasLast = !at.period || at.period === at.last;
   // The union that is reported on now comes before one that has ended.
@@ -168,9 +168,10 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
 
 // What the headline number is, in words.
 function facts() {
-  const { total, before } = breakdown(history, at.org, at.measure, at.period), notes = [];
+  const { total, before, adds } = breakdown(history, at.org, at.measure, at.period), notes = [];
   if (total?.note) notes.push(total.note[0].toUpperCase() + total.note.slice(1));
   if (total?.draft) notes.push('Includes draft figures');
+  if (adds !== null) notes.push('Its own report. The organizations in it add up to ' + say(adds));
   if (before && total && total.basis !== 'reported') notes.push('Before ' + history.orgs.get(at.org).name + ' began. The organizations in it now are added together');
   return { value: total?.value ?? null, words: !total ? 'No report' : total.hidden ? 'Under 5' : say(total.value), compare: total ? comparison(history, at.org, at.measure, at.period) : '', notes };
 }
@@ -187,7 +188,8 @@ function picture(period = at.period) {
   const was = at.period;
   at.period = period;
   const view = breakdown(history, at.org, at.measure, period), states = new Map(reporting(history, at.org, period).map(x => [x.id, x.state])), now = Date.now() < freshUntil && period === at.last;
-  const rows = view.rows.map(row => ({ ...row, state: states.get(row.id), opens: hasMembers(history, row.id), fresh: now && fresh.has(row.id), compare: row.value === null ? '' : comparison(history, row.id, at.measure, period) }));
+  const secret = new Set(breakdown(history, at.org, at.measure, shift(period, -12)).rows.filter(row => row.hidden).map(row => row.id));
+  const rows = view.rows.map(row => ({ ...row, state: states.get(row.id), opens: hasMembers(history, row.id), fresh: now && fresh.has(row.id), compare: row.value === null || secret.has(row.id) ? '' : comparison(history, row.id, at.measure, period) }));
   const result = { ...facts(), name: history.orgs.get(at.org).name, label: history.measures[at.measure].label, period: periodName(period), most: largest(), loose: view.before,
     rows: rows.length > MOST ? rows.sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, MOST) : rows, caption: movesOf(history, at.org).filter(move => move.period === period).map(move => move.text).join(' ') };
   at.period = was;
@@ -239,7 +241,7 @@ export function board(ui) {
   if (source?.kind === 'folder' && source.state === 'paused') return [top(), card(element('h2', '', 'Your folder is waiting'),
     text('The browser asks again before it reads “' + source.name + '”. Choose “Allow on every visit” if it offers that.'),
     toolbar(button('Resume', async () => { if (await source.handle.requestPermission({ mode: 'read' }) === 'granted') { await look(); keepLooking(); redraw(); } }, true), ...choose.slice(0, -2).map(node => { node.className = 'action'; node.textContent = 'Connect another folder'; return node; }), button('Forget this folder', async () => { begin(null); await remember(); redraw(); })))];
-  if (!history?.orgs.size) return [top(), card(element('h2', '', source ? 'No figures yet' : 'Start with one shared folder'),
+  if (!history?.facts) return [top(), card(element('h2', '', source ? 'No figures yet' : 'Start with one shared folder'),
     element('ol', 'board-steps',
       element('li', '', 'Make one folder in Google Drive, OneDrive or Dropbox that syncs to this computer. Give every mission or conference its own folder inside it.'),
       element('li', '', 'Each one saves its figures there as Excel or CSV. Use the template, or the columns you already have, as long as there is a Period and an Organization column.'),
@@ -288,17 +290,18 @@ export function board(ui) {
     more.textContent = view.rows.length > MOST ? 'The ' + MOST + ' largest of ' + view.rows.length + ' are drawn above. All of them are here.' : '';
     fields.replaceChildren(view.rows.length ? table(['Organization', periodName(at.period), periodName(then), 'Report'], view.rows.map(row => [
       hasMembers(h, row.id) ? button(row.name, () => go(row.id)) : row.name, shownValue(row), old.has(row.id) ? shownValue(old.get(row.id)).replace('Not in yet', 'No report') : 'No report',
-      { reported: 'In', draft: 'In, draft', waiting: 'Not in yet' }[states.get(row.id)]]), true) : text('No organization belonged here in ' + periodName(at.period) + '.'));
+      { reported: 'In', draft: 'In, draft', partly: 'Partly in', waiting: 'Not in yet' }[states.get(row.id)]]), true) : text('No organization belonged here in ' + periodName(at.period) + '.'));
   }
   const waiting = reporting(h, at.org, at.last).filter(x => x.state === 'waiting');
   const line = element('p', 'board-source', element('span', source.state === 'live' ? 'dot live' : 'dot'),
     source.kind === 'sample' ? 'Sample data. Every figure is fictional.' : source.kind === 'files' ? source.name + ' open in this tab. Connect a folder to keep it live.' :
       source.state === 'gone' ? (source.error || 'The folder “' + source.name + '” cannot be reached.') + ' The last figures stay on screen.' : 'Live from “' + source.name + '”, ' + files.size + (files.size === 1 ? ' file. ' : ' files. '),
     element('span', 'board-checked', source.kind === 'folder' ? ' ' + checkedText() : ''));
+  const faults = [...files.values()].filter(file => file.error).length + h.issues.length;
   const page = [
     top(button('Show on screen', () => showScreen(ui), true),
       button('Use in Builder', () => { takeTables([historyTable(h, at.org, at.measure, at.step), ...(ring ? [membersTable(h, at.org, at.shown, at.period)] : [])]); ui.navigate('builder'); })),
-    element('div', 'board-line', line, toolbar(...(source.kind === 'sample' && !source.done ? [button('Add the last sample report', () => sample(true))] : []), ...choose.map(node => { node.classList.remove('primary'); return node; }))),
+    element('div', 'board-line', line, ...(faults ? [button(faults + (faults === 1 ? ' thing needs' : ' things need') + ' attention', () => { const list = document.querySelector('.board-issues'); list.open = true; list.scrollIntoView({ block: 'center' }); list.firstChild.focus(); })] : []), toolbar(...(source.kind === 'sample' && !source.done ? [button('Add the last sample report', () => sample(true))] : []), ...choose.map(node => { node.classList.remove('primary'); return node; }))),
     element('div', 'scopebar',
       ...(tops.length > 1 && !up ? [select('Organization', tops.map(id => [id, h.orgs.get(id).name]), at.org, go)] : []),
       ...(up ? [element('div', 'field', 'Inside ' + h.orgs.get(up).name, button('Back to ' + h.orgs.get(up).name, () => go(up)))] : []),
@@ -311,7 +314,7 @@ export function board(ui) {
       ...(ring ? [card(element('h2', '', 'Side by side'), fields, more, text('Counts of 1 to 4 are hidden, with one more so they cannot be worked out from the total.', 'hint'))] : [])),
     element('div', 'board-grid',
       card(element('h2', '', 'What is happening'),
-        ...(waiting.length ? [text('Not in yet for ' + periodName(at.last) + ': ' + waiting.map(x => x.name).join(', ') + '.')] : ring ? [text('Every report for ' + periodName(at.last) + ' is in.')] : []),
+        ...(waiting.length ? [text('Not in yet for ' + periodName(at.last) + ': ' + waiting.map(x => x.name).join(', ') + '.'), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text('Every report for ' + periodName(at.last) + ' is in.')] : []),
         ...(news.length ? [element('ul', 'board-news', ...news.slice(0, 8).map(item => element('li', '', element('time', '', clock.format(item.time)), ' ' + item.text + '.')))] : [text(source.kind === 'folder' ? 'New and changed reports are listed here while this board is open.' : 'Changes are listed here when a report arrives.', 'hint')]),
         ...movesOf(h, at.org).map(move => text(periodName(move.period) + ': ' + move.text))),
       card(element('h2', '', 'On the big screen'), text('Choose what the screen goes through.'),
@@ -327,10 +330,10 @@ export function board(ui) {
 
   function problems() {
     const broken = [...files].filter(([, file]) => file.error).map(([name, file]) => [name, file.error]), all = [...broken, ...(history?.issues ?? []).map(x => [x.file, x.text])];
-    return all.length ? [element('details', 'tool', element('summary', '', 'Needs attention (' + all.length + (all.length >= 200 ? '+' : '') + ')'), table(['File', 'What to fix'], all, true))] : [];
+    return all.length ? [element('details', 'tool board-issues', element('summary', '', 'Needs attention (' + all.length + (all.length >= 200 ? '+' : '') + ')'), table(['File', 'What to fix'], all, true))] : [];
   }
   function corrections() {
-    const found = history.corrections.filter(c => c.org === at.org || members(history, at.org, c.period).ids.includes(c.org)), cell = (c, value) => tooSmall(history, c.measure, value) ? 'Under 5' : say(value);
+    const found = history.corrections.filter(c => c.org === at.org || members(history, at.org, c.period).ids.includes(c.org)), cell = (c, value) => tooSmall(history, c.measure, value) ? 'Under 5' : c.org !== at.org && breakdown(history, at.org, c.measure, c.period).rows.some(row => row.id === c.org && row.hidden) ? 'Hidden' : say(value);
     return found.length ? [element('details', 'tool', element('summary', '', 'Corrected figures (' + found.length + ')'), text('A later report replaced these. Where the reports carry no Reported date, the file saved last counts.'),
       table(['Figure', 'Was', 'Now', 'Corrected by'], found.slice(0, 100).map(c => [history.orgs.get(c.org).name + ', ' + history.measures[c.measure].label + ', ' + periodName(c.period), cell(c, c.was), cell(c, c.now), c.file]), true))] : [];
   }
@@ -364,7 +367,7 @@ function showScreen({ element, action, status }) {
   }
   function paint(justIn) {
     clearInterval(moving); moving = 0; world.quiet();
-    if (!history?.orgs.size) return player.close();
+    if (!history?.facts) return player.close();
     settle();
     let list = scenes();
     // A new report takes the screen at once, on the first chosen measure that it changed.

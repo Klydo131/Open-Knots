@@ -18,6 +18,7 @@ Church membership records show a person's religious affiliation. The Data Privac
 | Exports | Stakeholder CSV, PNG, PDF and PowerPoint slides | Files the operator saves | Anyone who receives them |
 | Review snapshots | Quarterly totals for one organization, with counts of 1 to 4 refused | The local server's memory for 15 minutes | Holders of the viewer, reviewer or owner code on the same computer |
 | Builder presentations | Tables, words, pictures and video the operator adds, including figures copied from Studio | Browser storage until replaced or cleared; a saved copy that can no longer be read is set aside there until the operator deletes it, with a request to the browser not to clear it by itself; a file in a cloud folder if chosen; connected Excel and PowerPoint files if chosen | Anyone using this browser profile, and anyone with access to that file |
+| Union board | Totals that organizations save in one shared folder: period, organization, parent, status and counts | The folder the operator connects; the tab's memory while the board is open. The browser remembers which folder it was, not the figures | Anyone who can open the folder or see the screen |
 | Directory map | Public office and institution records from Adventist OrgMast | Server memory, 60 seconds | Anyone using the app. No member data is sent out. |
 
 ## 2. Data privacy principles
@@ -31,6 +32,7 @@ Church membership records show a person's religious affiliation. The Data Privac
 | Risk | Current measure in the app | Gap to close before real data |
 | --- | --- | --- |
 | Small counts point to one person | Studio hides counts of 1 to 4 and withholds the monthly breakdown; review snapshots refuse them | Stakeholder CSV exports do not apply this rule. Overlapping tables can reveal hidden cells, and rounding protects better than hiding against that ([UK guidance](https://analysisfunction.civilservice.gov.uk/policy-store/sdc-for-tables-produced-from-administrative-data/)). |
+| A big screen or shared folder shows too much | The board hides counts of 1 to 4 and one more figure beside a single hidden one. It only reads the folder | The files hold the real small counts, so folder access must be limited. Comparing views over time can still reveal a hidden count. Use totals for whole fields on a public screen |
 | Anyone at the computer sees everything | The server listens only on 127.0.0.1 and refuses cross-site requests | No sign-in, roles or per-organization separation in the editor |
 | Backup and export files are copied or lost | Backups are only created when the operator asks; imported reports are not kept in browser storage. Builder presentations are saved in the browser, and in a cloud folder or connected file only if the operator chooses one | No encryption of backup files, saved presentations or cloud copies; retention and deletion rules are up to the organization |
 | Approvals cannot be traced to a person | The history records each step with a time | No named approver or tamper-evident audit trail |
@@ -50,3 +52,4 @@ Church membership records show a person's religious affiliation. The Data Privac
 | --- | --- | --- | --- |
 | 2026-12-21 | Nothing is kept in browser storage | Builder presentations are; imported reports are not | Builder was added with automatic saving |
 | 2026-12-22 | Files are read once and written on request | Files the operator connects are read again when they change and rewritten after edits | Connected Excel, CSV and PowerPoint files were added. Whoever can open such a file, or its synced folder, sees its figures |
+| 2026-12-22 | Imported reports are read only from files the operator opens | The Union board also reads every report in a folder the operator connects, while the board is open | The Union board was added |

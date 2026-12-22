@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_LOCKED_BYTES, lock, lockedParts, unlock } from '../web/lock.mjs';
+import { MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockedParts, unlock, unlockWith } from '../web/lock.mjs';
 import { MAX_SESSION_BYTES } from '../web/model.mjs';
 
 const WORDS = 'mangga ulan Niño bangka', open = async (file, password) => unlock(lockedParts(file), password);
@@ -38,4 +38,13 @@ test('the largest backup still fits when locked', async () => {
   const text = 'x'.repeat(MAX_SESSION_BYTES), file = await lock(text, WORDS);
   assert.ok(file.length <= MAX_LOCKED_BYTES);
   assert.equal(await open(file, WORDS), text);
+});
+test('one key saves many times, opens on another computer with the password, and cannot be read out', async () => {
+  const here = await keyFor(WORDS), [one, two] = [await lockWith(here, 'first'), await lockWith(here, 'first')];
+  assert.notEqual(JSON.parse(one).iv, JSON.parse(two).iv, 'the same start value twice would weaken both files');
+  assert.equal(await open(two, WORDS), 'first');
+  assert.equal(await unlockWith(here, lockedParts(one)), 'first');
+  await assert.rejects(crypto.subtle.exportKey('raw', here.key));
+  await assert.rejects(unlockWith(await keyFor('another long password'), lockedParts(one)), /password is wrong/);
+  assert.throws(() => lockedParts(one.slice(0, -20)), /damaged/, 'a file that was cut off');
 });

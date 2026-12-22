@@ -8,6 +8,7 @@ import { themes } from './slides.mjs';
 import { icon } from './icons.mjs';
 import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
 import { keyAction, stepIndex } from './story.mjs';
+import { MIN_PASSWORD, keyFor, lockWith, lockedParts, sameSalt, unlockWith } from './lock.mjs';
 
 let project = sampleProject(), step = 'slides', slideAt = 0, tableAt = 0, chosen = null, pageAt = 0;
 let past = [], ahead = [], lastEdit = null;
@@ -46,6 +47,8 @@ document.addEventListener('keydown', event => {
   if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
 });
 
+// A locked file is a third larger than what is in it.
+const MAX_LOCKED = MAX_PROJECT * 4 / 3 + 1000;
 // Saving. Each change goes to this browser within half a second, then to every connected file.
 let damaged = null; // A saved copy that could not be opened.
 let owner = false, unsaved = false, localSaved = '', localTimer, keeps = null, announce = () => {};
@@ -74,18 +77,18 @@ async function keepLocal() {
 }
 // Only the tab that owns the saved copy may change what it is connected to.
 const storeLinks = async () => { if (owner) await writeKey('links', links).catch(() => {}); };
-const storeOut = async (kind, target) => owner && writeKey(kind, target ? { handle: target.handle, seen: target.seen } : null);
+const storeOut = async (kind, target) => owner && writeKey(kind, target ? { handle: target.handle, seen: target.seen, ...(target.lock && { lock: target.lock }) } : null);
 async function keepFile(kind, force = false) {
   const target = out[kind];
   if (!target) return;
   clearTimeout(target.timer);
   if (target.busy || (!force && ['ask', 'conflict'].includes(target.state))) return;
-  const saving = project;
+  const saving = project, { lock } = target;
   target.busy = true;
   try {
-    target.state = await writeFile(target, await MAKE[kind](saving), force) ? 'saved' : 'conflict';
+    target.state = await writeFile(target, lock ? await lockWith(lock, MAKE[kind](saving)) : await MAKE[kind](saving), force) ? 'saved' : 'conflict';
     target.time = clock();
-    if (saving === project) target.waiting = false;
+    if (saving === project && lock === target.lock) target.waiting = false;
     if (target === out[kind]) await storeOut(kind, target);
   } catch (error) { target.state = error.name === 'NotAllowedError' ? 'ask' : 'failed'; }
   target.busy = false;
@@ -463,6 +466,36 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   };
   const replacing = 'This replaces the presentation that is open now. Save it first if you want to keep it. Continue?';
   const saveFile = () => download(fileName('.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
+  // Two boxes for a new password. The key is made once, so saving later does not ask again.
+  function newPassword() {
+    const [first, again] = [0, 1].map(() => Object.assign(element('input', 'action'), { type: 'password', autocomplete: 'new-password', spellcheck: false }));
+    const boxes = element('div', 'locks', element('div', 'pair', field('Password', first), field('The same password again', again)),
+      text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. If you forget the password, the file cannot be opened by anyone.', 'hint'));
+    return { boxes, first, key: async () => { if (first.value !== again.value) throw new Error('The two passwords are not the same.'); return keyFor(first.value); } };
+  }
+  const saveLocked = () => {
+    const secret = newPassword();
+    ask('Save a locked project', 'Save locked project', async () => {
+      const lock = await secret.key(), plain = saveProject(project), locked = await lockWith(lock, plain);
+      // Opened once before it is handed over, because a file that does not open is worse than none.
+      if (await unlockWith(lock, lockedParts(locked)) !== plain) throw new Error('The project could not be locked. Try again.');
+      download(fileName('-locked.open-knots.json'), new Blob([locked], { type: 'application/json' }));
+      status('Locked project saved. Keep the password somewhere safe and apart from the file.');
+    }, secret.boxes);
+  };
+  // Opens a project file and asks for its password when it has one. "use" gets the project, and the key when it was locked.
+  async function readProject(file, use, known) {
+    if (file.size > MAX_LOCKED) throw new Error('This project file is too large.');
+    const words = await file.text(), parts = lockedParts(words);
+    if (!parts && file.size > MAX_PROJECT) throw new Error('This project file is too large.');
+    if (!parts) return use(openProject(words));
+    if (known && sameSalt(known.salt, parts.salt)) { const open = await unlockWith(known, parts).catch(() => null); if (open !== null) return use(openProject(open), known); }
+    const secret = Object.assign(element('input', 'action'), { type: 'password', autocomplete: 'off', spellcheck: false });
+    ask('This presentation is locked', 'Open', async () => {
+      const lock = await keyFor(secret.value, parts.salt);
+      use(openProject(await unlockWith(lock, parts)), lock);
+    }, field('Password of ' + file.name, secret));
+  }
   const kinds = [{ description: 'Open Knots presentation', accept: { 'application/json': ['.json'] } }];
   // Closing the file window is a choice, not an error.
   const picking = async open => { try { return await open(); } catch (error) { if (error.name === 'AbortError') return null; throw error; } };
@@ -538,8 +571,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   const openOutside = async handle => {
     if (/\.pptx$/i.test(handle.name)) await readDeck(await handle.getFile());
     else if (/\.json$/i.test(handle.name)) {
-      const next = openProject(await (await handle.getFile()).text());
-      if (confirm(replacing)) { replaceProject(next); redraw(); }
+      await readProject(await handle.getFile(), next => { if (confirm(replacing)) { replaceProject(next); redraw(); } });
     } else { const notes = await connectFile(handle); step = 'data'; redraw(); status(notes); }
   };
   if (arrived.length) queueMicrotask(attempt(async () => { const faults = [];
@@ -571,19 +603,25 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   }
   async function openCloudFile(target, state = 'saved') {
     const file = await target.handle.getFile();
-    if (file.size > MAX_PROJECT) throw new Error('This project file is too large.');
-    replaceProject(openProject(await file.text()), { handle: target.handle, seen: file.lastModified, state, time: clock() });
-    redraw();
+    // A copy that was locked here stays locked, whatever was put in its place.
+    await readProject(file, (next, lock = target.lock) => { replaceProject(next, { handle: target.handle, seen: file.lastModified, state, time: clock(), lock });
+      if (lock) { out.cloud.waiting = true; laterFile('cloud'); }
+      redraw(); }, target.lock);
   }
   announce = () => {
     const parts = [iconed(element('span', 'saved', localSaved || 'Your work saves on this computer as you go.'), 'save')];
     if (keeps === false && !out.cloud) parts.push(element('span', 'warn', 'This browser may clear it if the disk gets full. Install the app or keep a cloud copy.'));
-    if (!cloudSupported()) parts.push(element('span', '', 'Cloud copy: use Save project and put the file in your Google Drive, OneDrive or Dropbox folder. Chrome and Edge can do this by themselves.'));
-    else if (!out.cloud) parts.push(button('Keep a cloud copy', async () => {
-      const handle = await picking(() => showSaveFilePicker({ suggestedName: fileName('.open-knots.json'), types: kinds }));
-      if (!handle) return;
-      connectOut('cloud', { handle, state: 'saved', waiting: true });
-      await keepFile('cloud', true);
+    if (!cloudSupported()) parts.push(element('span', '', 'Cloud copy: use File, Save locked project and put the file in your Google Drive, OneDrive or Dropbox folder. Chrome and Edge can do this by themselves.'));
+    else if (!out.cloud) parts.push(button('Keep a cloud copy', () => {
+      const secret = newPassword(), locking = check('Lock it with a password, so that only people who know it can open it', on => { secret.boxes.hidden = !on; });
+      locking.firstChild.checked = true;
+      ask('Keep a cloud copy', 'Choose where', async () => {
+        const lock = locking.firstChild.checked ? await secret.key() : undefined;
+        const handle = await picking(() => showSaveFilePicker({ suggestedName: fileName('.open-knots.json'), types: kinds }));
+        if (!handle) return false;
+        connectOut('cloud', { handle, state: 'saved', waiting: true, lock });
+        keepFile('cloud', true);
+      }, text('Pick a place in your Google Drive, OneDrive or Dropbox folder. Each change is saved there by itself.', 'hint'), locking, secret.boxes);
     }), button('Open cloud copy', async () => {
       const picked = await picking(() => showOpenFilePicker({ types: kinds }));
       if (!picked) return;
@@ -594,11 +632,18 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     }), element('span', '', 'Pick your Google Drive, OneDrive or Dropbox folder.'));
     else {
       const { cloud } = out, { name } = cloud.handle;
-      parts.push(element('span', '', { saved: cloud.waiting ? 'Cloud copy: saving to ' + name + '…' : 'Cloud copy: saved to ' + name + (cloud.time ? ' at ' + cloud.time : ''),
+      parts.push(element('span', '', { saved: cloud.waiting ? 'Cloud copy: saving to ' + name + '…' : (cloud.lock ? 'Locked cloud' : 'Cloud') + ' copy: saved to ' + name + (cloud.time ? ' at ' + cloud.time : ''),
         ask: 'Cloud copy is paused until you allow it again.', failed: 'Cloud copy could not be saved. It will try again.',
         conflict: name + ' was changed somewhere else. Your work here is safe on this computer.' }[cloud.state]));
       if (cloud.state === 'ask') parts.push(button('Resume cloud copy', () => resume('cloud')));
       if (cloud.state === 'conflict') parts.push(button('Open the other version', () => confirm(replacing) && openCloudFile(cloud)), button('Keep mine', () => keepFile('cloud', true)));
+      if (['saved', 'failed'].includes(cloud.state)) parts.push(button(cloud.lock ? 'Change password' : 'Lock cloud copy', () => {
+        const secret = newPassword();
+        ask(cloud.lock ? 'Change the password' : 'Lock the cloud copy', cloud.lock ? 'Change password' : 'Lock cloud copy', async () => {
+          cloud.lock = await secret.key(); cloud.waiting = true;
+          keepFile('cloud');
+        }, text('Your cloud service may keep older versions of this file, ' + (cloud.lock ? 'which still open with the old password.' : 'which anyone with access can still read. Delete them there.'), 'callout'), secret.boxes);
+      }));
       parts.push(button('Stop cloud copy', () => { connectOut('cloud', null); announce(); }));
     }
     for (const kind of ['xlsx', 'pptx']) if (out[kind] && out[kind].state !== 'saved') parts.push(element('span', 'warn', outNote(kind)), ...outButtons(kind));
@@ -619,11 +664,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   title.value = project.title; title.maxLength = 80; title.spellcheck = false;
   title.oninput = () => { edit({ title: title.value }, 'title'); changed(); };
   const openFile = pickFile('Open project', '.json,application/json', async file => {
-    if (file.size > MAX_PROJECT) throw new Error('This project file is too large.');
-    const next = openProject(await file.text());
-    if (!confirm(replacing)) return;
-    replaceProject(next);
-    redraw();
+    await readProject(file, next => { if (confirm(replacing)) { replaceProject(next); redraw(); } });
   });
   iconed(openFile.lastChild, 'folder-open');
   const openPowerPoint = pickFile('Open PowerPoint', '.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation', readDeck);
@@ -637,7 +678,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   const top = element('div', 'builder-bar', element('h1', 'visually-hidden', 'Builder'),
     element('div', 'bar-start', menu('File', 'file-text',
       iconed(button('New presentation', () => { if (confirm(replacing)) { replaceProject(sampleProject()); redraw(); } }), 'file-plus-2'),
-      openFile, openPowerPoint, iconed(button('Save project', saveFile), 'save')), title), steps,
+      openFile, openPowerPoint, iconed(button('Save project', saveFile), 'save'), iconed(button('Save locked project', saveLocked), 'save')), title), steps,
     element('div', 'bar-end', undo, redo, iconed(action('Present', present, true), 'play')));
 
   const saveCopy = () => download(fileName('-before-' + new Date().toLocaleDateString('en-CA') + '.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));

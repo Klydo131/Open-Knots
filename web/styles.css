@@ -476,6 +476,7 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .ask::backdrop { background:#14142b80; }
 .ask input.action,.ask select { width:100%; min-width:0; }
 .ask .pair { align-items:end; }
+.locks .hint { margin:12px 0 0; }
 .connection { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:0; font-size:13px; color:var(--muted); }
 .connections { display:grid; gap:6px; }
 .builder-bar~.card,.ways~.card { margin-bottom:14px; }

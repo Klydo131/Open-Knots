@@ -1,7 +1,14 @@
 // A small form over the page, and the two boxes for a new password. Used wherever a file is locked.
-import { MIN_PASSWORD, keyFor } from './lock.mjs';
+import { MIN_PASSWORD, keyFor, madePassword, tooEasy } from './lock.mjs';
 
 export const passwordBox = (element, complete) => Object.assign(element('input', 'action'), { type: 'password', autocomplete: complete, spellcheck: false });
+
+// Shows what was typed, so a wrong letter can be found.
+export function showBox(element, ...boxes) {
+  const tick = Object.assign(element('input'), { type: 'checkbox' });
+  tick.onchange = () => { for (const box of boxes) box.type = tick.checked ? 'text' : 'password'; };
+  return element('label', 'check', tick, 'Show password');
+}
 
 // Errors appear inside the form, because the page behind cannot be read.
 export function ask({ element, action, toolbar }, title, label, submit, ...content) {
@@ -27,8 +34,12 @@ export function ask({ element, action, toolbar }, title, label, submit, ...conte
 // "password" checks the two boxes against each other. "key" also makes the key, so saving later does not ask again.
 export function newPassword({ element, text }) {
   const [first, again] = [0, 1].map(() => passwordBox(element, 'new-password')), field = (label, control) => element('label', 'field', label, control);
-  const boxes = element('div', 'locks', element('div', 'pair', field('Password', first), field('The same password again', again)),
+  const seen = showBox(element, first, again), make = element('button', 'action', 'Make one for me');
+  make.type = 'button';
+  make.onclick = () => { first.value = again.value = madePassword(); seen.firstChild.checked = true; seen.firstChild.onchange(); first.focus(); first.select(); };
+  const boxes = element('div', 'locks', element('div', 'pair', field('Password', first), field('The same password again', again)), element('div', 'toolbar', make, seen),
     text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. If you forget the password, the file cannot be opened by anyone.', 'hint'));
-  const password = () => { if (first.value !== again.value) throw new Error('The two passwords are not the same.'); return first.value; };
-  return { boxes, password, key: async () => keyFor(password()) };
+  const password = () => { if (first.value !== again.value) throw new Error('The two passwords are not the same.'); if (tooEasy(first.value)) throw new Error(tooEasy(first.value)); return first.value; };
+  const clear = () => { first.value = again.value = ''; seen.firstChild.checked = false; seen.firstChild.onchange(); };
+  return { boxes, password, clear, key: async () => keyFor(password()) };
 }

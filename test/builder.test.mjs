@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { parseDelimited, makeTable, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, columnsToRows, move } from '../web/table.mjs';
+import { parseDelimited, makeTable, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move } from '../web/table.mjs';
 import { MAX_ITEMS, sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
 import { makeWorkbook, makePowerPoint, sheetNames } from '../web/office.mjs';
 import { makeDeck } from '../web/story.mjs';
@@ -219,4 +219,14 @@ test('a control character pasted into the Studio title does not damage the Power
   for (const file of Object.values(zip.files)) if (/\.(xml|rels)$/.test(file.name)) {
     assert.doesNotMatch(await file.async('string'), /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/, file.name);
   }
+});
+
+test('one copied column of figures with commas stays one column', () => {
+  assert.deepEqual(makeTable('T', parseDelimited('Members\r\n1,234\r\n950\r\n12,000\r\n')).rows, [[1234], [950], [12000]]);
+  assert.deepEqual(makeTable('T', parseDelimited('Jan,Feb\n1,234\n2,345')).columns, ['Jan', 'Feb']);
+  assert.deepEqual(makeTable('T', parseDelimited('Church\nHope, North\n1,234')).columns, ['Church', 'Column 2']);
+});
+
+test('cells a total leaves out are counted', () => {
+  assert.equal(notNumbers(makeTable('T', [['A', 'B'], ['x', 5], ['x', '₱1,200'], ['y', null], ['y', '1 234']]), 'B'), 2);
 });

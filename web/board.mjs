@@ -8,13 +8,13 @@ import { readKey, writeKey } from './store.mjs';
 import { calm, svg, makeWorld, shownValue } from './world.mjs';
 import { keepPlace, takeTables } from './builder.mjs';
 import { keyAction, stepIndex } from './story.mjs';
-import { LOCKED_REPORT, lockReport, lockedName, openReport } from './lock.mjs';
-import { ask, newPassword, passwordBox } from './ask.mjs';
+import { LOCKED_REPORT, SAMPLE_PASSWORD, lockReport, lockedName, openReport } from './lock.mjs';
+import { ask, newPassword, passwordBox, showBox } from './ask.mjs';
 
 const EVERY = 5000, SCENE = 14000, MOST = () => innerHeight > innerWidth ? 6 : 8;
 const files = new Map(); // path: { sig, when, tables, error, locked }
 const passwords = []; // Typed since the page opened. They are never saved.
-const SAMPLE_PASSWORD = 'mangga ulan bato bangka';
+let typing = ''; // A password being typed stays when a new report redraws the page.
 let source = null; // { kind: 'folder' | 'files' | 'sample', name, handle, state, checked }
 let history = null, news = [], fresh = new Set(), freshUntil = 0;
 let at = { org: '', measure: '', step: '', period: '', shown: [] };
@@ -29,7 +29,7 @@ async function readSource(file) {
     if (file.size > MAX_FILE * 2) throw new Error('This locked file is too large.');
     const inside = await openReport(await file.text(), passwords);
     if (!inside) throw Object.assign(new Error('This report is locked. Type its password on the board.'), { locked: file });
-    return readSource(new File([inside.bytes], inside.name));
+    return Object.assign(await readSource(new File([inside.bytes], inside.name)), { when: Math.min(file.lastModified, inside.when ?? file.lastModified) });
   }
   if (file.size > MAX_FILE) throw new Error('This file is larger than 20 MB.');
   if (/\.xlsx$/i.test(file.name)) {
@@ -54,7 +54,7 @@ async function* walk(folder, path = '', depth = 0) {
 async function take(path, file) {
   const sig = file.size + '|' + file.lastModified, old = files.get(path);
   if (old?.sig === sig) return false;
-  try { files.set(path, { sig, when: file.lastModified, tables: await readSource(file), error: '' }); } catch (error) {
+  try { const tables = await readSource(file); files.set(path, { sig, when: tables.when ?? file.lastModified, tables, error: '' }); } catch (error) {
     if (error.name === 'NotFoundError') throw error;
     // A half-synced or locked file keeps its last good figures and is tried again.
     files.set(path, { when: file.lastModified, tables: [], ...old, sig: error.name === 'NotReadableError' ? '' : sig, error: error.name === 'NotReadableError' ? 'This file is in use. It will be read again.' : error.message, locked: error.locked });
@@ -66,11 +66,16 @@ async function take(path, file) {
 // Opens what a new password can open, and says how many reports that were.
 async function tryPassword(password) {
   if (!password) throw new Error('Type the password first.');
-  const waiting = [...files].filter(([, file]) => file.locked);
-  passwords.unshift(password);
-  for (const [path, file] of waiting) { file.sig = ''; await take(path, file.locked); }
-  const opened = waiting.filter(([path]) => !files.get(path)?.locked).length;
-  if (!opened) { passwords.shift(); throw new Error('This password does not open any of the locked reports.'); }
+  const waiting = [...files].filter(([, file]) => file.locked), mine = source, known = passwords.includes(password);
+  if (!known) passwords.unshift(password);
+  for (const [path, file] of waiting) {
+    file.sig = '';
+    await take(path, file.locked);
+    // Another folder was chosen while this one was being opened.
+    if (mine !== source) { files.delete(path); return 0; }
+  }
+  const opened = waiting.filter(([path]) => files.has(path) && !files.get(path).locked).length;
+  if (!opened) { if (!known) passwords.splice(passwords.indexOf(password), 1); throw new Error('This password does not open any of the locked reports.'); }
   rebuild();
   return opened;
 }
@@ -138,7 +143,7 @@ function keepLooking() {
   timer = setTimeout(async () => { if (onPage() || screen) await look(); if (onPage() || screen) keepLooking(); }, EVERY);
 }
 const remember = () => writeKey('board', source?.kind === 'folder' ? { handle: source.handle, name: source.name, org: at.org, shown: at.shown } : null).catch(() => {});
-function begin(next) { files.clear(); history = null; news = []; fresh = new Set(); at = { org: '', measure: '', step: '', period: '', shown: [] }; source = next; }
+function begin(next) { typing = ''; files.clear(); history = null; news = []; fresh = new Set(); at = { org: '', measure: '', step: '', period: '', shown: [] }; source = next; }
 
 function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
   const all = periods(history, at.step), level = history.measures[at.measure].kind === 'level';
@@ -290,7 +295,7 @@ export function board(ui) {
     if (!/\.(csv|xlsx)$/i.test(file.name)) throw new Error('Choose an Excel (.xlsx) or CSV file.');
     await readSource(file); // A file the board could not read is better found out here.
     ask({ element, action, toolbar }, 'Lock ' + file.name, 'Download locked report', async () => {
-      const bytes = await file.arrayBuffer(), locked = await lockReport(file.name, bytes, secret.password()), back = await openReport(locked, [secret.password()]);
+      const bytes = await file.arrayBuffer(), locked = await lockReport(file.name, bytes, secret.password(), file.lastModified), back = await openReport(locked, [secret.password()]);
       if (back?.bytes.length !== bytes.byteLength) throw new Error('The report could not be locked. Try again.');
       download(lockedName(file.name), new Blob([locked], { type: 'application/json' }));
       status('Locked report downloaded. Put it in the shared folder in place of the open one, and tell the union its password another way, such as by phone.');
@@ -302,12 +307,14 @@ export function board(ui) {
     if (!count) return [];
     const secret = passwordBox(element, 'off'), open = button(count === 1 ? 'Open it' : 'Open them', async () => {
       open.disabled = true;
-      try { const n = await tryPassword(secret.value); redraw(); screen?.paint(true); status(n + (n === 1 ? ' locked report' : ' locked reports') + ' opened.'); } finally { open.disabled = false; }
+      try { const n = await tryPassword(secret.value); if (!n) return; typing = ''; redraw(); screen?.paint(true); status(n + (n === 1 ? ' locked report' : ' locked reports') + ' opened.'); } finally { open.disabled = false; }
     }, true);
+    secret.value = typing;
+    secret.oninput = () => { typing = secret.value; };
     secret.onkeydown = event => { if (event.key === 'Enter') open.click(); };
     const box = card(element('h2', '', count + (count === 1 ? ' report is locked' : ' reports are locked')),
       text((source.kind === 'sample' ? 'This is a sample, so its password is “' + SAMPLE_PASSWORD + '”. ' : '') + 'The password is kept until this page closes and is never saved. Later reports with the same password open by themselves.'),
-      element('label', 'field', 'Password', secret), toolbar(open));
+      element('label', 'field', 'Password', secret), toolbar(open, showBox(element, secret)));
     box.classList.add('board-locked');
     return [box];
   };

@@ -1,4 +1,4 @@
-import { parseDelimited, makeTable, toCsv, toClipboard, sortRows, filterRows, groupRows, columnsToRows, move, cellValue, uniqueName,
+import { parseDelimited, makeTable, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move, cellValue, uniqueName,
   FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS, MAX_CELL } from './table.mjs';
 import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES, MAX_ITEMS,
   LAYOUTS, palette, textItem, dataItem, newId, sampleProject, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
@@ -8,7 +8,7 @@ import { themes } from './slides.mjs';
 import { icon } from './icons.mjs';
 import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
 import { keyAction, stepIndex } from './story.mjs';
-import { ask as askOver, newPassword as passwordBoxes, passwordBox } from './ask.mjs';
+import { ask as askOver, newPassword as passwordBoxes, passwordBox, showBox } from './ask.mjs';
 import { keyFor, lockWith, lockedParts, sameSalt, unlockWith } from './lock.mjs';
 
 let project = sampleProject(), step = 'slides', slideAt = 0, tableAt = 0, chosen = null, pageAt = 0;
@@ -450,6 +450,9 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       else if (given && !back && same(t, given)) { link.seen = link.read; link.state = 'same'; storeLinks(); }
     }
     lastEdit = null; touched();
+    // Show the slide that changed, or the change would go unseen.
+    const at = project.slides.findIndex((s, i) => s !== from.slides[i]);
+    if (at >= 0 && project.slides[slideAt] === from.slides[slideAt]) slideAt = at;
     slideAt = Math.min(slideAt, project.slides.length - 1);
     if (!slide().items.some(x => x.id === chosen)) chosen = null;
     tableAt = Math.max(0, Math.min(tableAt, project.tables.length - 1));
@@ -489,7 +492,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     ask('This presentation is locked', 'Open', async () => {
       const lock = await keyFor(secret.value, parts.salt);
       use(openProject(await unlockWith(lock, parts)), lock);
-    }, field('Password of ' + file.name, secret));
+    }, field('Password of ' + file.name, secret), showBox(element, secret));
   }
   const kinds = [{ description: 'Open Knots presentation', accept: { 'application/json': ['.json'] } }];
   // Closing the file window is a choice, not an error.
@@ -837,7 +840,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       tool('Filter', 'Makes a new table with only the matching rows.', filterBy.node, filterHow.node, field('Value', filterTo),
         button('Keep matching rows', () => { addTables([{ ...filterRows(table(), filterBy.value, filterHow.value, filterTo.value), name: t.name + ' filtered' }]); redraw(); })),
       tool('Group and total', 'Makes a new table with one total for each group.', groupBy.node, groupHow.node, groupOf.node,
-        button('Make totals', () => { addTables([{ ...groupRows(table(), groupBy.value, groupHow.value, groupOf.value), name: t.name + ' totals' }]); redraw(); })),
+        button('Make totals', () => { const left = groupHow.value === 'count' ? 0 : notNumbers(table(), groupOf.value); addTables([{ ...groupRows(table(), groupBy.value, groupHow.value, groupOf.value), name: t.name + ' totals' }]); redraw();
+          if (left) status(left + (left === 1 ? ' cell in “' : ' cells in “') + groupOf.value + '” ' + (left === 1 ? 'is not a number and was' : 'are not numbers and were') + ' left out of the totals. Type figures without words or signs, for example 1200.', true); })),
       tool('Columns into rows', 'Makes a new table with one figure per row. Power BI and pivot tables work best with this shape.', stack.node,
         button('Turn columns into rows', () => { addTables([{ ...columnsToRows(table(), stack.value), name: t.name + ' rows' }]); redraw(); })));
 
@@ -869,7 +873,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         const input = named(element('input', typeof value === 'number' ? 'right' : ''), t.columns[i] + ', row ' + (r + 1));
         input.value = value ?? ''; input.maxLength = MAX_CELL;
         input.onchange = () => {
-          setTable({ ...table(), rows: table().rows.map((old, j) => j === r ? old.with(i, cellValue(input.value)) : old) }, 'cell' + tableAt + '-' + r + '-' + i);
+          setTable({ ...table(), rows: table().rows.map((old, j) => j === r ? old.with(i, cellValue(input.value)) : old) });
           input.className = typeof cellValue(input.value) === 'number' ? 'right' : '';
           changed();
         };

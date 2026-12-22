@@ -41,6 +41,9 @@ export function parseDelimited(input) {
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const first = text.replace(/(^|[\t\n,;])"(?:[^"]|"")*"/g, '$1').split('\n', 1)[0];
   const mark = first.includes('\t') ? '\t' : first.split(';').length > first.split(',').length ? ';' : ',';
+  // One copied column of formatted figures, such as 1,234, looks like a CSV but its commas only group digits.
+  const grouped = text.split('\n').filter(line => line.includes(','));
+  if (mark === ',' && grouped.length && grouped.every(line => typeof cellValue(line) === 'number')) return text.split('\n').map(line => [line]);
   const grid = [[]];
   let cell = '', quoted = false;
   for (let i = 0; i < text.length; i++) {
@@ -127,6 +130,9 @@ export function groupRows(table, by, how, of) {
   });
   return { ...table, columns: [by, uniqueName(how === 'count' ? TOTALS.count : TOTALS[how] + ' ' + of, [by], 'Value')], rows };
 }
+
+// Cells a total has to leave out, because they hold words where a number belongs.
+export const notNumbers = (table, name) => table.rows.filter(line => typeof line[column(table, name)] === 'string').length;
 
 // One row per figure: the shape Power BI and pivot tables expect.
 export function columnsToRows(table, keep) {

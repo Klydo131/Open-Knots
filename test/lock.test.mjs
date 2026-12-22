@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockReport, lockedName, lockedParts, openReport, unlock, unlockWith } from '../web/lock.mjs';
+import { LOCKED_REPORT, SAMPLE_PASSWORD, madePassword, tooEasy, MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockReport, lockedName, lockedParts, openReport, unlock, unlockWith } from '../web/lock.mjs';
 import { MAX_SESSION_BYTES } from '../web/model.mjs';
 
 const WORDS = 'mangga ulan Niño bangka', open = async (file, password) => unlock(lockedParts(file), password);
@@ -31,7 +31,7 @@ test('the method in the file is the one that is promised', async () => {
   assert.equal(plain.update(data.subarray(0, -16), null, 'utf8') + plain.final('utf8'), 'figures');
 });
 test('short passwords are refused, and other files are not taken for locked ones', async () => {
-  await assert.rejects(lock('x', 'elevenchars'), /at least 12/);
+  await assert.rejects(lock('x', 'elevenchars'), /at least 15/);
   for (const text of ['', 'no', 'null', '{"format":"open-knots-session"}']) assert.equal(lockedParts(text), null);
 });
 test('the largest backup still fits when locked', async () => {
@@ -53,9 +53,27 @@ test('a locked report for the Union board opens with one of several passwords', 
   assert.ok(!file.includes('East'));
   assert.deepEqual(await openReport(file, ['a wrong password', WORDS]), { name: 'East.xlsx', bytes });
   assert.equal(await openReport(file, []), null);
+  assert.equal((await openReport(await lockReport('East.csv', bytes, WORDS, 1234), [WORDS])).when, 1234, 'the time the report was saved, not the time it was locked');
+  for (const name of ['East.locked.json', 'East.locked (1).json', 'East.locked-OFFICE-PC.json', 'East.locked (conflicted copy 2026-10-05).json']) assert.ok(LOCKED_REPORT.test(name), name);
+  for (const name of ['East.json', 'unlocked.json', 'East.locked.csv', 'East.lockedup.json']) assert.ok(!LOCKED_REPORT.test(name), name);
   assert.equal(await openReport(file, ['a wrong password']), null);
   await assert.rejects(openReport('{}', [WORDS]), /not a locked report/);
   await assert.rejects(openReport(await lock('{"name":"East.exe","data":""}', WORDS), [WORDS]), /does not hold/);
   await assert.rejects(openReport(await lock('null', WORDS), [WORDS]), /does not hold/);
   assert.equal(lockedName('East Q3.xlsx'), 'East Q3.locked.json');
+});
+test('passwords that are easy to guess are refused, and made ones are long and different', async () => {
+  for (const easy of [SAMPLE_PASSWORD, 'Mangga Ulan Bato Bangka!', 'aaaaaaaaaaaaaaaaaaaa', 'abcabcabcabcabcabc', '123456789012345678', 'openknots openknots', 'Password12345678', 'Adventist-Church-2026']) assert.ok(tooEasy(easy), easy);
+  for (const fine of [WORDS, 'tatlong pusang tulog sa bubong', '七つの海と青い空を渡る白い鳥の歌声']) assert.equal(tooEasy(fine), '', fine);
+  const made = Array.from({ length: 200 }, madePassword);
+  assert.equal(new Set(made).size, 200);
+  for (const words of made) { assert.match(words, /^([a-z]{6} ){3}[a-z]{6}$/); assert.equal(tooEasy(words), ''); }
+  // A file locked with a shorter password, before the rule changed, still opens.
+  const salt = crypto.getRandomValues(new Uint8Array(16)), old = await lockWith(await keyFor('twelve chars', salt), 'old');
+  assert.equal(await open(old, 'twelve chars'), 'old');
+});
+
+test('the sample report still locks and opens with its public password', async () => {
+  const locked = await lockReport('North.csv', new TextEncoder().encode('a,b'), SAMPLE_PASSWORD);
+  assert.equal((await openReport(locked, [SAMPLE_PASSWORD])).name, 'North.csv');
 });

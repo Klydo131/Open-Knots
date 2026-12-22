@@ -338,7 +338,7 @@ export async function readWorkbook(bytes) {
         const name = c.getAttribute('r')?.replace(/\d+/g, '');
         at = name ? [...name].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : at + 1;
         const type = c.getAttribute('t'), raw = all(c, 'v')[0]?.textContent;
-        if (raw === undefined && all(c, 'f').length) empty++;
+        if ((raw === undefined || (raw === '' && type !== 'str')) && all(c, 'f').length) empty++;
         let value = type === 'inlineStr' ? words(c) : raw === undefined ? null : type === 's' ? strings[raw] : type === 'b' ? (raw === '1' ? 'Yes' : 'No') : raw;
         if ((!type || type === 'n') && value) {
           value = Number(value);
@@ -506,6 +506,8 @@ export async function readPowerPoint(bytes, name, readMedia) {
           if (!place) skip('graphic');
           else if (grid) {
             const cells = [...grid.children].filter(x => x.localName === 'tr').map(row => [...row.children].filter(x => x.localName === 'tc').map(cell => all(cell, 'p').map(said).join('\n')));
+            const more = /^\+ (\d+) more rows$/.exec(cells.at(-1)?.[0]?.trim() ?? '');
+            if (more && cells.at(-1).slice(1).every(value => !value)) { cells.pop(); left['table row'] = (left['table row'] ?? 0) + Number(more[1]); }
             let table = null;
             try { table = addTable('Slide ' + (n + 1) + ' table', cells); } catch { /* An empty or very wide table is counted below. */ }
             if (table) push({ type: 'table', table: table.name, ...place }); else skip('table');

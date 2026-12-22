@@ -16,9 +16,9 @@ import {
   exportSession, importSession,
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
-import { ask, newPassword } from './ask.mjs';
+import { ask, newPassword, passwordBox, showBox } from './ask.mjs';
 import { learn } from './learn.mjs';
-import { MAX_LOCKED_BYTES, MIN_PASSWORD, lock, lockReport, lockedName, lockedParts, unlock } from './lock.mjs';
+import { MAX_LOCKED_BYTES, lock, lockReport, lockedName, lockedParts, unlock } from './lock.mjs';
 import { mappedOffices, officeMap } from './directory-map.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -114,7 +114,7 @@ const readable = (error, encoding) => error instanceof TypeError ? encoding : er
 function status(message, error = false) {
   notice.hidden = !message;
   notice.className = error ? 'error' : '';
-  notice.textContent = message;
+  notice.replaceChildren(message, ...(message ? [Object.assign(action('×', () => status('')), { ariaLabel: 'Close message' })] : []));
 }
 
 function navigate(next) {
@@ -444,26 +444,20 @@ function sessionBackup() {
   input.type = 'file';
   input.id = 'session-file';
   input.accept = '.json,application/json';
-  const secret = (caption, complete) => {
-    const box = element('input', 'action');
-    Object.assign(box, { type: 'password', autocomplete: complete, spellcheck: false });
-    return [box, element('label', 'field', caption, box)];
-  };
-  const [first, firstField] = secret('Password for a new backup', 'new-password');
-  const [again, againField] = secret('The same password again', 'new-password');
-  const [opening, openingField] = secret('Password of this backup', 'off');
+  const secret = newPassword({ element, text }), opening = passwordBox(element, 'off');
+  const openingField = element('div', 'field', element('label', 'field', 'Password of this backup', opening), showBox(element, opening));
   openingField.hidden = true;
   const file = () => 'open-knots-session-' + new Date().toISOString().slice(0, 10);
   const save = action('Download locked backup', async () => {
-    if (first.value !== again.value) return status('The two passwords are not the same.', true);
     save.disabled = true;
-    status('Locking the backup…');
     try {
-      const text = exportSession(state), locked = await lock(text, first.value);
+      const password = secret.password();
+      status('Locking the backup…');
+      const text = exportSession(state), locked = await lock(text, password);
       // Opened once before it is handed over, because a backup that does not open is worse than none.
-      if (await unlock(lockedParts(locked), first.value) !== text) throw new Error('The backup could not be locked. Try again.');
+      if (await unlock(lockedParts(locked), password) !== text) throw new Error('The backup could not be locked. Try again.');
       downloadText(file() + '-locked.json', locked, 'application/json');
-      first.value = again.value = '';
+      secret.clear();
       status('Locked backup downloaded. Keep the password somewhere safe and apart from the file. Nobody can recover it.');
     } catch (error) {
       status(readable(error, 'The backup could not be locked. Try again.'), true);
@@ -518,8 +512,7 @@ function sessionBackup() {
   const box = card(element('h2', '', 'Keep this session'),
     text('Reloading the page clears the workspace. Download a backup to continue later, then restore it here. Nothing is stored in the browser.'),
     text('A backup contains every imported row, so lock it. Use synthetic data only.', 'callout'),
-    element('div', 'pair', firstField, againField),
-    text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. If you forget the password, the backup cannot be opened by anyone.', 'hint'),
+    secret.boxes,
     toolbar(save, plain), element('h3', '', 'Continue from a backup'), label, input, openingField, toolbar(restore));
   box.classList.add('keep');
   return box;
@@ -668,7 +661,7 @@ function reconciliation() {
       ? 'Submit each local field’s summary before approving.' : 'Compare the received field summaries with your union’s reporting roster.'),
     ...(unionTotals.length ? [table(['Quarter total', 'Count'], unionTotals.map(row =>
       [name(row.metric), format.format(row.value)]))] : []),
-    ...(approved ? [element('div', 'help', share, action('Create slides', () => { Object.assign(editing, { union, level: 'union', entity: union, period: quarterId.split('|')[1], index: 0 }); navigate('studio'); })) ] : [coverage, approve]));
+    ...(approved ? [element('div', 'help', toolbar(share, action('Create slides', () => { Object.assign(editing, { union, level: 'union', entity: union, period: quarterId.split('|')[1], index: 0 }); navigate('studio'); }))) ] : [coverage, approve]));
   approvalCard.classList.add('approval-card');
   return [
     heading(title, 'Check each church week, then submit the field summaries for quarter approval.',

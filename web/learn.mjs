@@ -10,13 +10,13 @@ export const LESSONS = [
   { id: 'present', title: 'Make a presentation', about: 'Type figures, add words, pick colors and present.', minutes: 2, steps: [
     page('builder', 'Builder is where you make slides. Press it.'),
     { at: find('[data-step=data]'), say: 'Every presentation starts with figures. Press Data.', click: true },
-    { at: find('.sheet'), say: 'This is a small spreadsheet. Press any cell and type to change it. You can also open an Excel file. The sample figures are fictional.' },
+    { at: find('.sheet'), say: 'This is a small spreadsheet. Press any cell and type to change it. You can also open an Excel file.', maybe: true },
     { at: find('[data-step=slides]'), say: 'Now press Slides to turn the figures into pictures.', click: true },
     { at: find('.slides-strip > button:nth-of-type(2)'), say: 'Press the second slide. Its chart is drawn from the table you just saw.', click: true, maybe: true },
     { at: find('.insert-bar'), say: 'These add words, a picture, a video, a chart or a table to the slide. Drag anything to move it.' },
-    { at: named('Undo'), say: 'Made a mistake? Undo takes back the last change, as often as you need.' },
+    { at: named('Undo'), say: 'Made a mistake? Undo takes back your last changes, one at a time.' },
     { at: find('[data-step=export]'), say: 'Press Share to see what you can make.', click: true },
-    { at: find('#page .panel-body, #page .card'), say: 'PowerPoint, Excel, PDF and more. The notes on each say what does not carry over.' },
+    { at: find('.ways'), say: 'PowerPoint, Excel, PDF and more. The notes on each say what does not carry over.' },
     { at: named('Present'), say: 'Press Present to show it. The arrow keys change the slide, and Esc brings you back here.', click: true },
   ] },
   { id: 'board', title: 'See a union’s whole history', about: 'Play years of figures, then open a locked report.', minutes: 3, steps: [
@@ -26,7 +26,7 @@ export const LESSONS = [
     { at: named('Play history'), say: 'Press this to watch the years go by.', click: true },
     { at: named('Try a locked report'), say: 'A careful mission locks its report before sending it. Press this to receive one.', click: true, maybe: true },
     { at: find('.board-locked'), say: 'Nobody can read it without the password. The sample’s password is written here. Type it and press Open it.', until: () => !document.querySelector('.board-locked'), maybe: true },
-    { at: find('.board-news'), say: 'The new report is in, and it is listed here.', maybe: true },
+    { at: find('.board-news'), say: 'Reports that just came in are listed here.', maybe: true },
     { at: named('Show on screen'), say: 'Press this to fill the whole screen, for a meeting or a wall display. Close brings you back.', click: true },
   ] },
   { id: 'quarter', title: 'Tell the story of a quarter', about: 'Turn one quarter into slides, step by step.', minutes: 2, steps: [
@@ -54,11 +54,13 @@ export function start(lesson, { element, action, navigate }) {
   stop();
   let index = 0, since = performance.now(), frame = 0, brought = null, over = false;
   const ring = element('div', 'tour-ring'), count = element('p', 'tour-count'), say = element('p', 'tour-say'), next = action('Next', () => go(index + 1), true), quit = action('Stop', () => stop());
-  const box = element('section', 'tour', count, say, element('div', 'toolbar', next, quit));
+  const box = element('section', 'tour', count, say, element('p', 'tour-keys', 'F6 moves between this box and the marked button. Esc stops the lesson.'), element('div', 'toolbar', next, quit));
+  box.tabIndex = -1;
   box.setAttribute('aria-label', 'Lesson: ' + lesson.title); say.setAttribute('aria-live', 'polite');
   for (const node of [ring, box]) { node.popover = 'manual'; document.body.append(node); node.showPopover?.(); }
   const target = () => lesson.steps[index]?.at();
-  function go(to) {
+  function go(to, keys = false) {
+    if (keys) box.focus({ preventScroll: true });
     index = to; since = performance.now(); brought = null;
     const step = lesson.steps[index];
     if (!step) {
@@ -74,7 +76,16 @@ export function start(lesson, { element, action, navigate }) {
     next.textContent = waits ? 'Skip this step' : 'Next';
     next.classList.toggle('primary', !waits);
   }
-  const press = event => { const step = lesson.steps[index]; if (step?.click && target()?.contains(event.target)) setTimeout(go, 0, index + 1); };
+  const press = event => { const step = lesson.steps[index]; if (step?.click && target()?.contains(event.target)) setTimeout(go, 0, index + 1, event.detail === 0); };
+  // A press made with the keyboard brings the keyboard back to the box, so the next step is close by.
+  const key = event => {
+    if (event.key === 'Escape' && box.contains(document.activeElement)) { event.preventDefault(); stop(); }
+    else if (event.key === 'F6' && !box.hidden) {
+      event.preventDefault();
+      const node = target(), into = node && (node.matches('button,summary,a,input,textarea') ? node : node.querySelector('button,summary,a,input,textarea,[tabindex]'));
+      (box.contains(document.activeElement) && into ? into : box).focus();
+    }
+  };
   function follow() {
     frame = requestAnimationFrame(follow);
     // A window over the page has its own buttons, so the lesson waits until it is closed.
@@ -88,13 +99,16 @@ export function start(lesson, { element, action, navigate }) {
     if (brought !== index) { brought = index; const r = node.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) node.scrollIntoView({ block: r.height > innerHeight * .6 ? 'start' : 'center' }); }
     const r = node.getBoundingClientRect(), gap = 12, w = box.offsetWidth, h = box.offsetHeight;
     Object.assign(ring.style, { left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px' });
-    // Below it, else above it, else beside the bottom edge, and always inside the window.
-    const top = r.bottom + gap + h < innerHeight ? r.bottom + gap : r.top - gap - h > 0 ? r.top - gap - h : innerHeight - h - 16;
-    box.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left)) + 'px'; box.style.top = Math.max(12, top) + 'px';
+    // Below it, above it or beside it, inside the window. A target too large for that is covered as little as possible.
+    const inside = (x, y) => [Math.max(12, Math.min(innerWidth - w - 12, x)), Math.max(12, Math.min(innerHeight - h - 12, y))];
+    const covered = ([x, y]) => Math.max(0, Math.min(x + w, r.right) - Math.max(x, r.left)) * Math.max(0, Math.min(y + h, r.bottom) - Math.max(y, r.top));
+    const spots = [[r.left, r.bottom + gap], [r.left, r.top - gap - h], [r.right + gap, r.top], [r.left - gap - w, r.top], [innerWidth, innerHeight], [0, innerHeight], [innerWidth, 0], [0, 0]].map(spot => inside(...spot));
+    const [x, y] = spots.reduce((best, spot) => covered(spot) < covered(best) ? spot : best);
+    box.style.left = x + 'px'; box.style.top = y + 'px';
   }
-  stop = () => { cancelAnimationFrame(frame); document.removeEventListener('click', press, true); ring.remove(); box.remove(); stop = () => {}; };
-  document.addEventListener('click', press, true);
-  go(0); follow();
+  stop = () => { cancelAnimationFrame(frame); document.removeEventListener('click', press, true); document.removeEventListener('keydown', key, true); ring.remove(); box.remove(); stop = () => {}; };
+  document.addEventListener('click', press, true); document.addEventListener('keydown', key, true);
+  go(0, true); follow();
 }
 
 const INSTALL = {

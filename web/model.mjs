@@ -60,6 +60,7 @@ export function splitFields(line) {
 export function parseImport(input, limit = MAX_BYTES) {
   if (new TextEncoder().encode(input).length > limit) throw new Error('CSV exceeds 512 KB.');
   const [header, ...lines] = input.replace(/^\uFEFF/, '').trimEnd().split(/\r?\n/);
+  if (header.replaceAll(';', ',') === HEADER && header.includes(';')) throw new Error('This file separates its columns with semicolons. Save it again as a CSV with commas.');
   if (splitFields(header)?.join(',') !== HEADER) throw new Error('Use the exact column header from the CSV template.');
   // Spreadsheets often save empty rows as blank lines or a run of commas. Skip them, but keep row numbers.
   const rows = lines.map((line, index) => ({ line, lineNumber: index + 2 })).filter(({ line }) => !/^[\s,"]*$/.test(line));

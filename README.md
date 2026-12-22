@@ -141,7 +141,7 @@ The overview banner is an original composition rendered locally with [Shaders 4.
 
 ## Keep a session
 
-Reloading the page clears the workspace. On **Import data**, use **Download session backup** to save the imported rows, reviews, field submissions, approvals and history as a JSON file, and **Restore backup** to continue later. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. A backup holds every imported row, so store it as privately as the original reports.
+Reloading the page clears the workspace. On **Import data**, type a password twice and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. **Download without a password** writes every imported row in plain text.
 
 ## Data contract
 

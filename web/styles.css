@@ -438,6 +438,13 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .projection-slide { width:min(100vw,calc((100dvh - 66px)*16/9)); }
 #install { min-height:36px; }
 #install[hidden] { display:none; }
+.field[hidden] { display:none; }
+.keep { display:grid; gap:14px; }
+.keep > * { margin:0; }
+.keep .pair { grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:14px; max-width:720px; }
+.keep .field input { width:100%; min-width:0; }
+.keep > .field { max-width:353px; }
+.keep h3 { margin-top:10px; padding-top:18px; border-top:1px solid #e2e2ea; }
 .get { display:flex; gap:6px; }
 .get .action { min-height:36px; text-decoration:none; }
 .app-bar:has(#install:not([hidden]),.get) { grid-template-columns:auto 1fr auto auto; }

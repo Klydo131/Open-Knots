@@ -13,9 +13,10 @@ import { drawSlide, themes, monthlyStory } from './slides.mjs';
 import {
   HEADER, MAX_BYTES, METRICS, createState, ingest, reconcile, assess, reviewWeek,
   submitFieldQuarter, approveQuarter, reportRows, reportCsv, shareable, record,
-  exportSession, importSession, MAX_SESSION_BYTES,
+  exportSession, importSession,
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
+import { MAX_LOCKED_BYTES, MIN_PASSWORD, lock, lockedParts, unlock } from './lock.mjs';
 import { mappedOffices, officeMap } from './directory-map.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -441,22 +442,66 @@ function sessionBackup() {
   input.type = 'file';
   input.id = 'session-file';
   input.accept = '.json,application/json';
-  const save = action('Download session backup', () => {
-    downloadText('open-knots-session-' + new Date().toISOString().slice(0, 10) + '.json', exportSession(state), 'application/json');
-    status('Session backup downloaded. It holds every imported row, so keep it as private as the original reports.');
-  });
-  save.disabled = mode !== 'import' || !state.rows.length;
-  const restore = action('Restore backup', async () => {
-    const file = input.files[0];
-    if (!file) return status('Choose a session backup first.', true);
-    if (file.size > MAX_SESSION_BYTES) return status('Session backup is missing or larger than 4 MB.', true);
-    if (mode === 'import' && state.rows.length && !window.confirm('Restoring replaces the reports in this tab. Continue?')) return;
-    let result;
+  const secret = (caption, complete) => {
+    const box = element('input', 'action');
+    Object.assign(box, { type: 'password', autocomplete: complete, spellcheck: false });
+    return [box, element('label', 'field', caption, box)];
+  };
+  const [first, firstField] = secret('Password for a new backup', 'new-password');
+  const [again, againField] = secret('The same password again', 'new-password');
+  const [opening, openingField] = secret('Password of this backup', 'off');
+  openingField.hidden = true;
+  const file = () => 'open-knots-session-' + new Date().toISOString().slice(0, 10);
+  const save = action('Download locked backup', async () => {
+    if (first.value !== again.value) return status('The two passwords are not the same.', true);
+    save.disabled = true;
+    status('Locking the backup…');
     try {
-      result = importSession(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
+      const text = exportSession(state), locked = await lock(text, first.value);
+      // Opened once before it is handed over, because a backup that does not open is worse than none.
+      if (await unlock(lockedParts(locked), first.value) !== text) throw new Error('The backup could not be locked. Try again.');
+      downloadText(file() + '-locked.json', locked, 'application/json');
+      first.value = again.value = '';
+      status('Locked backup downloaded. Keep the password somewhere safe and apart from the file. Nobody can recover it.');
+    } catch (error) {
+      status(readable(error, 'The backup could not be locked. Try again.'), true);
+    } finally { save.disabled = false; }
+  }, true);
+  const plain = action('Download without a password', () => {
+    if (!window.confirm('Anyone who gets this file can read every imported row. Download it without a password?')) return;
+    downloadText(file() + '.json', exportSession(state), 'application/json');
+    status('Session backup downloaded without a password. Anyone who gets the file can read every imported row.');
+  });
+  save.disabled = plain.disabled = mode !== 'import' || !state.rows.length;
+  const readChosen = async () => {
+    const chosen = input.files[0];
+    if (!chosen) throw new Error('Choose a session backup first.');
+    if (chosen.size > MAX_LOCKED_BYTES) throw new Error('Session backup is missing or larger than 4 MB.');
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await chosen.arrayBuffer());
+    return { text, parts: lockedParts(text) };
+  };
+  input.addEventListener('change', async () => {
+    opening.value = '';
+    // A file that cannot be read is explained when it is restored.
+    openingField.hidden = !(await readChosen().catch(() => null))?.parts;
+    if (!openingField.hidden) opening.focus();
+  });
+  const restore = action('Restore backup', async () => {
+    let result;
+    restore.disabled = true;
+    try {
+      const { text, parts } = await readChosen();
+      if (parts) {
+        openingField.hidden = false;
+        if (!opening.value) { opening.focus(); return status('This backup is locked. Type its password.', true); }
+        status('Opening the backup…');
+      }
+      result = importSession(parts ? await unlock(parts, opening.value) : text);
     } catch (error) {
       return status(readable(error, 'This file is not an Open Knots session backup.'), true);
-    }
+    } finally { restore.disabled = false; }
+    if (!restore.isConnected) return;
+    if (mode === 'import' && state.rows.length && !window.confirm('Restoring replaces the reports in this tab. Continue?')) return status('');
     result.state.library = state.library; // Saved snapshots are not in a backup, so they stay.
     state = result.state;
     mode = 'import';
@@ -465,12 +510,17 @@ function sessionBackup() {
     status(state.rows.length + ' rows restored.' + (result.dropped
       ? ' ' + result.dropped + ' review or approval steps no longer matched the rows and were reopened.' : ''));
   });
+  opening.addEventListener('keydown', event => { if (event.key === 'Enter') restore.click(); });
   const label = element('label', 'field', 'Choose a session backup');
   label.htmlFor = input.id;
-  return card(element('h2', '', 'Keep this session'),
+  const box = card(element('h2', '', 'Keep this session'),
     text('Reloading the page clears the workspace. Download a backup to continue later, then restore it here. Nothing is stored in the browser.'),
-    text('A backup contains every imported row. Store it as privately as the original reports, and use synthetic data only.', 'callout'),
-    toolbar(save), label, input, toolbar(restore));
+    text('A backup contains every imported row, so lock it. Use synthetic data only.', 'callout'),
+    element('div', 'pair', firstField, againField),
+    text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. If you forget the password, the backup cannot be opened by anyone.', 'hint'),
+    toolbar(save, plain), element('h3', '', 'Continue from a backup'), label, input, openingField, toolbar(restore));
+  box.classList.add('keep');
+  return box;
 }
 
 function reconciliation() {

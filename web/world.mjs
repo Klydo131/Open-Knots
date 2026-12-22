@@ -13,7 +13,8 @@ export function svg(tag, attributes = {}, ...children) {
 function words(name, most = 16) {
   const lines = [''];
   for (const word of name.split(' ')) { if (lines.at(-1) && (lines.at(-1) + ' ' + word).length > most) lines.push(word); else lines[lines.length - 1] = (lines.at(-1) + ' ' + word).trim(); }
-  return lines.length > 2 ? [lines[0], lines[1] + '…'] : lines;
+  // Long names often share a beginning, so the ending stays.
+  return lines.length > 2 ? [lines[0] + ' …', lines.at(-1)] : lines;
 }
 export const shownValue = row => row.hidden ? 'Hidden' : row.value === null || row.value === undefined ? 'Not in yet' : say(row.value);
 
@@ -37,17 +38,17 @@ function strand({ from, mid, to }, side, loose) {
 let made = 0;
 export function makeWorld(element, { width, height, onPick, tip }) {
   const id = 'knot-fill-' + ++made, kept = new Map();
-  const owner = element('h2', 'board-owner'), label = element('p', 'board-label'), number = element('p', 'board-number'), compare = element('p', 'board-compare'), notes = element('div'), legend = element('p', 'board-note'), caption = element('p', 'board-caption'), ghost = element('p', 'board-ghost');
-  const ropes = svg('g'), dots = svg('g'), middle = svg('text', { class: 'knot-name', 'text-anchor': 'middle' }), core = svg('circle', { class: 'knot-center', r: 50, cx: width / 2, cy: height / 2 });
+  const owner = element('h2', 'board-owner'), label = element('p', 'board-label'), number = element('p', 'board-number'), compare = element('p', 'board-compare'), notes = element('div', 'board-notes'), marks = element('p', 'board-reports'), legend = element('p', 'board-note'), caption = element('p', 'board-caption'), ghost = element('p', 'board-ghost');
+  const ropes = svg('g'), dots = svg('g'), names = svg('g'), middle = svg('text', { class: 'knot-name', 'text-anchor': 'middle' }), core = svg('circle', { class: 'knot-center', r: 50, cx: width / 2, cy: height / 2 });
   const drawing = svg('svg', { viewBox: '0 0 ' + width + ' ' + height, class: 'knots', role: 'img' },
     svg('defs', {}, svg('radialGradient', { id, cx: '35%', cy: '30%', r: '75%' }, svg('stop', { offset: 0, class: 'knot-shine' }), svg('stop', { offset: 1, class: 'knot-shade' }))),
-    ropes, svg('circle', { class: 'knot-ripple', r: 50, cx: width / 2, cy: height / 2 }), dots, svg('g', {}, core, middle));
+    ropes, svg('circle', { class: 'knot-ripple', r: 50, cx: width / 2, cy: height / 2 }), dots, svg('g', {}, core, middle), names);
   const canvas = element('canvas', 'board-lights'), ring = element('div', 'board-ring', drawing, canvas), backdrop = element('div', 'board-backdrop', landscape(1280, 720));
   ghost.setAttribute('aria-hidden', 'true'); canvas.setAttribute('aria-hidden', 'true'); backdrop.setAttribute('aria-hidden', 'true');
   ring.style.aspectRatio = width + ' / ' + height;
   ring.style.setProperty('--shape', width / height);
   canvas.width = width * 2; canvas.height = height * 2;
-  const node = element('div', 'board-world', backdrop, ghost, element('div', 'board-hero', owner, label, number, compare, notes, legend), ring, caption);
+  const node = element('div', 'board-world', backdrop, ghost, element('div', 'board-hero', owner, label, number, compare, marks, notes, legend), ring, caption);
   let rows = [], sparks = [], running = 0, stopped = false, counting = 0, count = null;
 
   const sprite = color => { const dot = element('canvas'), g = dot.getContext('2d'); dot.width = dot.height = 32; const glow = g.createRadialGradient(16, 16, 1, 16, 16, 16); glow.addColorStop(0, '#fff'); glow.addColorStop(.25, color); glow.addColorStop(1, color + '00'); g.fillStyle = glow; g.fillRect(0, 0, 32, 32); return dot; };
@@ -83,47 +84,53 @@ export function makeWorld(element, { width, height, onPick, tip }) {
     };
     running = requestAnimationFrame(step);
   }
-  function roll(value, words) {
+  function roll(value, words, time) {
     cancelAnimationFrame(counting);
     const from = count;
     count = value;
     if (value === null || from === null || from === value || calm() || stopped) { number.textContent = words; return; }
     const start = performance.now(), whole = Number.isInteger(value) && Number.isInteger(from);
-    const step = now => { const t = Math.min(1, (now - start) / 600), e = 1 - (1 - t) ** 3, x = from + (value - from) * e; number.textContent = t < 1 ? say(whole ? Math.round(x) : x) : words; if (t < 1 && number.isConnected) counting = requestAnimationFrame(step); };
+    const step = now => { const t = Math.min(1, (now - start) / time), e = 1 - (1 - t) ** 3, x = from + (value - from) * e; number.textContent = t < 1 ? say(whole ? Math.round(x) : x) : words; if (t < 1 && number.isConnected) counting = requestAnimationFrame(step); };
     counting = requestAnimationFrame(step);
   }
 
   function show(view) {
     rows = view.rows;
     owner.textContent = view.name;
-    label.textContent = view.label + ', ' + view.period;
-    roll(view.value, view.words);
+    label.textContent = view.label + ', ' + view.period.replace(' ', '\u00a0');
+    number.style.setProperty('--fit', Math.min(1, 7.5 / view.words.length));
+    if (view.from !== undefined) count = view.from;
+    roll(view.value, view.words, view.from === undefined ? 600 : 2600);
+    marks.replaceChildren(...(view.reports.length > 1 ? [...(view.reports.length <= 24 ? view.reports.map(state => element('i', state ? 'in' : '')) : []), element('span', '', view.reports.filter(Boolean).length + ' of ' + view.reports.length + ' reports in')] : []));
     compare.textContent = view.compare; ghost.textContent = view.period;
     notes.replaceChildren(...view.notes.map(note => element('p', 'board-note', note + '.')));
     caption.textContent = view.caption ?? '';
     node.classList.toggle('alone', !rows.length);
     middle.replaceChildren(...words(view.name, 13).map((line, i, all) => svg('tspan', { x: width / 2, y: height / 2 + 5 + (i - (all.length - 1) / 2) * 17 }, line)));
     core.classList.toggle('ahead', view.loose);
-    for (const [key, item] of kept) if (!rows.some(row => row.id === key)) { item.group.remove(); item.rope.remove(); kept.delete(key); }
+    for (const [key, item] of kept) if (!rows.some(row => row.id === key)) { item.group.remove(); item.name.remove(); item.rope.remove(); kept.delete(key); }
     const turns = rows.map((_, i) => -Math.PI / 2 + (i + .5) * 2 * Math.PI / rows.length), reach = fn => Math.max(.5, ...turns.map(turn => Math.abs(fn(turn))));
     const wide = (width / 2 - 78) / reach(Math.cos), high = (height / 2 - 74) / reach(Math.sin);
     rows.forEach((row, i) => {
       if (!kept.has(row.id)) {
         const dot = svg('circle', { class: 'knot-dot', r: 0 }), halo = svg('circle', { class: 'knot-halo', r: 0 }), text = svg('text', { class: 'knot-name', 'text-anchor': 'middle' });
-        const group = svg('g', { class: 'knot' }, halo, dot, text), rope = svg('g', { class: 'rope' }, svg('path'), svg('path'));
+        const group = svg('g', { class: 'knot' }, halo, dot), name = svg('g', { class: 'knot knot-label' }, text), rope = svg('g', { class: 'rope' }, svg('path'), svg('path'));
         dot.setAttribute('fill', 'url(#' + id + ')');
-        const item = { group, rope, dot, halo, text, row };
+        const item = { group, name, rope, dot, halo, text, row };
         group.onpointermove = event => tip?.(event, [item.row.name, shownValue(item.row), item.row.compare].filter(Boolean));
         group.onpointerleave = () => tip?.();
         if (onPick) group.onclick = () => { if (item.row.opens) { tip?.(); onPick(row.id); } };
-        kept.set(row.id, item); dots.append(group); ropes.append(rope);
+        kept.set(row.id, item); dots.append(group); names.append(name); ropes.append(rope);
       }
-      const item = kept.get(row.id), { group, rope, dot, halo, text } = item;
-      const x = width / 2 + Math.cos(turns[i]) * wide, y = height / 2 - 20 + Math.sin(turns[i]) * high, r = row.value === null ? 12 : 8 + 30 * Math.sqrt(Math.max(0, row.value) / view.most);
+      const item = kept.get(row.id), { group, name, rope, dot, halo, text } = item;
+      const x = width / 2 + Math.cos(turns[i]) * wide, y = height / 2 - 20 + Math.sin(turns[i]) * high, r = row.value === null ? 12 : 8 + (rows.length > 6 ? 20 : 30) * Math.sqrt(Math.max(0, row.value) / view.most);
       item.row = row;
-      group.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+      for (const part of [group, name]) {
+        part.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+        part.classList.toggle('waiting', !row.hidden && row.value === null);
+      }
       dot.setAttribute('r', r); halo.setAttribute('r', r + 7);
-      group.classList.toggle('waiting', !row.hidden && row.value === null); group.classList.toggle('draft', row.state === 'draft'); group.classList.toggle('fresh', Boolean(row.fresh)); group.classList.toggle('opens', Boolean(onPick && row.opens));
+      group.classList.toggle('draft', row.state === 'draft'); group.classList.toggle('fresh', Boolean(row.fresh)); group.classList.toggle('opens', Boolean(onPick && row.opens));
       const lines = words(row.name);
       text.replaceChildren(...lines.map((line, n) => svg('tspan', { x: 0, y: r + 23 + n * 15 }, line)), svg('tspan', { x: 0, y: r + 24 + lines.length * 16, class: 'knot-value' }, shownValue(row)));
       const place = x + '|' + y + '|' + view.loose;

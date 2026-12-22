@@ -7,6 +7,7 @@ import { cellValue } from './table.mjs';
 export const MEASURES = {
   membership: { label: 'Membership', kind: 'level', meaning: 'Members on the books at the end of the period.' },
   ...Object.fromEntries(Object.entries(METRICS).map(([key, [label, meaning]]) => [key, { label, kind: 'flow', meaning }])),
+  baptism: { label: 'Baptisms', kind: 'flow', meaning: METRICS.baptism[1] },
   dropped: { label: 'Dropped', kind: 'flow', meaning: 'Members removed by church action or at their own request.' },
   missing: { label: 'Missing', kind: 'flow', meaning: 'Members recorded as missing.' },
   churches: { label: 'Churches', kind: 'level', things: true, meaning: 'Organized churches at the end of the period.' },
@@ -57,7 +58,7 @@ export function buildHistory(files) {
       }
     } else sheets.push({ t, heads, where, file });
   }
-  const named = new Map([...Object.entries(h.measures).flatMap(([id, m]) => [[id, id], [key(m.label), id]]), ...Object.entries(WORDS)]);
+  const named = new Map([...Object.entries(h.measures).flatMap(([id, m]) => [[id, id], [key(m.label), id]]), ...Object.entries(METRICS).map(([id, [label]]) => [key(label), id]), ...Object.entries(WORDS)]);
   // An organization may be written by code in one file and by name in another.
   const codes = new Map(), read = [];
   for (const { t, heads, where, file } of sheets) {

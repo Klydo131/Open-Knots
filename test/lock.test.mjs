@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockedParts, unlock, unlockWith } from '../web/lock.mjs';
+import { MAX_SESSION_BYTES } from '../web/model.mjs';
+
+const WORDS = 'mangga ulan Niño bangka', open = async (file, password) => unlock(lockedParts(file), password);
+
+test('a locked backup opens with its password only, and shows nothing without it', async () => {
+  const text = JSON.stringify({ format: 'open-knots-session', church: 'hope-church', ñ: 'ulan' }), file = await lock(text, WORDS);
+  assert.equal(await open(file, WORDS), text);
+  assert.equal(await open(file, WORDS.normalize('NFD')), text, 'ñ typed in two parts is the same password');
+  for (const secret of ['hope-church', 'open-knots-session', WORDS]) assert.ok(!file.includes(secret) && !file.includes(btoa(secret.normalize('NFKD').replace(/[^\x00-\x7f]/g, '')).slice(0, 12)));
+  await assert.rejects(open(file, WORDS + ' '), /password is wrong/);
+  await assert.rejects(open(file, ''), /password is wrong/);
+});
+test('the same backup is never locked the same way twice', async () => {
+  const [a, b] = (await Promise.all([lock('same', WORDS), lock('same', WORDS)])).map(file => JSON.parse(file));
+  for (const part of ['salt', 'iv', 'data']) assert.notEqual(a[part], b[part]);
+});
+test('a changed or cut file is refused', async () => {
+  const file = JSON.parse(await lock('figures', WORDS)), turned = text => (text[0] === 'A' ? 'B' : 'A') + text.slice(1);
+  for (const part of ['salt', 'iv', 'data']) await assert.rejects(open(JSON.stringify({ ...file, [part]: turned(file[part]) }), WORDS), /password is wrong, or the file is damaged/);
+  for (const broken of [{ iv: 'AAAA' }, { data: '' }, { salt: '%' }, { data: undefined }]) assert.throws(() => lockedParts(JSON.stringify({ ...file, ...broken })), /damaged/);
+  assert.throws(() => lockedParts(JSON.stringify({ ...file, schemaVersion: 2 })), /newer Open Knots/);
+});
+test('the method in the file is the one that is promised', async () => {
+  // Opened here step by step, without the app's own code, so a weaker setting cannot slip in unnoticed.
+  const file = JSON.parse(await lock('figures', WORDS)), bytes = text => Buffer.from(text, 'base64');
+  const { pbkdf2Sync, createDecipheriv } = await import('node:crypto'), data = bytes(file.data);
+  const plain = createDecipheriv('aes-256-gcm', pbkdf2Sync(WORDS, bytes(file.salt), 600000, 32, 'sha256'), bytes(file.iv)).setAAD(Buffer.from('open-knots-locked 1')).setAuthTag(data.subarray(-16));
+  assert.equal(plain.update(data.subarray(0, -16), null, 'utf8') + plain.final('utf8'), 'figures');
+});
+test('short passwords are refused, and other files are not taken for locked ones', async () => {
+  await assert.rejects(lock('x', 'elevenchars'), /at least 12/);
+  for (const text of ['', 'no', 'null', '{"format":"open-knots-session"}']) assert.equal(lockedParts(text), null);
+});
+test('the largest backup still fits when locked', async () => {
+  const text = 'x'.repeat(MAX_SESSION_BYTES), file = await lock(text, WORDS);
+  assert.ok(file.length <= MAX_LOCKED_BYTES);
+  assert.equal(await open(file, WORDS), text);
+});
+test('one key saves many times, opens on another computer with the password, and cannot be read out', async () => {
+  const here = await keyFor(WORDS), [one, two] = [await lockWith(here, 'first'), await lockWith(here, 'first')];
+  assert.notEqual(JSON.parse(one).iv, JSON.parse(two).iv, 'the same start value twice would weaken both files');
+  assert.equal(await open(two, WORDS), 'first');
+  assert.equal(await unlockWith(here, lockedParts(one)), 'first');
+  await assert.rejects(crypto.subtle.exportKey('raw', here.key));
+  await assert.rejects(unlockWith(await keyFor('another long password'), lockedParts(one)), /password is wrong/);
+  assert.throws(() => lockedParts(one.slice(0, -20)), /damaged/, 'a file that was cut off');
+});

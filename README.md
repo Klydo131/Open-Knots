@@ -63,7 +63,7 @@ Videos can have captions from a .vtt or .srt file. They show when you present he
 
 **Data, Replace with new figures** reuses a presentation next quarter. Charts and tables update and the design stays. Typed words cannot update by themselves, so slides to check are marked, and a copy of the old presentation is downloaded first unless you untick it.
 
-Builder saves each change in this browser within a second and brings it back after a shutdown. In Chrome or Edge, **Keep a cloud copy** also writes the project to a file you choose. Put it in your Google Drive, OneDrive, Dropbox or iCloud folder and that service uploads it; Open Knots itself sends nothing. **Open cloud copy** gets it back on any computer. If the file changed somewhere else, Open Knots asks before replacing it. In Firefox and Safari, use **File, Save project** and store the file yourself. Clearing browser data removes the copy in the browser. Builder asks the browser not to clear it when the disk gets full, and tells you if the browser says no.
+Builder saves each change in this browser within a second and brings it back after a shutdown. In Chrome or Edge, **Keep a cloud copy** also writes the project to a file you choose. Put it in your Google Drive, OneDrive, Dropbox or iCloud folder and that service uploads it; Open Knots itself sends nothing. **Open cloud copy** gets it back on any computer. If the file changed somewhere else, Open Knots asks before replacing it. A cloud copy is locked with a password unless you untick it, and **File, Save locked project** makes a locked file by hand. The cloud service then sees only the file's name and size. This browser remembers the key of the cloud copy, not the password, so it can keep saving; the copy in the browser itself is not locked. Older versions that the service kept from before stay readable there until you delete them. In Firefox and Safari, use **File, Save locked project** and store the file yourself. Clearing browser data removes the copy in the browser. Builder asks the browser not to clear it when the disk gets full, and tells you if the browser says no.
 
 Studio does not save imported reports this way. Figures you choose to copy into Builder are saved with the project.
 
@@ -141,7 +141,7 @@ The overview banner is an original composition rendered locally with [Shaders 4.
 
 ## Keep a session
 
-Reloading the page clears the workspace. On **Import data**, use **Download session backup** to save the imported rows, reviews, field submissions, approvals and history as a JSON file, and **Restore backup** to continue later. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. A backup holds every imported row, so store it as privately as the original reports.
+Reloading the page clears the workspace. On **Import data**, type a password twice and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. **Download without a password** writes every imported row in plain text.
 
 ## Data contract
 

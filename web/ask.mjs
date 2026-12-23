@@ -17,14 +17,18 @@ export function ask({ element, action, toolbar }, title, label, submit, ...conte
   const say = message => { alert.textContent = message; alert.hidden = !message; };
   const send = element('button', 'action primary', label);
   form.noValidate = true;
-  form.append(element('h2', '', title), ...content, alert, toolbar(send, action('Cancel', () => dialog.close())));
+  const cancel = action('Cancel', () => dialog.close());
+  form.append(element('h2', '', title), ...content, alert, toolbar(send, cancel));
   form.onsubmit = async event => {
     event.preventDefault();
-    send.disabled = true;
-    try { say(''); if (await submit() !== false) dialog.close(); } catch (error) { say(error.message || 'That did not work. Try again.'); } finally { send.disabled = false; }
+    if (send.disabled) return;
+    // What is being done cannot be taken back halfway, so Cancel waits too.
+    send.disabled = cancel.disabled = true;
+    try { say(''); if (await submit() !== false) dialog.close(); } catch (error) { say(error.message || 'That did not work. Try again.'); } finally { send.disabled = cancel.disabled = false; }
   };
   dialog.setAttribute('aria-label', title);
   dialog.append(form);
+  dialog.oncancel = event => { if (cancel.disabled) event.preventDefault(); };
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();

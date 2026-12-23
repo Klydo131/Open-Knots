@@ -16,7 +16,7 @@ export const MEASURES = {
 const KINDS = { flow: 'flow', 'adds up': 'flow', level: 'level', 'count at a date': 'level' };
 const WORDS = { members: 'membership', baptisms: 'baptism', baptized: 'baptism', professions: 'profession_of_faith', pof: 'profession_of_faith',
   letters_in: 'transfer_in', letters_out: 'transfer_out' };
-const HEADS = { period: 'period', quarter: 'period', year: 'period', month: 'period', organization: 'organization', organisation: 'organization', name: 'organization',
+const HEADS = { period: 'period', quarter: 'quarter', year: 'year', month: 'month', organization: 'organization', organisation: 'organization', name: 'organization',
   code: 'code', level: 'level', type: 'level', parent: 'parent', belongs_to: 'parent', under: 'parent', status: 'status', reported: 'reported', date_reported: 'reported' };
 export const MAX_FACTS = 300_000, MAX_FILE = 20e6;
 
@@ -35,6 +35,17 @@ export function periodOf(raw) {
 export const span = p => { const y = Number(p.slice(0, 4)) * 12; return p.length === 4 ? [y, 12] : p[5] === 'Q' ? [y + (p[6] - 1) * 3, 3] : [y + Number(p.slice(5)) - 1, 1]; };
 const written = (at, months) => { const y = Math.floor(at / 12), m = at % 12; return months === 12 ? String(y) : months === 3 ? y + ' Q' + (m / 3 + 1) : y + '-' + String(m + 1).padStart(2, '0'); };
 export const shift = (p, months) => { const [at, size] = span(p); return written(at + months, size); };
+// "Year" and "Quarter" or "Month" may stand in columns of their own.
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+function periodIn(cell) {
+  if (cell('period') !== null) return periodOf(cell('period'));
+  const year = String(cell('year') ?? '').trim(), quarter = String(cell('quarter') ?? '').trim(), month = String(cell('month') ?? '').trim(), part = month || quarter;
+  if (!part || !year) return periodOf(part || year);
+  if (month) { const n = MONTHS.indexOf(month.slice(0, 3).toLowerCase()) + 1 || Number(month); return periodOf(month) ?? periodOf(year + '-' + String(n).padStart(2, '0')); }
+  return periodOf(quarter) ?? periodOf(year + ' Q' + quarter.replace(/^Q(uarter)? ?/i, ''));
+}
+// 31 February would otherwise be read as 3 March.
+const dayOf = day => { const time = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(day) : NaN; return time && new Date(time).toISOString().startsWith(day) ? time : NaN; };
 const end = p => { const [at, size] = span(p); return at + size; };
 const inside = p => { const [at, size] = span(p); return size === 12 ? [0, 3, 6, 9].map(i => written(at + i, 3)) : size === 3 ? [0, 1, 2].map(i => written(at + i, 1)) : []; };
 export const STEPS = { year: 12, quarter: 3, month: 1 };
@@ -50,7 +61,7 @@ export function buildHistory(files) {
     if (heads.includes('measure') && heads.includes('kind')) {
       const at = name => heads.indexOf(name);
       for (const row of t.rows) {
-        const id = key(row[at('measure')]), kind = KINDS[String(row[at('kind')] ?? '').trim().toLowerCase()];
+        const id = key(row[at('measure')]), said = String(row[at('kind')] ?? '').trim().toLowerCase(), kind = Object.hasOwn(KINDS, said) && KINDS[said];
         if (!id) continue;
         if (!kind) issue(where, 'The kind of “' + row[at('measure')] + '” must be “adds up” or “count at a date”.');
         else if (Object.hasOwn(MEASURES, id) || Object.hasOwn(WORDS, id)) issue(where, '“' + row[at('measure')] + '” already has a fixed meaning here.');
@@ -63,19 +74,21 @@ export function buildHistory(files) {
   const codes = new Map(), read = [];
   for (const { t, heads, where, file } of sheets) {
     const at = {}, columns = [];
-    heads.forEach((head, i) => { if (Object.hasOwn(HEADS, head)) at[HEADS[head]] ??= i; else if (named.has(head)) columns.push([named.get(head), i]); });
-    if (at.period === undefined || at.organization === undefined) { issue(where, 'Not read. A sheet needs a Period and an Organization column.'); continue; }
+    // "Organization" itself comes before "Name", wherever the two columns stand.
+    heads.forEach((head, i) => { if (Object.hasOwn(HEADS, head)) { if (HEADS[head] === head && heads.indexOf(head) === i) at[head] = i; else at[HEADS[head]] ??= i; } else if (named.has(head)) columns.push([named.get(head), i]); });
+    if ((at.period ?? at.year ?? at.quarter ?? at.month) === undefined || at.organization === undefined) { issue(where, 'Not read. A sheet needs a Period and an Organization column.'); continue; }
     const strange = t.columns.filter((_, i) => heads[i] && !Object.hasOwn(HEADS, heads[i]) && !named.has(heads[i]));
     if (strange.length) issue(where, 'Not read: ' + strange.join(', ') + '. Describe new measures in a file with the columns Measure, Kind and Meaning.');
     t.rows.forEach((row, n) => {
-      const cell = name => at[name] === undefined ? null : row[at[name]] ?? null, name = String(cell('organization') ?? '').trim(), code = String(cell('code') ?? '').trim();
+      const cell = name => at[name] === undefined ? null : row[at[name]] ?? null, name = String(cell('organization') ?? '').trim(), // A dash in an empty cell is not a code or a parent.
+        filled = name => key(cell(name)) ? String(cell(name)).trim() : '', code = filled('code');
       if (row.every(value => value === null)) return;
-      const period = periodOf(cell('period'));
+      const period = periodIn(cell);
       if (!period || !key(name)) return issue(where, 'Row ' + (n + 2) + ': ' + (period ? 'the organization is empty.' : 'write the period as 2026, 2026 Q3 or 2026-07.'));
       if (code) codes.set(key(name), key(code));
-      const day = String(cell('reported') ?? ''), when = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(day) : file.when;
-      if (day && day.length !== 10 || day && !/^\d{4}-/.test(day)) issue(where, 'Row ' + (n + 2) + ': “' + day + '” is not used as a report date. Write it as 2026-10-06.');
-      read.push({ period, name, code, level: cell('level'), parent: String(cell('parent') ?? '').trim(), draft: /draft|pending/i.test(cell('status') ?? ''), closed: /closed|merged|ended/i.test(cell('status') ?? ''),
+      const day = String(cell('reported') ?? ''), date = dayOf(day), when = date || file.when;
+      if (day && !date) issue(where, 'Row ' + (n + 2) + ': “' + day + '” is not used as a report date. Write it as 2026-10-06.');
+      read.push({ period, name, code, level: cell('level'), parent: filled('parent'), draft: /draft|pending/i.test(cell('status') ?? ''), closed: /\b(closed|merged|ended)\b/i.test(cell('status') ?? ''),
         when: when || 0, file: where, line: n + 2, figures: columns.map(([m, i]) => [m, row[i] ?? null]) });
     });
   }
@@ -104,7 +117,10 @@ export function buildHistory(files) {
       if (raw === null) continue;
       const value = cellValue(raw), known = Object.hasOwn(MEASURES, measure);
       if (/^\d{1,3}(\.\d{3})+$/.test(raw) && typeof raw === 'string') { issue(row.file, 'Row ' + row.line + ': “' + raw + '” can be read two ways. Write it without the dot.'); continue; }
-      if (typeof value !== 'number' || (known && (value < 0 || !Number.isInteger(value)))) { issue(row.file, 'Row ' + row.line + ': “' + raw + '” is not a ' + (known ? 'whole number' : 'number') + ' for ' + h.measures[measure].label + '.'); continue; }
+      if (typeof value !== 'number' || (known && (value < 0 || !Number.isInteger(value)))) {
+        // What stands there may be a small count with a word beside it, so for people it is not repeated.
+        issue(row.file, 'Row ' + row.line + ': ' + (h.measures[measure].things ? '“' + raw + '”' : 'the figure') + ' for ' + h.measures[measure].label + ' is not a ' + (known ? 'whole number.' : 'number.')); continue;
+      }
       if (!o.figures.has(measure)) o.figures.set(measure, new Map());
       const list = o.figures.get(measure), old = list.get(row.period);
       if (old && old.value !== value) {
@@ -221,15 +237,27 @@ const at = (id, measure, period) => id + '|' + measure + '|' + period;
 const figure = (h, cell) => h.cache.get(cell) ?? valueOf(h, ...cell.split('|'));
 const carry = p => { const [from, size] = span(p); return size === 12 ? null : size === 3 ? written(Math.floor(from / 12) * 12, 12) : written(Math.floor(from / 3) * 3, 3); };
 // Each sum is a total, written with -1, and its parts, each with its figure. It is built once, and only kept when it holds.
+// The next period, or with a minus the one before, that has a membership.
+function nearest(h, id, p, by) {
+  const memo = 'n|' + id + '|' + p + '|' + by, next = shift(p, by);
+  if (!h.cache.has(memo)) h.cache.set(memo, span(next)[0] < h.first - 11 || span(next)[0] >= h.last ? null : valueOf(h, id, 'membership', next) ? next : nearest(h, id, next, by));
+  return h.cache.get(memo);
+}
 const SUMS = {
   time: (h, id, measure, p) => { const parts = inside(p).filter(q => valueOf(h, id, measure, q)); return (h.measures[measure].kind === 'level' ? parts.slice(-1) : parts).map(q => [at(id, measure, q), 1]); },
   members: (h, id, measure, p) => members(h, id, p).ids.map(kid => {
     if (valueOf(h, kid, measure, p)) return [at(kid, measure, p), 1];
     for (let back = span(p)[1]; h.measures[measure].kind === 'level' && back <= 12; back += span(p)[1]) if (valueOf(h, kid, measure, shift(p, -back))) return [at(kid, measure, shift(p, -back)), 1];
   }).filter(Boolean),
+  // From one membership to the one before it, over every period between them that has no membership of its own.
   change: (h, id, _, p) => {
-    const there = m => valueOf(h, id, m, p), apart = there('dropped') || there('missing');
-    return [[at(id, 'membership', shift(p, -span(p)[1])), 1], ...ADDED.filter(there).map(m => [at(id, m, p), 1]), ...SUBTRACTED.filter(m => there(m) && !(apart && m === 'membership_removed')).map(m => [at(id, m, p), -1])];
+    const parts = [], size = span(p)[1], start = nearest(h, id, p, -size);
+    if (!start) return [];
+    for (let q = p; q !== start; q = shift(q, -size)) {
+      const there = m => valueOf(h, id, m, q), apart = there('dropped') || there('missing');
+      parts.push(...ADDED.filter(there).map(m => [at(id, m, q), 1]), ...SUBTRACTED.filter(m => there(m) && !(apart && m === 'membership_removed')).map(m => [at(id, m, q), -1]));
+    }
+    return [[at(id, 'membership', start), 1], ...parts];
   },
   removed: (h, id, _, p) => ['dropped', 'missing'].map(m => [at(id, m, p), 1]),
 };
@@ -245,8 +273,10 @@ function sumsWith(h, cell) {
   const [id, measure, period] = cell.split('|'), size = span(period)[1], level = h.measures[measure].kind === 'level', change = ADDED.includes(measure) || SUBTRACTED.includes(measure);
   const found = [sumOf(h, 'time', id, measure, period), carry(period) && sumOf(h, 'time', id, measure, carry(period)), sumOf(h, 'members', id, measure, period)];
   for (const top of new Set(h.orgs.get(id).links.map(link => link.parent))) for (let on = 0; on <= (level ? 12 : 0); on += size) found.push(sumOf(h, 'members', top, measure, shift(period, on)));
-  if (measure === 'membership' || change) found.push(sumOf(h, 'change', id, 'membership', period));
-  if (measure === 'membership') found.push(sumOf(h, 'change', id, 'membership', shift(period, size)));
+  if (measure === 'membership' || change) {
+    const next = nearest(h, id, period, size);
+    found.push(sumOf(h, 'change', id, 'membership', period), next && sumOf(h, 'change', id, 'membership', next));
+  }
   if (['dropped', 'missing', 'membership_removed'].includes(measure)) found.push(sumOf(h, 'removed', id, 'membership_removed', period));
   return found.filter(sum => sum?.some(([key]) => key === cell));
 }
@@ -306,6 +336,15 @@ function hiddenIn(h) {
 export function shown(h, id, measure, period) {
   const x = valueOf(h, id, measure, period), hidden = Boolean(x) && (tooSmall(h, measure, x.value) || hiddenIn(h).has(at(id, measure, period)));
   return x && { ...x, value: hidden ? null : x.value, hidden };
+}
+
+// What a later report changed, as anyone may see it. An old figure of 1 to 4 could be worked out from the other old figures of that time, so then none of them is shown.
+export function correctionsOf(h, id) {
+  const covers = (a, b) => span(a)[0] < end(b) && span(b)[0] < end(a), small = h.corrections.filter(c => tooSmall(h, c.measure, c.was));
+  return h.corrections.filter(c => c.org === id || members(h, id, c.period).ids.includes(c.org)).map(c => {
+    const now = shown(h, c.org, c.measure, c.period);
+    return { ...c, was: now.hidden || small.some(x => covers(x.period, c.period)) ? null : c.was, now: now.hidden ? null : c.now };
+  });
 }
 
 // The members of an organization side by side.

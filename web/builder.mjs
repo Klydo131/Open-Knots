@@ -79,12 +79,11 @@ async function keepLocal() {
 // Only the tab that owns the saved copy may change what it is connected to.
 const storeLinks = async () => { if (owner) await writeKey('links', links).catch(() => {}); };
 const storeOut = async (kind, target) => owner && writeKey(kind, target ? { handle: target.handle, seen: target.seen, ...(target.lock && { lock: target.lock }) } : null);
-async function keepFile(kind, force = false) {
-  const target = out[kind];
+async function keepFile(kind, force = false, target = out[kind], saving = project) {
   if (!target) return;
   clearTimeout(target.timer);
   if (target.busy || (!force && ['ask', 'conflict'].includes(target.state))) return;
-  const saving = project, { lock } = target;
+  const { lock } = target;
   target.busy = true;
   try {
     target.state = await writeFile(target, lock ? await lockWith(lock, MAKE[kind](saving)) : await MAKE[kind](saving), force) ? 'saved' : 'conflict';
@@ -93,6 +92,7 @@ async function keepFile(kind, force = false) {
     if (target === out[kind]) await storeOut(kind, target);
   } catch (error) { target.state = error.name === 'NotAllowedError' ? 'ask' : 'failed'; }
   target.busy = false;
+  if (target.last) { const last = target.last; target.last = null; return keepFile(kind, false, target, last); }
   if (target === out[kind] && target.waiting && ['saved', 'failed'].includes(target.state)) laterFile(kind);
   announce();
 }
@@ -135,6 +135,11 @@ function touched() {
   for (const kind in out) { out[kind].waiting = true; laterFile(kind); }
 }
 function replaceProject(next, target = null) {
+  // The last changes still go to the files that were connected, unless the same file was just opened again.
+  for (const kind in out) if (out[kind].waiting) {
+    const old = out[kind], was = project, same = kind === 'cloud' && target ? target.handle.isSameEntry(old.handle) : Promise.resolve(false);
+    same.then(again => { if (again) return; if (old.busy) old.last = was; else keepFile(kind, false, old, was); }).catch(() => {});
+  }
   project = next; past = []; ahead = []; lastEdit = null; slideAt = tableAt = pageAt = 0; chosen = null;
   // Connected files belong to the presentation that was open, so another one never writes over them.
   for (const kind in MAKE) connectOut(kind, kind === 'cloud' ? target : null);

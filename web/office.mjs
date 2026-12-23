@@ -1,5 +1,6 @@
 import { makeTable, MAX_ROWS, MAX_COLUMNS, uniqueName } from './table.mjs';
 import { chartColors, chartData, describe, drawing, newId, onBox, palette, slideTable, HEIGHT, LOOKS, MAX_ITEMS, MAX_SERIES, WIDTH } from './project.mjs';
+import { THINGS, readRoad } from './road.mjs';
 import { ARTS } from './art.mjs';
 
 // PowerPoint and Excel files. JSZip and PptxGenJS come from the vendored powerpoint.js.
@@ -90,9 +91,16 @@ export async function makePowerPoint({ media, ...rest }, outputType = 'blob') {
           align: item.align, valign: box ? 'middle' : 'top', margin: 0, color: box ? hex(onBox(colors, item)) : color,
           ...(box && { fill: { color } }), ...(item.effect === 'glow' && { glow: { size: 12, opacity: .5, color } }),
           ...(item.effect === 'outline' && { color: hex(colors.bg), outline: { size: 1.5, color } }) });
-      } else if (item.type === 'art' || (['people', 'number'].includes(item.kind) && chartData(project, item))) {
+      } else if (item.type === 'art' || (['people', 'number', 'road'].includes(item.kind) && chartData(project, item))) {
         page.addShape('rect', { ...place, objectName: 'drawn-' + drawn.length });
         drawn.push(drawnXml('p', project, item, item, ++shapes * 1000, altText));
+        // A person's own pictures on a road stand on top as ordinary pictures.
+        for (const p of item.kind === 'road' ? drawing(project, item).pictures : []) {
+          const media = project.media[p.media];
+          page.addImage({ x: item.x + p.x, y: item.y + p.y, w: p.w, h: p.h, data: media.type + ';base64,' + media.data, altText: chartData(project, item).labels[p.row] });
+          if (item.step && item.build !== 'light') steps.push([item.step, made]);
+          made++;
+        }
       } else if (item.type === 'chart') {
         const data = chartData(project, item);
         const values = labelled(data);
@@ -141,7 +149,7 @@ const cellXml = value => xml(value).replace(/_x[0-9A-Fa-f]{4}_/g, '_x005F$&');
 // A drawing as a group of ordinary Office shapes. PowerPoint and Excel use the same shapes under different names. The name tells this app what it was when the file is opened again.
 function drawnXml(kind, project, item, at, first, alt) {
   const { paths, texts } = drawing(project, item), e = n => Math.round(n * EMU), solid = color => `<a:solidFill><a:srgbClr val="${hex(color)}"/></a:solidFill>`, ink = palette(project.theme).ink;
-  const own = kind === 'p' ? '<p:nvPr/>' : '', name = 'Open Knots ' + (item.type === 'art' ? [item.kind, item.color, item.ground].join(' ') : item.kind);
+  const own = kind === 'p' ? '<p:nvPr/>' : '', name = 'Open Knots ' + (item.type === 'art' ? [item.kind, item.color, item.ground].join(' ') : item.kind === 'road' ? ['road', project.media?.[item.media] ? 'own' : item.thing ?? 'walker', item.road ?? 'lanes'].join(' ') : item.kind);
   const quiet = item.type === 'art' ? `<a:extLst><a:ext uri="{C183D7F6-B498-43B3-948B-1728B52AA6E4}"><adec:decorative xmlns:adec="http://schemas.microsoft.com/office/drawing/2017/decorative" val="1"/></a:ext></a:extLst>` : '';
   const shape = (x, y, w, h, body, words = '') => `<${kind}:sp${own ? '' : ' macro="" textlink=""'}><${kind}:nvSpPr><${kind}:cNvPr id="${++first}" name="Part ${first % 1000}"/><${kind}:cNvSpPr${words ? ' txBox="1"' : ''}/>${own}</${kind}:nvSpPr><${kind}:spPr><a:xfrm><a:off x="${e(x)}" y="${e(y)}"/><a:ext cx="${e(w)}" cy="${e(h)}"/></a:xfrm>${body}</${kind}:spPr>${words}</${kind}:sp>`;
   const points = n => n.map((v, i) => i % 2 ? '' : `<a:pt x="${e(v)}" y="${e(n[i + 1])}"/>`).join(''), step = { M: n => `<a:moveTo>${points(n)}</a:moveTo>`, L: n => `<a:lnTo>${points(n)}</a:lnTo>`, C: n => `<a:cubicBezTo>${points(n)}</a:cubicBezTo>`, Z: () => '<a:close/>' };
@@ -286,10 +294,18 @@ export async function makeWorkbook(project, outputType = 'blob') {
     const note = (item, value) => words({ ...item, size: 16, color: 'ink', effect: 'none', align: 'left', bold: false, italic: false, font: 'Arial' }, value);
     const back = { type: 'background', x: 0, y: 0, w: WIDTH, h: HEIGHT, alt: 'Slide background' };
     anchor(back, `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr ${names2(back)}/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>${frame(back)}${solid(colors.bg)}<a:ln><a:noFill/></a:ln></xdr:spPr></xdr:sp>`);
+    const photo = (item, id) => {
+      const media = project.media[id], video = item.type === 'video';
+      rels.push(['image', picture(id, video ? 'png' : media.type.slice(6), video ? media.poster : media.data)]);
+      anchor(item, `<xdr:pic><xdr:nvPicPr><xdr:cNvPr ${names2(item)}/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${rels.length}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>${frame(item)}</xdr:spPr></xdr:pic>`);
+    };
     for (const item of slide.items) {
       const media = project.media[item.media];
       if (item.type === 'text') words(item, item.text);
-      else if (item.type === 'art' || (['people', 'number'].includes(item.kind) && chartData(project, item))) anchor(item, drawnXml('xdr', project, item, { x: 0, y: 0 }, (shapes.length + 1) * 1000, describe(project, item).slice(0, 1000)));
+      else if (item.type === 'art' || (['people', 'number', 'road'].includes(item.kind) && chartData(project, item))) {
+        anchor(item, drawnXml('xdr', project, item, { x: 0, y: 0 }, (shapes.length + 1) * 1000, describe(project, item).slice(0, 1000)));
+        for (const p of item.kind === 'road' ? drawing(project, item).pictures : []) photo({ type: 'image', alt: chartData(project, item).labels[p.row], x: item.x + p.x, y: item.y + p.y, w: p.w, h: p.h }, p.media);
+      }
       else if (item.type === 'chart') {
         const data = chartData(project, item);
         if (!data) continue;
@@ -301,9 +317,7 @@ export async function makeWorkbook(project, outputType = 'blob') {
       } else if (item.type === 'table') note(item, 'Table: see the sheet “' + (names.get(item.table) ?? item.table) + '”');
       else if (item.type === 'video' && !media.poster) note(item, 'Video: ' + media.name + ' (plays in the PowerPoint file)');
       else {
-        const video = item.type === 'video';
-        rels.push(['image', picture(item.media, video ? 'png' : media.type.slice(6), video ? media.poster : media.data)]);
-        anchor(item, `<xdr:pic><xdr:nvPicPr><xdr:cNvPr ${names2(item)}/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${rels.length}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>${frame(item)}</xdr:spPr></xdr:pic>`);
+        photo(item, item.media);
       }
     }
     addSheet(sheetName('Slide ' + (n + 1), 'Slide'), `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15" customHeight="1"/><cols><col min="1" max="60" width="8" customWidth="1"/></cols><sheetData/><pageSetup orientation="landscape"/><drawing r:id="rId1"/>`, [['drawing', `../drawings/drawing${n + 1}.xml`]]);
@@ -556,14 +570,14 @@ export async function readPowerPoint(bytes, name, readMedia) {
     };
     // A drawing this app made. Counted dots are read from the words beside them.
     const readDrawing = (group, move) => {
-      const [kind, color, ground] = marked(group).split(' ').slice(2), place = spot(child(group, 'grpSpPr', 'xfrm'), move);
+      const [kind, color, ground, ...more] = marked(group).split(' ').slice(2), place = spot(child(group, 'grpSpPr', 'xfrm'), move);
       if (!place) return skip('shape');
       if (kind === 'number') { [...group.children].filter(x => child(x, 'txBody')).forEach(x => readText(x, inner(group, move))); return; }
-      if (kind !== 'people') return Object.hasOwn(ARTS, kind) && [color, ground].every(x => Object.hasOwn(colors, x)) ? push({ type: 'art', kind, color, ground, ...place }) : skip('shape');
-      const lines = [...group.children].filter(x => child(x, 'txBody')).map(x => [said(child(x, 'txBody', 'p')), all(x, 'rPr')[0]?.getAttribute('b') === '1']), [[heading], ...rows] = lines, grid = [];
-      for (let i = 0; i + 1 < rows.length; i += 2) grid.push([rows[i][0], /^[\d,]+$/.test(rows[i + 1][0]) ? Number(rows[i + 1][0].replaceAll(',', '')) : null]);
-      const table = grid.length ? addTable(heading, [['Label', heading], ...grid]) : null, bold = rows.findIndex(x => x[1]);
-      if (table) push({ type: 'chart', kind: 'people', table: table.name, title: heading, label: table.columns[0], values: [table.columns[1]], ...(bold >= 0 && { mark: rows[bold][0] }), ...place }); else skip('chart');
+      if (kind !== 'people' && kind !== 'road') return Object.hasOwn(ARTS, kind) && [color, ground].every(x => Object.hasOwn(colors, x)) ? push({ type: 'art', kind, color, ground, ...place }) : skip('shape');
+      const moving = kind === 'road', lines = [...group.children].filter(x => child(x, 'txBody')).map(x => [said(child(x, 'txBody', 'p')), all(x, 'rPr')[0]?.getAttribute('b') === '1']), [[heading], ...rows] = lines, grid = [];
+      for (let i = 0; i + 1 < rows.length; i += 2) { const [, value, goal] = (moving ? /^(-?[\d,.]+)(?: of ([\d,.]+)|, no goal)?$/ : /^([\d,]+)$/).exec(rows[i + 1][0]) ?? [], n = v => v === undefined ? null : Number(v.replaceAll(',', '')); grid.push([rows[i][0], n(value), ...(moving ? [n(goal)] : [])]); }
+      const table = grid.length ? addTable(heading, [['Label', heading, ...(moving ? ['Goal'] : [])], ...grid]) : null, bold = rows.findIndex((x, i) => x[1] && (!moving || i % 2)) & (moving ? ~1 : ~0);
+      if (table) push({ type: 'chart', kind, ...(moving && { road: readRoad([ground, ...more].join(' ')), ...(Object.hasOwn(THINGS, color) && { thing: color }), ...(color === 'own' && { own: true }), goal: table.columns[2] }), table: table.name, title: heading, label: table.columns[0], values: [table.columns[1]], ...(bold >= 0 && { mark: rows[bold][0] }), ...place }); else skip('chart');
     };
     const walk = async (parent, move) => {
       for (const node of parent.children) {
@@ -593,6 +607,14 @@ export async function readPowerPoint(bytes, name, readMedia) {
     const tree = all(page, 'spTree')[0];
     if (tree) await walk(tree, Object.assign((x, y) => [x, y], { w: 1, h: 1 }));
     const speech = all(await read(linked(rels, 'notesSlide') ?? ''), 'sp').find(x => all(x, 'ph')[0]?.getAttribute('type') === 'body');
+    // A person's own pictures were written on top of their road. They go back to it when they still stand on it.
+    for (const it of items.filter(x => x.own)) {
+      delete it.own;
+      const on = items.filter(x => x.type === 'image' && x.x >= it.x - .01 && x.y >= it.y - .6 && x.x + x.w <= it.x + it.w + .01 && x.y + x.h <= it.y + it.h + .01 && x.h <= 1.2 && x.w <= 1.2).slice(0, tables.find(t => t.name === it.table).rows.length);
+      if (!on.length) continue;
+      it.media = on[0].media;
+      items.splice(0, items.length, ...items.filter(x => !on.includes(x)));
+    }
     slides.push({ notes: speech ? all(speech, 'p').map(said).join('\n').trim().slice(0, 5000) : '', items });
   }
   const look = slides.flatMap(s => s.items).find(x => x.type === 'art' && x.kind !== 'block')?.kind ?? 'plain';

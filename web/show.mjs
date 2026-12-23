@@ -1,5 +1,6 @@
 // The show: what stands on the screen after each click, and how one picture turns into the next.
 import { chartData, show } from './project.mjs';
+import { travel } from './road.mjs';
 import { keyAction, stepIndex } from './story.mjs';
 
 // One entry for each click a slide waits for. A chart can come whole, bar by bar, or first without its highlight.
@@ -23,7 +24,7 @@ export function frame(project, draw, slide, done, lit) {
   slide.items.forEach((it, i) => { const key = it.type + sameness(it); seen[key] = (seen[key] ?? 0) + 1; node.children[i].dataset.same = key + seen[key]; });
   for (const { id, row, light } of later) {
     const piece = node.children[slide.items.findIndex(it => it.id === id)];
-    if (!light) (row === undefined ? [piece] : piece.querySelectorAll('[data-row="' + row + '"]')).forEach(x => { x.dataset.wait = ''; });
+    if (!light) (row === undefined ? [piece] : piece.querySelectorAll('[data-row="' + row + '"],[data-way="' + row + '"][data-far]')).forEach(x => { x.dataset.wait = ''; });
   }
   return node;
 }
@@ -33,7 +34,24 @@ const unit = svg => svg.getBoundingClientRect().width / svg.viewBox.baseVal.widt
 const marksOf = piece => { const seen = {}; return [...piece.querySelectorAll('[data-row]')].filter(x => !('wait' in x.dataset)).map(x => { const key = x.dataset.row + x.tagName; seen[key] = (seen[key] ?? 0) + 1; return [key + seen[key], x]; }); };
 // Bars grow away from the line they stand on. Everything else in a chart fades in.
 const FROM = { up: ['50% 100%', 'scaleY(0)'], down: ['50% 0', 'scaleY(0)'], right: ['0 50%', 'scaleX(0)'], left: ['100% 50%', 'scaleX(0)'] };
+// Things on a road go along it from where they were, and the part they have walked follows them.
+const pace = way => 700 + 1500 * Math.min(1, Math.abs(way));
+function ride(mark, from = 0, delay = 0) {
+  const svg = mark.ownerSVGElement, to = Number(mark.dataset.far), steps = travel(svg.roads[mark.dataset.row], from, to), hop = mark.tagName === 'text' ? 0 : 3;
+  return mark.animate(steps.map(([x, y], i) => ({ transform: 'translate(' + x * 72 + 'px,' + (y * 72 - hop * Math.abs(Math.sin(i * Math.PI / 3))) + 'px)' })), { duration: pace(to - from), delay, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'backwards' });
+}
+const waysOf = piece => [...piece.querySelectorAll('[data-way][data-far]')].filter(x => !('wait' in x.dataset));
+function walked(piece, was) {
+  for (const line of waysOf(piece)) {
+    const to = Number(line.dataset.far), from = was?.get(line.dataset.way) ?? 0;
+    if (from >= to) continue;
+    line.setAttribute('pathLength', 1);
+    line.animate([{ strokeDasharray: from / to + ' 2' }, { strokeDasharray: '1 2' }], { duration: pace(to - from), easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'backwards' });
+  }
+}
 function grow(mark, delay = 0) {
+  // At the start everyone stands together, so the names wait until each has arrived.
+  if (mark.dataset.far !== undefined) return mark.tagName === 'text' ? mark.animate([{ opacity: 0 }, {}], { duration: 300, delay: delay + pace(mark.dataset.far) * .8, fill: 'backwards' }) : ride(mark, 0, delay);
   const from = FROM[mark.dataset.grow], timing = { duration: ENTER, delay, easing: EASE, fill: 'backwards' };
   if (!from) return mark.animate([{ opacity: 0 }, {}], timing);
   Object.assign(mark.style, { transformBox: 'fill-box', transformOrigin: from[0] });
@@ -56,7 +74,8 @@ function count(piece) {
 }
 function enter(piece) {
   const marks = marksOf(piece);
-  if (marks.some(([, x]) => x.dataset.grow)) marks.forEach(([, x]) => grow(x));
+  if (piece.querySelector('svg')?.roads) walked(piece);
+  if (marks.some(([, x]) => x.dataset.grow || x.dataset.far !== undefined)) marks.forEach(([, x]) => grow(x));
   else if (marks.length || piece.classList.contains('art')) piece.animate([{ clipPath: piece.classList.contains('tall') ? 'inset(0 0 100% 0)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], { duration: marks.length ? 900 : 650, easing: EASE });
   else if (!count(piece)) piece.animate([{ opacity: 0, transform: 'translateY(1.2cqw)' }, {}], { duration: ENTER, easing: EASE });
 }
@@ -83,7 +102,8 @@ export function change(project, screen, next) {
   };
   if (!last || calm(project)) { keep(); return; }
   for (const piece of last.children) if (!('wait' in piece.dataset)) old.set(piece.dataset.same, { piece, seen: Number(getComputedStyle(piece).opacity), box: piece.getBoundingClientRect(), font: parseFloat(getComputedStyle(piece).fontSize) * (piece.getBoundingClientRect().width / piece.offsetWidth || 1),
-    marks: new Map(marksOf(piece).map(([key, x]) => [key, { box: x.getBoundingClientRect(), fill: x.getAttribute('fill') === 'none' ? 'none' : getComputedStyle(x).fill }])) });
+    ways: new Map(waysOf(piece).map(x => [x.dataset.way, Number(x.dataset.far)])), words: new Set([...piece.querySelectorAll('text')].map(x => x.textContent)),
+    marks: new Map(marksOf(piece).map(([key, x]) => [key, { far: x.dataset.far, box: x.getBoundingClientRect(), fill: x.getAttribute('fill') === 'none' ? 'none' : getComputedStyle(x).fill }])) });
   keep();
   const timing = { duration: MOVE, easing: EASE };
   for (const piece of next.children) {
@@ -97,13 +117,16 @@ export function change(project, screen, next) {
       for (const [key, x] of marksOf(piece)) {
         const from = was.marks.get(key), to = x.getBoundingClientRect();
         if (!from) { grow(x); continue; }
+        if (from.far !== undefined && from.far !== x.dataset.far) { ride(x, Number(from.far)); continue; }
         // The colors change together with the places.
         const fill = from.fill && from.fill !== 'none' && getComputedStyle(x).fill !== from.fill ? [{ fill: from.fill }, { fill: x.getAttribute('fill') }] : [{}, {}];
         x.style.transformBox = 'fill-box'; x.style.transformOrigin = '0 0';
         const words = x.tagName === 'text';
         x.animate([{ ...fill[0], transform: 'translate(' + (from.box.left - to.left) / scale + 'px,' + (from.box.top - to.top) / scale + 'px)' + (words || !to.width || !to.height ? '' : ' scale(' + from.box.width / to.width + ',' + from.box.height / to.height + ')') }, { ...fill[1], transform: 'none' }], timing);
       }
-      if (moved || svg.textContent !== was.piece.textContent) svg.querySelectorAll(':scope > :not([data-row])').forEach(x => x.animate([{ opacity: 0 }, {}], timing));
+      if (svg.roads) walked(piece, was.ways);
+      if (svg.roads && !moved) svg.querySelectorAll(':scope > text:not([data-row])').forEach(x => { if (!was.words.has(x.textContent)) x.animate([{ opacity: 0 }, {}], timing); });
+      else if (moved || svg.textContent !== was.piece.textContent) svg.querySelectorAll(':scope > :not([data-row])').forEach(x => x.animate([{ opacity: 0 }, {}], timing));
     } else if (moved || was.seen < 1) {
       const size = piece.classList.contains('text') ? was.font / parseFloat(getComputedStyle(piece).fontSize) + '' : was.box.width / box.width + ',' + was.box.height / box.height;
       piece.style.transformOrigin = '0 0';
@@ -140,13 +163,17 @@ export function presenterWindow(keys, parts, help) {
   return { view, nodes, get open() { return !view.closed; }, close() { clearInterval(clock); if (!view.closed) view.close(); } };
 }
 
-export function present({ project, draw, from, element, action, toolbar, status, closed }) {
-  const dialog = element('dialog', 'theater'), screen = element('div', 'projection-slide'), cover = element('div', 'cover'), counter = element('span'), slides = project.slides;
+export function present({ project, draw, from, element, action, toolbar, status, closed, live }) {
+  const dialog = element('dialog', 'theater'), screen = element('div', 'projection-slide'), cover = element('div', 'cover'), counter = element('span'), sheet = element('section', 'live-sheet');
+  let slides = project.slides;
   let index = from, done = 0, lit = null, typed = '', presenter = null;
   cover.hidden = true;
   counter.setAttribute('aria-live', 'polite');
   const total = () => clicks(project, slides[index]).length;
+  // Figures that change while people watch. The things on the slide move to their new place by themselves.
+  function renew(next) { if (!next || !dialog.isConnected) return; project = next; slides = next.slides; index = Math.min(index, slides.length - 1); done = Math.min(done, total()); paint(); }
   function paint() {
+    if (!sheet.hidden) fillSheet();
     change(project, screen, frame(project, draw, slides[index], done, lit));
     counter.textContent = (index + 1) + ' / ' + slides.length;
     if (!presenter?.open) return;
@@ -175,7 +202,7 @@ export function present({ project, draw, from, element, action, toolbar, status,
   const names = () => [...new Set(slides[index].items.flatMap(it => it.type === 'chart' && chartData(project, { ...it, mark: undefined })?.labels.filter(name => chartData(project, { ...it, mark: name })?.mark >= 0) || []))];
   function keys(event) {
     if (event.key === 'Escape' && event.currentTarget !== dialog) { dialog.close(); return; }
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || (event.target.closest?.('.live-sheet') && (event.target.tagName === 'INPUT' || [' ', 'Enter'].includes(event.key)))) return;
     // A number and then Enter goes to that slide, as in other slide shows.
     if (/^\d$/.test(event.key)) { typed = (typed + event.key).slice(-3); return; }
     if (event.key === 'Enter' && typed) { event.preventDefault(); const to = Number(typed); typed = ''; go(to); return; }
@@ -184,6 +211,31 @@ export function present({ project, draw, from, element, action, toolbar, status,
     const act = keyAction(event);
     if (act) { event.preventDefault(); go(act); }
   }
+  let following = false, asking = false;
+  const heart = live && setInterval(async () => { if (!following || asking) return; asking = true; try { renew(await live.follow()); } catch (error) { following = false; status(error.message, true); fillSheet(error.message); } finally { asking = false; } }, 2000);
+  function fillSheet(problem) {
+    // Every chart on the slide, but the same column of the same table only once.
+    const shown = slides[index].items.filter(x => x.type === 'chart' && x.kind !== 'bridge').map(it => ({ it, data: chartData(project, it) })).filter((x, i, all) => x.data && all.findIndex(y => y.data && y.it.table === x.it.table && y.data.series[0].name === x.data.series[0].name) === i), held = sheet.ownerDocument.activeElement?.dataset?.live;
+    const row = ({ it, data }, n) => (name, i) => {
+      const value = data.series[0].values[i], input = element('input', ''), put = next => { const at = sheet.ownerDocument.activeElement?.dataset?.live; try { renew(live.set(it.table, data.series[0].name, i, next)); sheet.querySelector('[data-live="' + at + '"]')?.focus(); } catch (error) { fillSheet(error.message); } };
+      Object.assign(input, { type: 'number', step: 'any', value: value ?? '', onchange: () => { if (input.value !== '') put(Number(input.value)); } });
+      input.setAttribute('aria-label', name + ', ' + data.series[0].name); input.dataset.live = n + '-' + i + 'n';
+      const by = (label, more, words) => { const b = action(label, () => put(Number(((value ?? 0) + more).toPrecision(15)))); b.setAttribute('aria-label', words + ' for ' + name); b.dataset.live = n + '-' + i + label; return b; };
+      return element('div', 'live-row', element('span', '', name), by('−', -1, 'One less'), input, by('+', 1, 'One more'));
+    };
+    const file = live.linked() ? action(following ? 'Pause the connected file' : 'Follow the connected file', () => { following = !following; fillSheet(); }) : null;
+    file?.setAttribute('aria-pressed', String(following));
+    sheet.replaceChildren(element('strong', '', 'Live figures'), ...(problem ? [element('p', 'bad', problem)] : []), ...(file ? [file] : []),
+      ...(shown.length ? shown.flatMap((x, n) => [element('span', 'live-head', x.data.series[0].name), ...x.data.labels.map(row(x, n))]) : [element('p', '', 'This slide has no chart whose figures can be changed here.')]), element('p', '', 'What you change here also changes in the Builder. Undo there brings it back.'));
+    if (held) sheet.querySelector('[data-live="' + held + '"]')?.focus();
+  }
+  function openSheet() {
+    const home = presenter?.open ? presenter.nodes.live : player;
+    if (sheet.hidden || sheet.parentNode !== home) { home.append(sheet); sheet.hidden = false; fillSheet(); } else sheet.hidden = true;
+    liveButton.setAttribute('aria-pressed', String(!sheet.hidden));
+  }
+  const liveButton = action('Live figures', openSheet);
+  sheet.hidden = true; sheet.setAttribute('aria-label', 'Live figures');
   dialog.onkeydown = keys;
   screen.onclick = event => {
     if (event.target.closest('video')) return;
@@ -192,18 +244,18 @@ export function present({ project, draw, from, element, action, toolbar, status,
   };
   function openPresenter() {
     if (presenter?.open) { presenter.view.focus(); return; }
-    presenter = presenterWindow(keys, { notes: 'p', label: 'p', next: 'div' }, 'Keys work in either window: arrows, Page Up and Page Down to move, a number and Enter for a slide, H to highlight, B for a black screen, Esc to finish.');
+    presenter = presenterWindow(keys, { notes: 'p', live: 'div', label: 'p', next: 'div' }, 'Keys work in either window: arrows, Page Up and Page Down to move, a number and Enter for a slide, H to highlight, B for a black screen, Esc to finish.');
     if (!presenter) { status('Your browser blocked the presenter window. Allow pop-ups for this page.', true); return; }
     presenter.nodes.next.className = 'next-slide';
     paint();
   }
-  const player = element('div', 'player', screen, cover, toolbar(action('← Previous', () => go('previous')), counter, action('Next →', () => go('next')), action('Presenter view', openPresenter), action('Exit', () => dialog.close())));
+  const player = element('div', 'player', screen, cover, toolbar(action('← Previous', () => go('previous')), counter, action('Next →', () => go('next')), action('Presenter view', openPresenter), ...(live ? [liveButton] : []), action('Exit', () => dialog.close())));
   player.tabIndex = -1;
   // After a mouse click the keys go back to the show, so Space moves on instead of pressing that button again.
-  player.addEventListener('click', event => { if (event.detail && !event.target.closest('video')) player.focus(); });
+  player.addEventListener('click', event => { if (event.detail && !event.target.closest('video') && !event.composedPath().includes(sheet)) player.focus(); });
   dialog.setAttribute('aria-label', 'Presentation');
   dialog.append(player);
-  dialog.onclose = () => { presenter?.close(); dialog.remove(); closed(); };
+  dialog.onclose = () => { clearInterval(heart); presenter?.close(); dialog.remove(); closed(); };
   document.body.append(dialog);
   dialog.showModal();
   player.focus();

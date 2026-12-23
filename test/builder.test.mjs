@@ -130,8 +130,8 @@ test('new figures keep the design and mark slides whose words may be wrong', () 
   const changed = replaceTable(project, name, next, { 'Worship service': 'Q4 worship' });
   assert.equal(changed.tables[0].name, name);
   assert.deepEqual(chartData(changed, changed.slides[2].items[1]).series.map(s => s.values), [[125]]);
-  assert.deepEqual(changed.slides.map(s => s.check === true), [false, true, true, true, false, true, false]);
-  assert.deepEqual(openProject(saveProject(changed)).slides.map(s => s.check === true), [false, true, true, true, false, true, false]);
+  assert.deepEqual(changed.slides.map(s => s.check === true), [false, true, true, true, false, false, true, false]);
+  assert.deepEqual(openProject(saveProject(changed)).slides.map(s => s.check === true), [false, true, true, true, false, false, true, false]);
   // A column that turned into words would leave an empty chart, so it counts as lost.
   assert.deepEqual(lostColumns(project, name, makeTable('New', [['Church', 'Sabbath School', 'Worship service'], ['Hope', 70, 'n/a']])), ['Worship service']);
 });

@@ -1,9 +1,10 @@
 import { parseDelimited, makeTable, figured, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move, cellValue, uniqueName,
   FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS, MAX_CELL } from './table.mjs';
 import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES, MAX_ITEMS,
-  palette, onBox, drawing, BUILDS, chartColors, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
+  palette, onBox, drawing, goalOf, BUILDS, chartColors, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
   MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from './project.mjs';
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
+import { ROADS, ROAD_ROWS, THINGS, drawnRoad } from './road.mjs';
 import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
@@ -307,9 +308,11 @@ function bridgeSvg(item, data, colors, svg, add, label) {
 }
 // Drawings and counted dots: the same shapes the exported files get.
 function drawnSvg(item, deck) {
-  const { paths, texts } = drawing(deck, item), svg = svgNode('svg', { viewBox: `0 0 ${item.w * 72} ${item.h * 72}` }), ink = palette(deck.theme).ink;
-  svg.append(...paths.map(p => svgNode('path', { d: toSvg(p.d), ...(p.row !== undefined && { 'data-row': p.row }), ...(p.line ? { fill: 'none', stroke: p.color, 'stroke-width': p.line * 72 } : { fill: p.color }) })),
-    ...texts.map(t => svgNode('text', { x: (t.x + (t.align === 'center' ? t.w / 2 : 0)) * 72, y: t.y * 72 + t.size * .92, 'font-size': t.size, 'font-weight': t.bold ? 700 : 400, 'font-family': 'Arial, sans-serif', 'text-anchor': t.align === 'center' ? 'middle' : 'start', fill: t.color ?? ink, ...(t.color && { 'data-count': '' }), ...(t.row !== undefined && { 'data-row': t.row }) }, t.text)));
+  const { paths, texts, pictures = [], roads } = drawing(deck, item), moves = x => ({ ...(x.row !== undefined && { 'data-row': x.row }), ...(x.far !== undefined && { 'data-far': x.far }), ...(x.way !== undefined && { 'data-way': x.way }) }), svg = svgNode('svg', { viewBox: `0 0 ${item.w * 72} ${item.h * 72}` }), ink = palette(deck.theme).ink;
+  svg.append(...paths.map(p => svgNode('path', { d: toSvg(p.d), ...moves(p), ...(p.line ? { fill: 'none', stroke: p.color, 'stroke-width': p.line * 72 } : { fill: p.color }) })),
+    ...pictures.map(p => svgNode('image', { href: mediaUrl(p.media), x: p.x * 72, y: p.y * 72, width: p.w * 72, height: p.h * 72, ...moves(p) })),
+    ...texts.map(t => svgNode('text', { x: (t.x + (t.align === 'center' ? t.w / 2 : 0)) * 72, y: t.y * 72 + t.size * .92, 'font-size': t.size, 'font-weight': t.bold ? 700 : 400, 'font-family': 'Arial, sans-serif', 'text-anchor': t.align === 'center' ? 'middle' : 'start', fill: t.color ?? ink, ...(t.color && { 'data-count': '' }), ...moves(t) }, t.text)));
+  if (roads) svg.roads = roads; // The show moves things along these.
   return svg;
 }
 // Drawn in points, so text matches the size used in the exported files.
@@ -318,7 +321,7 @@ function chartSvg(item, data, colors) {
   const add = (tag, attributes, text) => { const node = svgNode(tag, attributes, text); svg.append(node); return node; };
   const label = (text, x, y, size, anchor = 'middle', weight = 400) => add('text', { x, y, 'font-size': size, 'text-anchor': anchor, 'font-weight': weight, 'font-family': 'Arial, sans-serif', fill: colors.ink }, text);
   if (data.bridge) return bridgeSvg(item, data, colors, svg, add, label);
-  if (['people', 'number'].includes(item.kind)) return drawnSvg(item, project);
+  if (['people', 'number', 'road'].includes(item.kind)) return drawnSvg(item, project);
   const lit = i => data.mark < 0 || i === data.mark, count = data.labels.length, across = item.kind === 'bar', line = item.kind === 'line', valued = count * data.series.length <= 12;
   const all = data.series.flatMap(s => s.values).filter(v => v !== null);
   const rough = Math.max(0, ...all) - Math.min(0, ...all) || 1, power = 10 ** Math.floor(Math.log10(rough / 4));
@@ -395,8 +398,8 @@ function drawItem(item, playing = false, deck = project) {
   } else if (item.type === 'chart' || item.type === 'table') {
     const data = item.type === 'chart' ? chartData(deck, item) : slideTable(deck, item);
     node.style.color = colors.ink;
-    if (!data) { node.classList.add('empty'); node.textContent = item.kind === 'bridge' ? 'This chart needs a starting figure, the changes and an ending figure' : item.kind === 'people' ? 'Dots need whole numbers and up to 12 rows' : 'Choose a table and columns'; }
-    else if (item.type === 'chart') node.append(['people', 'number'].includes(item.kind) ? drawnSvg(item, deck) : chartSvg(item, data, colors));
+    if (!data) { node.classList.add('empty'); node.textContent = item.kind === 'bridge' ? 'This chart needs a starting figure, the changes and an ending figure' : item.kind === 'people' ? 'Dots need whole numbers and up to 12 rows' : item.kind === 'road' ? 'Things that move need up to ' + ROAD_ROWS + ' rows' : 'Choose a table and columns'; }
+    else if (item.type === 'chart') node.append(['people', 'number', 'road'].includes(item.kind) ? drawnSvg(item, deck) : chartSvg(item, data, colors));
     else {
       const grid = document.createElement('table');
       grid.style.fontSize = pt(14);
@@ -580,13 +583,14 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     redraw();
   }
   // Brings in a changed file. A column that a chart needs and cannot find goes to the form, where it can be matched.
-  async function pull(name) {
+  async function pull(name, quiet) {
     const at = project.tables.findIndex(t => t.name === name), t = project.tables[at], link = links[t.link];
     const file = await link.handle.getFile(), tables = await readTables(file);
     const next = tables.find(x => x.name === link.sheet) ?? (link.only && tables.length === 1 ? tables[0] : null);
     const done = () => { link.seen = link.read = file.lastModified; link.given = next; link.state = 'same'; storeLinks(); };
     if (!next) throw new Error('The sheet “' + link.sheet + '” is no longer in ' + file.name + '.');
     if (same(t, next)) { done(); announce(); return; }
+    if (quiet && (!next.rows.length || lostColumns(project, name, next).length)) throw new Error(file.name + ' no longer has the columns this presentation needs. The last figures stay on the screen.');
     tableAt = at;
     if (!next.rows.length || lostColumns(project, name, next).length) return replaceForm([next], done);
     edit(replaceTable(project, name, next));
@@ -653,6 +657,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   // Drawn at three times its size, so it stays sharp on a projector.
   async function chartPicture(it) {
     const colors = palette(project.theme), svg = chartSvg(it, chartData(project, it), colors), w = it.w * 216, h = it.h * 216;
+    // A picture inside a picture cannot fetch anything, so it is written into it.
+    if (it.media) for (const x of svg.querySelectorAll('image')) x.setAttribute('href', 'data:' + project.media[it.media].type + ';base64,' + project.media[it.media].data);
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', w); svg.setAttribute('height', h);
     const image = new Image(), url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
     try {
@@ -832,9 +838,25 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     try { return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); } catch { throw new Error(advice); }
   }
 
+  // What the show may do with figures: take one that was typed there, or bring in a connected file that changed.
+  const LIVE = {
+    linked: () => project.tables.some(t => links[t.link]),
+    set(name, column, row, value) {
+      if (!Number.isFinite(value)) throw new Error('Type a number.');
+      const t = project.tables.find(x => x.name === name), at = t.columns.indexOf(column);
+      edit(replaceTable(project, name, { ...t, rows: t.rows.map((r, i) => i === row ? r.with(at, value) : r) }), 'live' + name + row);
+      redraw(); return finished(project);
+    },
+    async follow() {
+      await lookForChanges();
+      const news = project.tables.filter(t => links[t.link]?.state === 'changed').map(t => t.name), before = project.tables;
+      for (const name of news) await pull(name, true);
+      return project.tables === before ? null : finished(project);
+    },
+  };
   function present(from = slideAt) {
     closeMenus();
-    startShow({ project: finished(project), draw: s => drawSlide(s, true), from, element, action, toolbar, status, closed: () => top.querySelector('.primary')?.focus() });
+    startShow({ project: finished(project), draw: s => drawSlide(s, true), from, live: LIVE, element, action, toolbar, status, closed: () => top.querySelector('.primary')?.focus() });
   }
 
   function dataStep() {
@@ -1044,6 +1066,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const fitWords = (it, next, key) => { const now = { ...it, ...next }, high = tall(now.text, now.size, now.w, now.bold); setItem(it.id, { ...next, h: Number.isFinite(high) ? Math.max(now.h, high) : now.h }, key); };
     stage.onpointerdown = event => {
       if (event.target.matches('.writing')) return;
+      if (sketch && event.target.closest('.road-pad')) return sketch(event);
+      if (sketch) { sketch = null; paint(); }
       const node = event.target.closest('.piece');
       if (!node) { chosen = null; inspect(); paint(); return; }
       event.preventDefault();
@@ -1094,8 +1118,9 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       edit({ ...(media && { media: { ...project.media, ...media } }), slides: project.slides.with(slideAt, { ...slide(), items: [...slide().items, next] }) });
       chosen = next.id; typeNow = next.type === 'text' && !sheet; redraw('.stage [aria-pressed=true]');
     };
+    const roomFor = media => { if ([media, ...inUse()].reduce((sum, m) => sum + m.data.length * .75, 0) > MAX_MEDIA) throw new Error('Pictures and videos in one project can add up to 120 MB.'); };
     function addMedia(media, type) {
-      if ([media, ...inUse()].reduce((sum, m) => sum + m.data.length * .75, 0) > MAX_MEDIA) throw new Error('Pictures and videos in one project can add up to 120 MB.');
+      roomFor(media);
       const id = newId(), fit = Math.min(8 / media.w, 5 / media.h), w = media.w * fit, h = media.h * fit;
       add({ id: newId(), type, media: id, alt: '', x: (WIDTH - w) / 2, y: (HEIGHT - h) / 2, w, h }, { [id]: media });
     }
@@ -1186,7 +1211,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
           });
           const seen = chartData(project, it);
           controls.push(select('Chart', Object.entries(CHARTS), it.kind, value => { bind('kind', value); keepPlace(inspect); }), ...(markable(seen) ? [select('Highlight', [['', 'Nothing'], ...marks(seen)], it.mark ?? '', value => { bind('mark', value || undefined); keepPlace(inspect); })] : []), pickOne('Labels', 'label', source.columns.map(c => [c, c])),
-            element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'),
+            element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'), ...(it.kind === 'road' ? roadControls(it, bind, source) : []),
             iconed(button('Copy chart as a picture', () => { if (!chartData(project, item())) throw new Error('Choose a table and columns first.'); return copy({ 'image/png': chartPicture(item()) }, 'Chart'); }), 'copy'));
         }
       } else if (it.type === 'art') {
@@ -1233,6 +1258,42 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       quickTools(it, bind, colorsFor);
     }
 
+    // What moves, along which road, and where the road ends.
+    function roadControls(it, bind, source) {
+      const { column, goals } = chartData(project, it) ? goalOf(chartData(project, it), it) : { goals: [] };
+      const full = field('The road ends at', Object.assign(element('input', 'action'), { type: 'number', min: 0, step: 'any', value: it.full ?? '', placeholder: String(goals[0] ?? ''), oninput: event => bind('full', Number(event.target.value) > 0 ? Number(event.target.value) : undefined) }));
+      return [element('h3', '', 'What moves'), select('Thing', [...Object.entries(THINGS), ...(it.media ? [['own', 'Your picture']] : [])], it.media ? 'own' : it.thing ?? 'walker', value => { if (value !== 'own') { setItem(it.id, { thing: value, media: undefined }); refresh(); } }),
+        pickFile('Use your own picture', 'image/png,image/jpeg,image/gif,image/webp', async file => { const media = await readImage(file), id = newId(); roomFor(media); if (item()?.id !== it.id) return; edit({ media: { ...project.media, [id]: media } }); setItem(it.id, { media: id }); refresh(); }),
+        select('Road', [...Object.entries(ROADS), ...(it.road && !ROADS[it.road] ? [['own', 'The road you drew']] : [])], it.road && !ROADS[it.road] ? 'own' : it.road ?? 'lanes', value => { if (value !== 'own') { bind('road', value); keepPlace(inspect); } }),
+        button('Draw the road with your finger', drawRoad),
+        select('Goal', [['', 'The same for all'], ...source.columns.filter((c, i) => !it.values.includes(c) && source.rows.some(row => typeof row[i] === 'number')).map(c => [c, 'Column: ' + c])], column ?? '', value => { bind('goal', value); keepPlace(inspect); }), ...(column ? [] : [full]),
+        text('Show each one with its own goal. It is about walking together, not about who wins.', 'hint')];
+    }
+    let sketch = null; // Set while someone draws a road on the slide.
+    function drawRoad() {
+      const it = item(), node = stage.querySelector('[aria-pressed=true]');
+      if (it?.kind !== 'road' || !node) return;
+      if (small()) showSheet(false);
+      quick.hidden = true;
+      const pad = element('div', 'road-pad', element('span', '', 'Press at the start, draw to the goal and let go. Esc keeps the old road.')), line = svgNode('polyline', { fill: 'none', stroke: palette(project.theme).accent, 'stroke-width': 1.2 }), svg = svgNode('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none' });
+      svg.append(line); pad.append(svg); node.append(pad); node.scrollIntoView({ block: 'nearest' });
+      const stop = () => { document.removeEventListener('keydown', keys, true); sketch = null; refresh(); stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); };
+      const keys = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stop(); } };
+      document.addEventListener('keydown', keys, true);
+      sketch = event => {
+        event.preventDefault(); stage.setPointerCapture(event.pointerId);
+        const box = pad.getBoundingClientRect(), points = [], put = e => { points.push([(e.clientX - box.left) / box.width * 100, (e.clientY - box.top) / box.height * 100].map(v => limit(v, 0, 100))); line.setAttribute('points', points.join(' ')); };
+        put(event); stage.onpointermove = put;
+        stage.onpointerup = stage.onpointercancel = end => {
+          stage.onpointermove = stage.onpointerup = stage.onpointercancel = null;
+          const road = end.type === 'pointerup' && drawnRoad(points);
+          if (road && item()?.id === it.id) setItem(it.id, { road }); else status('That line was too short for a road. The old one stays.', true);
+          stop();
+          if (road) preview(project, stage.querySelector('[aria-pressed=true]'), '');
+        };
+      };
+    }
+
     const closing = () => { const b = iconButton('x', 'Close', () => { showSheet(false); (stage.querySelector('[aria-pressed=true]') ?? stage).focus({ preventScroll: true }); follow(); }); b.classList.add('close'); return b; };
     const markable = data => data && !data.bridge && data.series.length === 1 && item().kind !== 'line' && data.labels.length > 1;
     const marks = data => [...new Set(data.labels)].filter(Boolean).map(x => [x, x]);
@@ -1265,6 +1326,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
           refresh();
         }))));
         tools.push(menu('Type', 'chart-column', ...Object.entries(CHARTS).map(([kind, label]) => choice(label, it.kind === kind, () => { bind('kind', kind); refresh(); }))));
+        if (it.kind === 'road') tools.push(menu('Thing', 'image', ...Object.entries(THINGS).map(([thing, label]) => choice(label, !it.media && (it.thing ?? 'walker') === thing, () => { setItem(it.id, { thing, media: undefined }); refresh(); }))),
+          menu('Road', 'pencil', ...Object.entries(ROADS).map(([road, label]) => choice(label, (it.road ?? 'lanes') === road, () => { bind('road', road); refresh(); })), button('Draw it with your finger', drawRoad)));
       } else if (it.type === 'art') tools.push(menu('Drawing', 'shapes', ...Object.entries(ARTS).map(([kind, label]) => button(label, () => { bind('kind', kind); refresh(); }))), menu('Color', 'palette', colorsFor('color')));
       // When this comes on in the show. The slide plays it once, so the choice can be seen.
       const come = (label, on, next) => { const b = button(label, () => { setItem(it.id, next); refresh(); preview(project, stage.querySelector('[aria-pressed=true]'), next.build); }); b.setAttribute('aria-pressed', String(on)); return b; };

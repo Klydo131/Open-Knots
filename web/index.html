@@ -14,22 +14,23 @@
   <a class="skip" href="#main">Skip to workspace</a>
   <header class="app-header">
     <div class="app-bar">
-      <div class="brand">
+      <button type="button" class="brand" aria-label="Open Knots, home">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
         <strong>Open Knots</strong>
-      </div>
+      </button>
       <nav aria-label="Workspace">
-        <button type="button" data-view="studio" aria-current="page">Studio</button>
+        <button type="button" data-view="home" aria-current="page">Home</button>
+        <button type="button" data-view="studio">Studio</button>
         <button type="button" data-view="builder">Builder</button>
         <button type="button" data-view="church">My church</button>
         <button type="button" data-view="territory">Territory</button>
         <button type="button" data-view="board">Union board</button>
-        <button type="button" data-view="reviews">Review</button>
         <button type="button" data-view="sources">Import data</button>
         <button type="button" data-view="learn">Learn</button>
         <details class="tools">
           <summary>More</summary>
           <div class="tools-menu">
+            <button type="button" data-view="reviews">Review</button>
             <button type="button" data-view="overview">Overview</button>
             <button type="button" data-view="directory">Map &amp; sources</button>
             <button type="button" data-view="model">Data model</button>

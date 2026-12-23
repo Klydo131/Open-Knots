@@ -133,6 +133,7 @@ It uses the same three parts, only more of them. Nothing has to be installed to 
 | --- | --- |
 | The page around everything | `web/index.html` |
 | Colors and sizes | `web/styles.css` |
+| Home | `web/home.mjs` |
 | Studio, Review, Import data | `web/app.mjs` and `web/model.mjs` |
 | Builder | `web/builder.mjs`, `web/project.mjs` and `web/slides.mjs` |
 | Excel and PowerPoint files | `web/office.mjs` |

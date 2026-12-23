@@ -4,7 +4,7 @@ import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, 
   palette, onBox, drawing, goalOf, BUILDS, chartColors, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
   MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from './project.mjs';
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
-import { ROADS, ROAD_ROWS, THINGS, drawnRoad } from './road.mjs';
+import { ROADS, ROAD_ROWS, THINGS, drawnRoad, roadFrame } from './road.mjs';
 import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
@@ -194,14 +194,17 @@ export function receiveFiles(handles) { arrived.push(...handles); }
 export const takeTables = list => { addTables(list); step = 'data'; };
 // Slides made on another page stand after the ones that are here, or in place of the untouched sample. Undo takes them back.
 export const lookNow = () => project.look ?? 'plain';
-export async function takeDeck({ title, tables, slides, pictures = {}, apart }) {
+// What the home page shows of the Builder: the work that is here, and a slide drawn from any project.
+export const pictureOf = (deck, index) => drawSlide(deck.slides[index], false, deck);
+export const atHome = () => !opened ? null : untouched() ? {} : { title: project.title || 'My presentation', theme: project.theme, count: project.slides.length, saved: localSaved, picture: () => pictureOf(project, 0) };
+export async function takeDeck({ title, theme, tables, slides, pictures = {}, apart }) {
   if (apart && (JSON.stringify(project.slides).includes(apart) || apart === BOARD_TITLE && project.tables.some(t => /^Our (flock|records)/.test(t.name)))) throw new Error('The open presentation holds slides ' + (apart === BOARD_TITLE ? 'for the church board' : 'for the whole church') + '. Save it, start a new one in the Builder, and then make these. The two must not travel in one file.');
   const media = {}, ids = new Map();
   for (const [name, file] of Object.entries(pictures)) { const id = newId(); ids.set(name, id); media[id] = await readImage(file); }
   const own = sampleProject().tables.map(t => JSON.stringify(t)), sample = untouched(), kept = sample ? project.tables.filter(t => !own.includes(JSON.stringify(t))) : project.tables, names = kept.map(t => t.name), now = new Map(tables.map(t => { const name = uniqueName(t.name, names, 'Table', 31); names.push(name); return [t.name, name]; }));
   if (names.length > 50 || slides.length + (sample ? 0 : project.slides.length) > 200) throw new Error('This presentation is full. Start a new one in the Builder first.');
   slideAt = sample ? 0 : project.slides.length; tableAt = pageAt = 0; chosen = null; step = 'slides';
-  edit({ ...(sample && { title }), media: { ...project.media, ...media }, tables: [...kept, ...tables.map(t => ({ ...t, name: now.get(t.name) }))], slides: [...(sample ? [] : project.slides), ...slides.map(s => ({ ...s, items: s.items.map(x => x.table ? { ...x, table: now.get(x.table) } : ids.has(x.media) ? { ...x, media: ids.get(x.media) } : x) }))] });
+  edit({ ...(sample && { title, ...(theme && { theme }) }), media: { ...project.media, ...media }, tables: [...kept, ...tables.map(t => ({ ...t, name: now.get(t.name) }))], slides: [...(sample ? [] : project.slides), ...slides.map(s => ({ ...s, items: s.items.map(x => x.table ? { ...x, table: now.get(x.table) } : ids.has(x.media) ? { ...x, media: ids.get(x.media) } : x) }))] });
 }
 
 // Repeated edits to one field count as a single undo step.
@@ -380,7 +383,7 @@ function place(node, item) {
   Object.assign(node.style, { left: item.x / WIDTH * 100 + '%', top: item.y / HEIGHT * 100 + '%', width: item.w / WIDTH * 100 + '%', height: item.h / HEIGHT * 100 + '%' });
 }
 function drawItem(item, playing = false, deck = project) {
-  const node = document.createElement('div'), colors = palette(project.theme);
+  const node = document.createElement('div'), colors = palette(deck.theme);
   node.className = 'piece ' + item.type;
   node.dataset.id = item.id;
   place(node, item);
@@ -439,7 +442,7 @@ const drawSlideAt = (index, playing) => drawSlide(project.slides[index], playing
 function drawSlide(slide, playing = false, deck = project) {
   const node = document.createElement('div');
   node.className = 'canvas-slide';
-  node.style.background = palette(project.theme).bg;
+  node.style.background = palette(deck.theme).bg;
   node.append(...slide.items.map(item => drawItem(item, playing, deck)));
   return node;
 }
@@ -619,7 +622,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   }
   async function readDeck(file) {
     if (file.size > MAX_PROJECT) throw new Error('This presentation is too large.');
-    if (!confirm(replacing)) return;
+    if (!untouched() && !confirm(replacing)) return;
     status('Opening ' + file.name + '…');
     let room = MAX_MEDIA;
     const { project: next, left, redrawn } = await readPowerPoint(await file.arrayBuffer(), file.name.replace(/\.pptx$/i, ''), async item => {
@@ -632,10 +635,12 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   }
   // Files opened from the computer's own file list, when Open Knots is installed.
   const openOutside = async handle => {
-    if (/\.pptx$/i.test(handle.name)) await readDeck(await handle.getFile());
+    // A file that was only chosen or dropped cannot be followed later, so its figures are taken once.
+    const file = handle.getFile ? await handle.getFile() : handle;
+    if (/\.pptx$/i.test(handle.name)) await readDeck(file);
     else if (/\.json$/i.test(handle.name)) {
-      await readProject(await handle.getFile(), next => { if (confirm(replacing)) { replaceProject(next); redraw(); } });
-    } else { const notes = await connectFile(handle); step = 'data'; redraw(); status(notes); }
+      await readProject(file, next => { if (untouched() || confirm(replacing)) { replaceProject(next); redraw(); } });
+    } else { let notes; if (handle.getFile) notes = await connectFile(handle); else { const tables = await readTables(file); addTables(tables); notes = tables.notes ?? ''; } step = 'data'; redraw(); status(notes); }
   };
   if (arrived.length) queueMicrotask(attempt(async () => { const faults = [];
     for (const handle of arrived.splice(0)) try { await openOutside(handle); } catch (error) { faults.push(handle.name + ': ' + error.message); }
@@ -1282,7 +1287,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       document.addEventListener('keydown', keys, true);
       sketch = event => {
         event.preventDefault(); stage.setPointerCapture(event.pointerId);
-        const box = pad.getBoundingClientRect(), points = [], put = e => { points.push([(e.clientX - box.left) / box.width * 100, (e.clientY - box.top) / box.height * 100].map(v => limit(v, 0, 100))); line.setAttribute('points', points.join(' ')); };
+        const box = pad.getBoundingClientRect(), room = roadFrame(it.w, it.h).box, points = [], seen = [], put = e => { const x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height; points.push([(x * it.w - room.x) / room.w * 100, (y * it.h - room.y) / room.h * 100].map(v => limit(v, 0, 100))); seen.push([x * 100, y * 100]); line.setAttribute('points', seen.join(' ')); };
         put(event); stage.onpointermove = put;
         stage.onpointerup = stage.onpointercancel = end => {
           stage.onpointermove = stage.onpointerup = stage.onpointercancel = null;

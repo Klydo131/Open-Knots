@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { parseDelimited, makeTable, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move } from '../web/table.mjs';
 import { MAX_ITEMS, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
-import { sampleProject, headlines, arrangements, LAYOUTS } from '../web/layouts.mjs';
+import { sampleProject, headlines, arrangements, deckFrom, finished, freeSpot, settled, sizeFor, isSample, tall, LAYOUTS } from '../web/layouts.mjs';
 import { makeWorkbook, makePowerPoint, sheetNames } from '../web/office.mjs';
 import { makeDeck } from '../web/story.mjs';
 
@@ -280,4 +280,42 @@ test('drawings, counted dots and a highlighted bar reach PowerPoint and Excel', 
   const dots = await book.file('xl/drawings/drawing4.xml').async('string');
   assert.match(dots, /Open Knots people.*Riverside.*143.*Each dot stands for 1</s);
   for (const xml of [one, dots]) { const ids = [...xml.matchAll(/cNvPr id="(\d+)"/g)].map(x => x[1]); assert.equal(new Set(ids).size, ids.length); }
+});
+
+test('slides made from a table say only what its figures prove, and sample words are left out of files', () => {
+  const words = (name, grid) => deckFrom({ look: 'cord' }, makeTable(name, grid)).map(slide => slide.items.filter(x => x.type === 'text').map(x => x.text));
+  const churches = words('Third quarter', [['Church', 'Visitors', 'Baptisms'], ['Hope', 12, 3], ['Grace', 30, 3]]);
+  assert.deepEqual(churches.map(x => x[0]), ['Third quarter', '30', 'Grace is highest in Visitors with 30', 'Baptisms: 6 in total', 'Visitors: 42 in total', 'What the figures ask of us']);
+  assert.equal(churches[1][1], 'Visitors, the highest: Grace');
+  assert.deepEqual(words('Members', [['Quarter', 'Members'], ['2025 Q1', 100], ['2025 Q2', 130]])[1], ['130', 'Members in 2025 Q2']);
+  // A long table is drawn in part, so nothing is called the highest.
+  const long = deckFrom({ look: 'cord' }, makeTable('Long', [['Church', 'N'], ...Array.from({ length: 60 }, (_, i) => ['c' + i, i])]));
+  assert.ok(!long.some(slide => slide.items.some(x => x.mark || /highest/.test(x.text))));
+  assert.deepEqual(deckFrom({ look: 'cord' }, makeTable('Names', [['A', 'B'], ['x', 'y']])), []);
+  const project = sampleProject();
+  assert.ok(!project.slides.flatMap(slide => slide.items).some(isSample));
+  project.slides.push({ notes: '', items: LAYOUTS.Title(null, 'cord') });
+  assert.deepEqual(finished(project).slides.at(-1).items.map(x => x.type), ['art']);
+  assert.equal(finished(project).slides[2].items.length, project.slides[2].items.length);
+});
+
+test('new words go where they cover the least', () => {
+  const box = (x, y, w, h) => ({ x, y, w, h }), clear = (spot, w, h, i) => spot.x >= i.x + i.w || spot.x + w <= i.x || spot.y >= i.y + i.h || spot.y + h <= i.y;
+  assert.deepEqual(freeSpot([], 6, 1), { x: .7, y: .6 });
+  for (const items of [[box(.7, .6, 11.9, 1.2)], [box(0, 0, 13.333, 5)], [box(0, 0, 6.5, 7.5)]]) {
+    const spot = freeSpot(items, 6, 1);
+    assert.ok(clear(spot, 6, 1, items[0]) && spot.x + 6 <= 13.333 && spot.y + 1 <= 7.5);
+  }
+});
+
+test('new words can be read on a color block, and long words get smaller until they fit', () => {
+  const side = { type: 'art', kind: 'block', color: 'accent', ground: 'bg', x: 0, y: 0, w: 4.7, h: 7.5 }, words = { id: 'w', type: 'text', x: .7, y: 1, w: 3.5, h: 1, size: 40, bold: true, text: 'Hope' };
+  const wide = { ...words, w: 11.9, color: 'ink', text: 'Your headline' }, on = settled([side, { x: 4.8, y: 0, w: 8.5, h: 7.5 }], wide), off = settled([], wide);
+  assert.ok(on.color === 'bg' && on.x + on.w <= 4.7 && tall(on.text, on.size, on.w, true) <= 7);
+  assert.deepEqual([off.color, off.w], ['ink', 11.9]);
+  assert.equal(sizeFor([words], words), 40);
+  const long = { ...words, text: 'many words '.repeat(12).trim() }, under = { id: 'u', x: .7, y: 4, w: 3, h: 1 };
+  const size = sizeFor([long, under], long);
+  assert.ok(size < 40 && size >= 12 && tall(long.text, size, long.w, true) <= 3);
+  assert.equal(sizeFor([long, { ...under, x: 9 }], long) > size, true);
 });

@@ -56,15 +56,17 @@ function weave(w, h, colors) {
   return colors.map((color, i) => ({ color, d: found[i] })).filter(p => p.d.length);
 }
 
-// Rows of people around one place, which is in the middle of the bottom edge. People outside the box are left out.
+// Rows of people around one place, below the middle of the bottom edge. In a wide strip that place lies deeper, so the rows bend gently.
 function gathering(w, h, colors) {
-  const step = Math.min(.62, Math.max(.3, Math.min(w, h) / 5)), rows = Math.ceil(Math.hypot(w / 2, h) / step), dot = step * .38, found = [[], [], []];
-  for (let row = 1; row <= rows; row++) {
+  const step = Math.min(.62, Math.max(.3, Math.min(w, h) / 5)), dot = step * .38, deep = Math.max(0, w * .75 - h), found = [[], [], []];
+  for (let row = Math.floor(deep / step) + (deep ? 0 : 1); row * step < Math.hypot(w / 2, h + deep); row++) {
     const far = row * step, many = Math.max(3, Math.floor(Math.PI * far / (step * 1.02)));
     for (let n = 0; n < many; n++) {
-      const at = Math.PI * (n + .5) / many, x = w / 2 - Math.cos(at) * far, y = h - dot - Math.sin(at) * far;
-      if (x < dot || x > w - dot || y < dot) continue;
-      found[(row * 7 + n * 5) % 11 === 0 ? 2 : (row * 5 + n * 3) % 4 === 0 ? 1 : 0].push(...circle(x, y, dot));
+      const at = Math.PI * (n + .5) / many, x = w / 2 - Math.cos(at) * far, y = h + deep - dot - Math.sin(at) * far;
+      if (x < dot || x > w - dot || y < dot || y > h - dot * .9) continue;
+      // Colors are mixed the same way every time, and no two rows alike.
+      const mix = (row * 73 + n * 151 + row * n * 17) % 19;
+      found[mix < 2 ? 2 : mix < 6 ? 1 : 0].push(...circle(x, y, dot));
     }
   }
   return colors.map((color, i) => ({ color, d: found[i] })).filter(p => p.d.length);

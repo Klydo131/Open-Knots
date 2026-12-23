@@ -1,6 +1,6 @@
 // Ready compositions for a slide, other arrangements of a slide that is already filled, and sentences worked out from its figures.
 import { makeTable } from './table.mjs';
-import { WIDTH, HEIGHT, CHART_ROWS, artItem, chartData, dataItem, newId, show, textItem } from './project.mjs';
+import { WIDTH, HEIGHT, CHART_ROWS, PEOPLE_ROWS, TEXT_STYLES, artItem, chartData, dataItem, newId, show, textItem } from './project.mjs';
 import { periodOf } from './history.mjs';
 
 // The width of a line in ems, close enough to Arial to know where it breaks.
@@ -33,6 +33,9 @@ const block = (color, x, y, w, h) => artItem('block', { x, y, w, h }, color);
 const words = (text, x, y, w, h, size, more) => textItem('Body', { text, x, y, w, h, size, ...more });
 const strong = (text, x, y, w, h, size, more) => words(text, x, y, w, h, size, { bold: true, ...more });
 
+// A long title gets smaller before it breaks into a second line.
+const heading = line => strong(line, .7, .6, 11.9, 1.2, [44, 40, 36, 32].find(size => linesOf(line, size, 11.8, true) === 1) ?? 36);
+
 const timed = table => table.rows.length > 1 && table.rows.every(row => periodOf(row[0]));
 // A new chart brings its highest figure forward and says so, because that is true of every table.
 function told(table, place) {
@@ -42,6 +45,8 @@ function told(table, place) {
   return [item, headlines(chartData({ tables: [table] }, item))[0] ?? ''];
 }
 function highest(data) {
+  // Only the first rows of a long table are drawn, so the highest one may be missing.
+  if (data.table.rows.length > CHART_ROWS) return null;
   const { labels, series: [{ values }] } = data, top = Math.max(...values.filter(v => v !== null)), at = values.indexOf(top);
   return values.length > 1 && at >= 0 && values.lastIndexOf(top) === at && labels[at] && labels.indexOf(labels[at]) === at ? labels[at] : null;
 }
@@ -70,17 +75,63 @@ export const LAYOUTS = {
   Statement: (_, look) => [block('accent', 0, 0, WIDTH, HEIGHT), foot(look, 'accent'), strong('One clear idea your audience should remember.', .7, 1, 11, 4, 66, { color: 'bg' })],
   'Big number': (_, look) => [foot(look), strong('000', .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('Say in one line what this number means.', .7, 4.1, 11.9, 1.4, 36)],
   Quote: (_, look) => [block('second', 0, 0, 4.4, HEIGHT), artItem(look, { x: .55, y: 0, w: 3.3, h: HEIGHT }, 'accent', 'second'), textItem('Quote', { text: '“Add a quotation here.”', x: 5.2, y: 1.6, w: 7.4, h: 3.6, size: 44 }), words('Name of the speaker', 5.2, 5.8, 7.4, .6, 22, { color: 'accent' })],
-  Chart: withFigures(table => { const [item, line] = told(table, { x: .7, y: 2.1, w: 8.4, h: 4.8 }); return [strong(line || 'What the chart shows', .7, .6, 11.9, 1.3, 40), item, words('Say why it matters in one or two sentences.', 9.6, 2.7, 3, 3.4, 22)]; }),
+  Chart: withFigures(table => { const [item, line] = told(table, { x: .7, y: 2.1, w: 8.4, h: 4.8 }); return [heading(line || item.values[0]), item, words('Say why it matters in one or two sentences.', 9.6, 2.7, 3, 3.4, 22)]; }),
   'Words and chart': withFigures(table => { const [item] = told(table, { x: 5.4, y: .7, w: 7.2, h: 6.1 }); return [block('accent', 0, 0, 4.7, HEIGHT), strong('What changed', .7, .8, 3.5, 2.4, 44, { color: 'bg' }), words('Explain the change in one or two sentences.', .7, 3.6, 3.5, 3.2, 22, { color: 'bg' }), item]; }),
-  'Counted dots': withFigures(table => { const item = dataItem('chart', table, { kind: 'people', x: .7, y: 1.9, w: 11.9, h: 5 }), data = chartData({ tables: [table] }, item); return data && [strong(headlines(data).at(-1) ?? 'What the dots show', .7, .6, 11.9, 1, 40), item]; }),
+  'Counted dots': withFigures(table => { const item = { ...dataItem('chart', table, { x: .7, y: 1.9, w: 11.9, h: 5 }), kind: 'people' }, data = chartData({ tables: [table] }, item); return data && [heading(headlines(data).at(-1) ?? data.series[0].name), item]; }),
   'Then and now': withFigures(table => {
     if (!timed(table)) return null;
     const [item, line] = told(table, { x: 3.5, y: 2.1, w: 6.3, h: 4.7 }), { labels, series: [{ values }] } = chartData({ tables: [table] }, item), end = (at, x) => [strong(show(values.at(at)), x, 3, 3, 1.1, 60, { color: 'accent' }), words(labels.at(at), x, 4.2, 3, .5, 22)];
-    return values[0] === null || values.at(-1) === null ? null : [strong(line, .7, .6, 11.9, 1.3, 40), ...end(0, .7), item, ...end(-1, 10)];
+    return values[0] === null || values.at(-1) === null ? null : [heading(line), ...end(0, .7), item, ...end(-1, 10)];
   }),
   'Next step': () => [strong('What the figures ask of us', .7, 1, 11.9, 3, 66), block('accent', 0, 5, WIDTH, 2.5), strong('One thing to do this week.', .7, 5.75, 11.9, 1, 40, { color: 'bg' })],
   Blank: () => [],
 };
+
+// Sample words that were never replaced. They help while editing and are left out of the show and of every file for others.
+const SAMPLE = new Set([...Object.values(TEXT_STYLES).map(style => style.text), ...Object.entries(LAYOUTS).filter(([name]) => name !== 'Next step').flatMap(([, make]) => make(makeTable('', [['a', 'b'], ['c', 1], ['d', 2]]), 'cord') ?? []).filter(x => x.type === 'text' && !/[bc12]\b|^What changed$/.test(x.text)).map(x => x.text), 'One thing to do this week.']);
+export const isSample = item => item.type === 'text' && SAMPLE.has(item.text);
+export const finished = project => ({ ...project, slides: project.slides.map(slide => ({ ...slide, items: slide.items.filter(item => !isSample(item)) })) });
+
+// The first of these places that covers the least of what is on the slide already.
+export function clearest(items, places) {
+  const covered = p => items.reduce((sum, i) => sum + Math.max(0, Math.min(p.x + p.w, i.x + i.w) - Math.max(p.x, i.x)) * Math.max(0, Math.min(p.y + p.h, i.y + i.h) - Math.max(p.y, i.y)), 0);
+  return places.map(p => [p, covered(p)]).reduce((best, next) => next[1] < best[1] - 1e-6 ? next : best)[0];
+}
+export function freeSpot(items, w, h) {
+  const places = [];
+  for (let y = .6; y + h <= HEIGHT - .3; y += .3) for (let x = .7; x + w <= WIDTH - .5; x += .4) places.push({ x: +x.toFixed(2), y: +y.toFixed(2), w, h });
+  const { x, y } = clearest(items, places.length ? places : [{ x: .7, y: .6, w, h }]);
+  return { x, y };
+}
+// New words at a free place. When they start on a color block they stay inside it, in the color that can be read there.
+export function settled(items, it) {
+  const next = { ...it, ...freeSpot(items, it.w, it.h) }, x = next.x + .1, y = next.y + next.h / 2;
+  const under = items.findLast(i => i.type === 'art' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h);
+  if (!under || (under.kind === 'block' ? under.color : under.ground) === 'bg') return next;
+  next.w = Math.max(2, Math.min(next.w, under.x + under.w - .4 - next.x)); next.color = 'bg';
+  return { ...next, size: sizeFor(items, next) };
+}
+// The size at which typed words end above the next thing below them, or at the foot of the slide.
+export function sizeFor(items, it) {
+  const below = items.filter(i => i.id !== it.id && i.y >= it.y + it.h - .05 && i.x < it.x + it.w && i.x + i.w > it.x).map(i => i.y), room = Math.min(HEIGHT - .2, ...below) - it.y;
+  return tall(it.text, it.size, it.w, it.bold) <= room ? it.size : fit([it], it.w, room, it.size, 0) || it.size;
+}
+
+// A first presentation from one table: a title, the figure that stands out, one chart for each column, the dots and a last slide to finish by hand.
+export function deckFrom(project, table) {
+  const look = project.look, columns = dataItem('chart', table).label, numeric = table.columns.filter((name, i) => name !== columns && table.rows.some(row => typeof row[i] === 'number')).slice(0, 5);
+  if (!numeric.length) return [];
+  const view = name => { const at = table.columns.indexOf(columns), n = table.columns.indexOf(name); return { ...table, columns: [columns, name], rows: table.rows.map(row => [row[at], row[n]]) }; };
+  const slides = [[side(look), strong(table.name, .7, 1.6, 7.8, 3.4, fit([{ text: table.name, bold: true }], 7.8, 3.4, 72, 0) || 40), words('Church, date or speaker', .7, 6.2, 7.8, .5, 22, { color: 'accent' })]];
+  const first = view(numeric[0]), data = chartData({ tables: [first] }, dataItem('chart', first)), top = data && (timed(first) ? data.labels.at(-1) : highest(data)), value = top && data.series[0].values[data.labels.indexOf(top)];
+  if (typeof value === 'number' && show(value).length <= 9 && data.table.rows.length <= CHART_ROWS) slides.push([foot(look), strong(show(value), .6, .4, 12, 3.3, 200 - Math.max(0, show(value).length - 6) * 20, { color: 'accent' }), strong(numeric[0] + (timed(first) ? ' in ' : ', the highest: ') + top, .7, 4.1, 11.9, 1.4, 36)]);
+  for (const name of numeric) slides.push(LAYOUTS[timed(table) ? 'Then and now' : 'Chart'](view(name), look) ?? LAYOUTS.Chart(view(name), look));
+  // Many names, or long ones, are easier to read beside lying bars.
+  for (const item of slides.flat()) if (item.kind === 'column' && (table.rows.length > 8 || Math.max(...table.rows.map(row => show(row[table.columns.indexOf(columns)]).length)) > 14)) item.kind = 'bar';
+  if (!timed(table) && table.rows.length > 1 && table.rows.length <= PEOPLE_ROWS) slides.push(LAYOUTS['Counted dots'](first, look));
+  slides.push(LAYOUTS['Next step'](null, look));
+  return slides.filter(Boolean).map(items => ({ notes: '', items }));
+}
 
 // The same words and figures in other places. Each arrangement says where the title, the other words and the picture or chart go.
 const WITH = {

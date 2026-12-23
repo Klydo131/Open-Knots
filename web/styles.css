@@ -403,6 +403,7 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .grip { position:absolute; right:-10px; bottom:-10px; width:20px; height:20px; background:#fff; border:3px solid #2f7de0; border-radius:50%; cursor:nwse-resize; }
 .grip::before { content:''; position:absolute; inset:-15px; }
 .writing { display:block; width:100%; margin:0; padding:0; border:0; outline:0; background:transparent; color:inherit; font:inherit; text-align:inherit; line-height:inherit; resize:none; overflow:hidden; user-select:text; cursor:text; caret-color:currentColor; }
+.stage .sample { opacity:.6; }
 .stage-wrap { position:relative; }
 .quick { position:absolute; z-index:15; top:0; left:0; display:flex; gap:2px; padding:5px; width:max-content; max-width:100%; background:#fff; border:1px solid var(--line); border-radius:13px; box-shadow:0 2px 5px #14142b1f,0 12px 32px #14142b38; }
 .quick[hidden] { display:none; }

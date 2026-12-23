@@ -15,7 +15,7 @@ export const CHARTS = { column: 'Columns', bar: 'Bars', line: 'Line', bridge: 'S
 export const COLORS = { ink: 'Main', accent: 'Accent', second: 'Second', bg: 'Background' };
 export const TEXT_STYLES = {
   Headline: { text: 'Your headline', size: 40, bold: true, w: 11.9, h: 1 },
-  'Big number': { text: '243', size: 115, bold: true, color: 'accent', effect: 'glow', w: 6, h: 2 },
+  'Big number': { text: '000', size: 115, bold: true, color: 'accent', w: 6, h: 2 },
   Quote: { text: '“Add a quotation here.”', size: 32, italic: true, font: 'Times New Roman', w: 9, h: 1.8 },
   Body: { text: 'Add your text here.', size: 22, w: 6, h: 2 },
   Label: { text: 'LABEL', size: 16, bold: true, color: 'accent', effect: 'box', w: 2.4, h: .5, align: 'center' },

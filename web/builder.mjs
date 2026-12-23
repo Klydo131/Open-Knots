@@ -4,7 +4,7 @@ import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, 
   palette, onBox, drawing, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
   MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions } from './project.mjs';
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
-import { LAYOUTS, arrangements, headlines, sampleProject, tall } from './layouts.mjs';
+import { LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
 import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
@@ -54,10 +54,12 @@ document.addEventListener('keydown', event => {
 // A locked file is a third larger than what is in it.
 const MAX_LOCKED = MAX_PROJECT * 4 / 3 + 1000;
 // Saving. Each change goes to this browser within half a second, then to every connected file.
-let damaged = null; // A saved copy that could not be opened.
+// A copy too broken to be written as a project is still handed over as it is.
+const written = copy => { try { return saveProject(copy); } catch { return JSON.stringify(copy); } };
+let damaged = []; // Saved copies that could not be opened.
 let owner = false, unsaved = false, localSaved = '', localTimer, keeps = null, announce = () => {};
 // Files Open Knots writes: the project itself, an Excel workbook and a PowerPoint file, each at most once.
-const out = {}, MAKE = { cloud: saveProject, xlsx: makeWorkbook, pptx: makePowerPoint };
+const out = {}, MAKE = { cloud: saveProject, xlsx: p => makeWorkbook(finished(p)), pptx: p => makePowerPoint(finished(p)) };
 // Files Open Knots reads: one entry per connected table, found by the table's link.
 let links = {};
 const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -162,12 +164,12 @@ async function restore() {
   }));
   if (!owner) { localSaved = 'The Builder is open in another tab. Changes here are not saved automatically.'; return; }
   try {
-    damaged = await readKey('damaged') ?? null;
+    damaged = [await readKey('damaged') ?? []].flat();
     const kept = await loadLocal();
     if (!kept) return;
     try { project = openProject(saveProject(kept)); } catch {
       // Set aside first, so saving new work can start again without destroying the old copy.
-      await writeKey('damaged', damaged = kept);
+      if (!damaged.some(copy => JSON.stringify(copy) === JSON.stringify(kept))) await writeKey('damaged', damaged = [...damaged, kept]);
       return;
     }
     localSaved = 'Restored from this computer';
@@ -415,6 +417,9 @@ function drawItem(item, playing = false, deck = project) {
   }
   return node;
 }
+// The largest words on a slide, so the slide list says more than a number to a screen reader.
+const titleOf = slide => { const first = slide.items.filter(it => it.type === 'text' && it.text.trim()).sort((a, b) => b.size - a.size)[0]; return first ? ': ' + first.text.replace(/\s+/g, ' ').trim().slice(0, 80) : ''; };
+const bare = slides => JSON.stringify(slides, (key, value) => key === 'id' ? undefined : value), untouched = () => bare(project.slides) === bare(sampleProject().slides);
 const drawSlideAt = (index, playing) => drawSlide(project.slides[index], playing);
 function drawSlide(slide, playing = false, deck = project) {
   const node = document.createElement('div');
@@ -689,9 +694,9 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         if (await link.handle.requestPermission({ mode: 'read' }) === 'granted') { link.state = 'same'; await lookForChanges(); announce(); }
       }));
     }
-    if (damaged) parts.push(element('span', 'warn', 'An earlier saved copy could not be opened. It was set aside, and new work is saved as usual.'),
-      button('Download the earlier copy', () => download('earlier-copy.open-knots.json', new Blob([saveProject(damaged)], { type: 'application/json' }))),
-      button('Delete the earlier copy', async () => { if (confirm('Delete the earlier copy from this browser? This cannot be undone.')) { await writeKey('damaged', null); damaged = null; announce(); } }));
+    if (damaged.length) parts.push(element('span', 'warn', 'An earlier saved copy could not be opened. It was set aside, and new work is saved as usual.'),
+      button('Download the earlier copy', () => damaged.forEach((copy, i) => download('earlier-copy' + (i ? '-' + (i + 1) : '') + '.open-knots.json', new Blob([written(copy)], { type: 'application/json' })))),
+      button('Delete the earlier copy', async () => { if (confirm('Delete the earlier copy from this browser? This cannot be undone.')) { await writeKey('damaged', null); damaged = []; announce(); } }));
     keepPlace(() => { connections.replaceChildren(...connectionList()); saving.replaceChildren(...parts); });
   };
   const title = named(element('input', 'deck-title'), 'Presentation title');
@@ -814,7 +819,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     let index = slideAt;
     cover.hidden = true;
     counter.setAttribute('aria-live', 'polite');
-    const paint = () => { screen.replaceChildren(drawSlideAt(index, true)); counter.textContent = (index + 1) + ' / ' + project.slides.length; };
+    const paint = () => { screen.replaceChildren(drawSlide(finished(project).slides[index], true)); counter.textContent = (index + 1) + ' / ' + project.slides.length; };
     function go(act) {
       if (act === 'black' || act === 'white') {
         cover.hidden = !cover.hidden && cover.dataset.shade === act;
@@ -944,7 +949,16 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         button('Disconnect file', () => { delete links[t.link]; storeLinks(); redraw(); }))] : []),
       element('div', 'table-wrap', grid),
       toolbar(iconed(button('Copy table', () => { const { html, text: plain } = toClipboard(table());
-        return copy({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) }, 'Table'); }), 'copy'), iconed(action('Replace with new figures', () => replaceForm(), true), 'sheet'), ...(membershipValues(t) ? [action('Edit membership figures', () => membershipForm(table().name))] : []), addRow, addColumn, action('Delete table', () => { edit({ tables: project.tables.filter((_, i) => i !== tableAt) }); tableAt = 0; redraw(); }),
+        return copy({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) }, 'Table'); }), 'copy'), iconed(button('Make slides from this table', () => {
+          const made = deckFrom(project, table());
+          if (!made.length) throw new Error('This table has no figures to draw yet.');
+          if (project.slides.length + made.length > 200) throw new Error('A presentation can have up to 200 slides.');
+          // The sample is replaced. Slides that someone worked on stay, and the new ones follow them.
+          const at = untouched() ? 0 : project.slides.length;
+          edit({ slides: [...project.slides.slice(0, at), ...made], ...(!at && { title: table().name }) });
+          step = 'slides'; slideAt = at; chosen = null; redraw();
+          status(made.length + ' slides made from ' + table().name + '. Undo takes them back.');
+        }, true), 'presentation'), iconed(action('Replace with new figures', () => replaceForm()), 'sheet'), ...(membershipValues(t) ? [action('Edit membership figures', () => membershipForm(table().name))] : []), addRow, addColumn, action('Delete table', () => { edit({ tables: project.tables.filter((_, i) => i !== tableAt) }); tableAt = 0; redraw(); }),
         ...(pages > 1 ? [previous, text('Rows ' + (pageAt * PAGE + 1) + ' to ' + Math.min(t.rows.length, (pageAt + 1) * PAGE) + ' of ' + t.rows.length, 'hint'), next] : []))))];
   }
 
@@ -965,6 +979,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         node.tabIndex = 0; node.setAttribute('role', 'button');
         node.setAttribute('aria-label', it.type + ': ' + describe(project, it).slice(0, 200));
         node.setAttribute('aria-pressed', String(it.id === chosen));
+        if (isSample(it)) node.classList.add('sample');
         if (it.id === chosen) node.append(element('i', 'grip'));
       }
       stage.replaceChildren(drawn);
@@ -1002,6 +1017,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     // Words are typed where they stand. A phone uses the larger box in the properties, because a slide that small cannot be read while typing.
     function write() {
       const it = item(), node = stage.querySelector('[aria-pressed=true]');
+      const before = it?.text;
       if (it?.type !== 'text' || !node) return;
       if (small()) { showSheet(true); panel.querySelector('textarea').focus(); return; }
       const box = named(element('textarea', 'writing'), 'Words on the slide'), grow = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px'; };
@@ -1017,7 +1033,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         const now = item();
         if (now?.id === it.id) {
           if (!now.text.trim()) { remove(); return; }
-          fitWords(now, {}, 'text' + it.id);
+          // Room is measured from the box as it was, so words that grew do not hide what they now cover.
+          fitWords(now, now.text === before ? {} : { size: sizeFor(slide().items, now) }, 'text' + it.id);
           quick.hidden = sheet;
         }
         paint();
@@ -1267,7 +1284,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     }
 
     project.slides.forEach((_, i) => {
-      const b = named(action('', () => { slideAt = i; chosen = null; redraw('.slides-strip [aria-pressed=true]'); }), 'Slide ' + (i + 1) + (project.slides[i].check ? ', check the words' : ''));
+      const b = named(action('', () => { slideAt = i; chosen = null; redraw('.slides-strip [aria-pressed=true]'); }), 'Slide ' + (i + 1) + titleOf(project.slides[i]) + (project.slides[i].check ? ', check the words' : ''));
       if (project.slides[i].check) b.classList.add('to-check');
       b.append(element('span', 'number', String(i + 1)), thumb(i));
       b.setAttribute('aria-pressed', String(i === slideAt));
@@ -1300,7 +1317,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         ...found.map(({ name, items }) => shot(name, items, () => { setSlide({ items }); chosen = null; redraw('.stage'); }))];
     };
     const styles = Object.keys(TEXT_STYLES).map(name => {
-      const b = button(name, () => add(textItem(name, { x: 1 + slide().items.length % 5 * .3, y: 1 + slide().items.length % 5 * .5 })));
+      const b = button(name, () => add(settled(slide().items, textItem(name))));
       b.classList.add('style-' + name.toLowerCase().replace(' ', '-'));
       return b;
     });
@@ -1325,7 +1342,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const design = iconed(button('Design', () => { chosen = null; inspect(); paint(); showSheet(true); panel.querySelector('.close').focus(); }), 'palette');
     design.classList.add('more');
     const drawings = menu('Drawing', 'shapes', ...Object.entries(ARTS).map(([kind, label]) => button(label, () => {
-      const place = { cord: { x: 0, y: 6.1, w: WIDTH, h: 1.4 }, weave: { x: 9, y: 0, w: WIDTH - 9, h: HEIGHT }, gathering: { x: 0, y: 5.2, w: WIDTH, h: 2.3 }, block: { x: 0, y: 5, w: WIDTH, h: 2.5 } }[kind];
+      const deep = { cord: 1.4, weave: 1.6, gathering: 2.3, block: 2.5 }[kind], strips = [deep, .6].map(h => ({ x: 0, y: HEIGHT - h, w: WIDTH, h })), sides = [{ x: 9, y: 0, w: WIDTH - 9, h: HEIGHT }, { x: 0, y: 0, w: WIDTH - 9, h: HEIGHT }];
+      const place = clearest(slide().items, kind === 'weave' ? [...sides, ...strips] : [strips[0], ...sides, strips[1]]);
       if (slide().items.length >= MAX_ITEMS) throw new Error('A slide can hold up to ' + MAX_ITEMS + ' things. Use another slide.');
       const next = artItem(kind, place);
       // A new drawing goes behind the words.
@@ -1348,22 +1366,24 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const way = (name, works, limits, ...controls) => card(element('h2', '', name), text(works), text(limits, 'hint'), toolbar(...controls));
     const connect = kind => !cloudSupported() || out[kind] ? [] : [button('Keep a connected ' + APP[kind] + ' file', () => connectOutput(kind))];
     const print = busy('PDF', async () => {
-      const pages = element('div', 'print-deck', ...project.slides.map((_, i) => drawSlideAt(i)));
+      const pages = element('div', 'print-deck', ...finished(project).slides.map(s => drawSlide(s)));
       document.body.append(pages);
       await Promise.all([...pages.querySelectorAll('img')].map(image => image.decode().catch(() => {})));
       addEventListener('afterprint', () => pages.remove(), { once: true });
       window.print();
     });
-    const toCheck = project.slides.flatMap((s, i) => s.check ? [i + 1] : []);
+    const toCheck = project.slides.flatMap((s, i) => s.check ? [i + 1] : []), samples = project.slides.flatMap((s, i) => s.items.some(isSample) ? [i + 1] : []);
     return [...(toCheck.length ? [element('div', 'callout review', element('span', '', 'The figures changed. Check the words on slide ' + toCheck.join(', ') + ' before you share.'),
       button('Check now', () => { step = 'slides'; slideAt = toCheck[0] - 1; chosen = null; redraw(); }))] : []),
+      ...(samples.length ? [element('div', 'callout review', element('span', '', (samples.length > 1 ? 'Slides ' + samples.join(', ') + ' still have' : 'Slide ' + samples[0] + ' still has') + ' sample words. They are left out when you present or share.'),
+        button('Write them', () => { step = 'slides'; slideAt = samples[0] - 1; chosen = null; redraw(); }))] : []),
       ...(cloudSupported() ? [card(element('h2', '', 'Connected files'), text('A connected file is rewritten a few seconds after each change here. Put it in your OneDrive, Google Drive or Dropbox folder and Excel, Google Sheets, PowerPoint, Google Slides and Power BI can use the newest version. Keep your own formulas and notes in another file.'), connections)] : []), element('div', 'builder ways',
       way('PowerPoint (.pptx)', 'For PowerPoint, Keynote, LibreOffice Impress and Google Slides. Words, charts and tables stay editable, and videos are inside the file.',
         'Google Slides may drop embedded videos or turn charts into pictures. Add videos there from Google Drive.',
-        busy('PowerPoint', async () => download(fileName('.pptx'), await makePowerPoint(project)), true), ...connect('pptx')),
+        busy('PowerPoint', async () => download(fileName('.pptx'), await MAKE.pptx(project)), true), ...connect('pptx')),
       way('Excel (.xlsx)', 'For Excel, Google Sheets, Numbers, LibreOffice Calc and Power BI. Each table is a sheet with a named table, and each slide is a sheet with its words, pictures and live charts.',
         'Spreadsheets cannot play video, so its first picture is used. Google Sheets may leave out words and pictures placed over cells.',
-        busy('Excel', async () => download(fileName('.xlsx'), await makeWorkbook(project)), true), ...connect('xlsx')),
+        busy('Excel', async () => download(fileName('.xlsx'), await MAKE.xlsx(project)), true), ...connect('xlsx')),
       way('Power BI', 'In Power BI choose Get data, then Excel workbook, open the Excel file and tick the tables named Table_1, Table_2 and so on.',
         'Power BI takes the data and builds its own visuals. Words, pictures and video do not carry over. Power BI Desktop runs on Windows only, so on Mac and Linux upload the file to Power BI in a browser.',
         busy('Excel for Power BI', async () => { if (!project.tables.length) throw new Error('Add a table in Data first.'); download(fileName('.xlsx'), await makeWorkbook({ ...project, slides: [] })); })),

@@ -31,7 +31,7 @@ The web and single-file editions carry a rule that stops the page from sending d
 Builder turns tables, words, pictures and video into a presentation.
 
 1. **Data:** open an Excel or CSV file, paste from a spreadsheet, use the figures approved in Studio, or type. Sort, filter, total by group, swap rows and columns, and move or rename columns.
-2. **Slides:** start from a layout, then add text, pictures, MP4 video, charts and tables. Drag to place things, with guides for the margins and center, or use the arrow keys or the exact measurements.
+2. **Slides:** start from a layout, then add text, pictures, MP4 video, charts, tables and drawings. Press anything to see the tools for it, and press words again to type where they stand. Words that no longer fit get smaller. Drag to place things, with guides for the margins and center, or use the arrow keys or the exact measurements.
 3. **Share:** the notes on each choice say what does not carry over.
 
 | Export | Opens in | Limits |
@@ -42,6 +42,10 @@ Builder turns tables, words, pictures and video into a presentation.
 | PDF | Any device | Video becomes a picture |
 
 Exports were checked in LibreOffice, and the Excel files against the Office file format rules. They have not been opened in Microsoft Office, Power BI, Google or Apple apps yet.
+
+**Make slides from this table**, in **Data**, writes a first presentation: a title, the figure that stands out, one chart for each column, dots to count and a last slide for you to finish. Each headline says only what the figures prove, or just names what is shown. **Headline** offers more of these for any chart, and **Highlight** brings one bar forward. **Try a layout** puts the same words and figures in other places. **Design** changes the colors and the drawing of every slide at once.
+
+Sample words that you did not replace look faint while you edit. They are left out when you present, and out of PowerPoint, Excel and PDF files. A saved project keeps them. In PowerPoint and Excel, dots and drawings are ordinary shapes, so they do not follow the figures there.
 
 ### Saving
 
@@ -103,7 +107,7 @@ The rules behind the figures:
 - **Unknown columns are named, not guessed.** To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning, where the kind is `adds up` or `count at a date`.
 - **Counts of 1 to 4 are hidden** in every view and table, with others until they cannot be worked out from the totals, the years or the membership. The more small counts a report has, the more is hidden. People who can open the folder still see them in reports that are not locked.
 
-**Locked reports.** **Lock a report** turns an Excel or CSV file into a `.locked.json` file for the shared folder, and **Download for the Union board** locks its file unless you untick it. The board asks for the password and opens every report that it fits. It keeps typed passwords only until the page closes, so it asks again after a restart. Each mission can have its own password. Each locked file takes a moment to open, so send one file with many periods instead of many files.
+**Locked reports.** **Lock a report** turns an Excel or CSV file into a `.locked.json` file for the shared folder, and **Download for the Union board** locks its file unless you untick it. A new password needs 15 characters or more, and **Make one for me** writes one. The board asks for the password and opens every report that it fits. It keeps typed passwords only until the page closes, so it asks again after a restart. Each mission can have its own password. Each locked file takes a moment to open, so send one file with many periods instead of many files.
 
 The board only reads the folder. It remembers which folder it was, not the figures. **Library & history, Download for the Union board** turns approved quarters into a file for the folder.
 
@@ -145,7 +149,7 @@ The overview banner is an original composition rendered locally with [Shaders 4.
 
 ## Keep a session
 
-Reloading the page clears the workspace. On **Import data**, type a password twice and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. **Download without a password** writes every imported row in plain text.
+Reloading the page clears the workspace. On **Import data**, type a password of 15 characters or more twice, or press **Make one for me**, and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. **Download without a password** writes every imported row in plain text.
 
 ## Data contract
 

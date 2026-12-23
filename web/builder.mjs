@@ -191,6 +191,16 @@ async function restore() {
 const arrived = [];
 export function receiveFiles(handles) { arrived.push(...handles); }
 export const takeTables = list => { addTables(list); step = 'data'; };
+// Slides made on another page stand after the ones that are here, or in place of the untouched sample. Undo takes them back.
+export const lookNow = () => project.look ?? 'plain';
+export async function takeDeck({ title, tables, slides, pictures = {} }) {
+  const media = {}, ids = new Map();
+  for (const [name, file] of Object.entries(pictures)) { const id = newId(); ids.set(name, id); media[id] = await readImage(file); }
+  const sample = untouched(), kept = sample ? [] : project.tables, names = kept.map(t => t.name), now = new Map(tables.map(t => { const name = uniqueName(t.name, names, 'Table', 31); names.push(name); return [t.name, name]; }));
+  if (names.length > 50 || slides.length + (sample ? 0 : project.slides.length) > 200) throw new Error('This presentation is full. Start a new one in the Builder first.');
+  slideAt = sample ? 0 : project.slides.length; chosen = null; step = 'slides';
+  edit({ ...(sample && { title }), media: { ...project.media, ...media }, tables: [...kept, ...tables.map(t => ({ ...t, name: now.get(t.name) }))], slides: [...(sample ? [] : project.slides), ...slides.map(s => ({ ...s, items: s.items.map(x => x.table ? { ...x, table: now.get(x.table) } : ids.has(x.media) ? { ...x, media: ids.get(x.media) } : x) }))] });
+}
 
 // Repeated edits to one field count as a single undo step.
 function edit(next, key = null) {

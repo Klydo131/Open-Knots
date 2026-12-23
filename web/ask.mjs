@@ -1,5 +1,7 @@
 // A small form over the page, and the two boxes for a new password. Used wherever a file is locked.
-import { MIN_PASSWORD, keyFor, madePassword, tooEasy } from './lock.mjs';
+import { MIN_PASSWORD, keyFor, lockReport, lockedName, madePassword, mailboxWords, readMailbox, sealReport, tooEasy } from './lock.mjs';
+import { keepMailbox, savedMailbox } from './mailbox.mjs';
+import { toCsv } from './table.mjs';
 
 export const passwordBox = (element, complete) => Object.assign(element('input', 'action'), { type: 'password', autocomplete: complete, spellcheck: false });
 
@@ -46,4 +48,42 @@ export function newPassword({ element, text }) {
   const password = () => { if (first.value !== again.value) throw new Error('The two passwords are not the same.'); if (tooEasy(first.value)) throw new Error(tooEasy(first.value)); return first.value; };
   const clear = () => { first.value = again.value = ''; seen.firstChild.checked = false; seen.firstChild.onchange(); };
   return { boxes, password, clear, key: async () => keyFor(password()) };
+}
+
+// How a file is locked: for a mailbox that this device knows, with a password, or not at all.
+export async function lockChoice({ element, action, text, select, toolbar }) {
+  const secret = newPassword({ element, text }), line = element('div', 'lock-way'), note = text('', 'hint'), sealing = element('div', 'locks'), picker = Object.assign(element('input'), { type: 'file', accept: '.json', hidden: true });
+  picker.setAttribute('aria-label', 'Mailbox file');
+  let box = await savedMailbox('sendto'), way = box ? 'mailbox' : 'password';
+  const show = async () => {
+    line.replaceChildren(select('How to lock it', [['mailbox', box ? 'For the mailbox of ' + box.name : 'For the mailbox of an office'], ['password', 'With a password'], ['open', 'Do not lock it']], way, value => { way = value; show(); }));
+    secret.boxes.hidden = way !== 'password'; sealing.hidden = way !== 'mailbox';
+    note.textContent = box ? 'Only ' + box.name + ' can open it, and no password is needed. Its four words are “' + await mailboxWords(box) + '”. Call the office and compare them once.' : 'Ask your mission or union for its mailbox file, then choose it here.';
+  };
+  const pick = action('Choose a mailbox file', () => picker.click()), wrong = element('p', 'callout error');
+  wrong.setAttribute('role', 'alert'); wrong.hidden = true;
+  picker.onchange = async () => {
+    try { const file = picker.files[0]; if (!file) return; if (file.size > 5000) throw new Error('This is not a mailbox from Open Knots.'); box = await readMailbox(await file.text()); await keepMailbox('sendto', box); wrong.hidden = true; await show(); }
+    catch (error) { wrong.textContent = error.message; wrong.hidden = false; } finally { picker.value = ''; }
+  };
+  sealing.append(note, wrong, toolbar(pick), picker);
+  await show();
+  return { boxes: element('div', 'locks', line, sealing, secret.boxes), told: () => way === 'mailbox' ? 'Locked file downloaded. Only ' + box.name + ' can open it.' : 'Locked file downloaded. Tell its password another way, such as by phone.',
+    async seal(name, bytes, when) {
+      if (way === 'open') return null;
+      if (way === 'password') return lockReport(name, bytes, secret.password(), when);
+      if (!box) throw new Error('Choose a mailbox file first, or lock it with a password.');
+      return sealReport(name, bytes, box, when);
+    } };
+}
+
+// One way out for a table of figures. "table" may be a function that is asked when the form is sent.
+export async function handOver(ui, title, file, table, note, ready = () => {}, ...more) {
+  const way = await lockChoice(ui);
+  ask(ui, title, 'Download', async () => {
+    ready();
+    const csv = toCsv(typeof table === 'function' ? table() : table), locked = await way.seal(file, new TextEncoder().encode(csv));
+    ui.download(locked ? lockedName(file) : file, new Blob([locked ?? csv], { type: locked ? 'application/json' : 'text/csv;charset=utf-8' }));
+    ui.status(locked ? way.told() : 'File downloaded. It is not locked.');
+  }, ui.text(note, 'hint'), ...more, way.boxes);
 }

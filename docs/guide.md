@@ -42,16 +42,31 @@ Phones: there is no phone app. The pages fit a phone screen, but installing on a
 
 ## Learn to use it
 
-Open **Learn** at the top of the app. It has four short lessons on the real app. Each one points at a button and waits for you to press it.
+Open **Learn** at the top of the app. It has five short lessons on the real app. Each one points at a button and waits for you to press it.
 
 | Lesson | You will |
 | --- | --- |
 | Make a presentation | Type figures, make slides and present |
 | See a union's whole history | Play years of figures and open a locked report |
+| Count your church for a quarter | Type totals, check a month's remittance and look at the territory map |
 | Tell the story of a quarter | Go through one measure in four steps |
 | Keep your work safe | Lock files with a password |
 
 To send a report to a union: open **Union board**, choose **Lock a report**, pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
+
+### From one church to the union
+
+| Who | Does this | Sends this |
+| --- | --- | --- |
+| Church clerk and elders | **My church**, Each quarter | The quarter's totals, locked |
+| Church treasurer | **My church**, Each month | The signed page, and the month's totals |
+| Personal ministries leader | **Territory**, your own town | Your town's answers, locked |
+| Mission office | **Union board** and **Territory**: open all the churches' files | **Send the totals** and **Send this territory** |
+| Union office | **Union board** and **Territory**: open the missions' files | Slides, or the live screen |
+
+The mission can make a **mailbox** first, at the bottom of **Union board** or **Territory**. Churches then lock their files for the mission without any password, and the mission opens them all with one. Compare its four words by phone before the first file.
+
+Before you share a map: write towns, never homes or people. Leave a place out where being known could put believers in danger. In the ancestral lands of Indigenous peoples, ask their leaders first.
 
 ## Make an app like this with AI
 
@@ -116,7 +131,9 @@ It uses the same three parts, only more of them. Nothing has to be installed to 
 | Builder | `web/builder.mjs`, `web/project.mjs` and `web/slides.mjs` |
 | Excel and PowerPoint files | `web/office.mjs` |
 | Union board | `web/board.mjs`, `web/history.mjs` and `web/world.mjs` |
-| Passwords | `web/lock.mjs` and `web/ask.mjs` |
+| My church | `web/church.mjs` and `web/flock.mjs` |
+| Territory | `web/territory.mjs`, `web/reach.mjs` and `web/places.mjs` |
+| Passwords | `web/lock.mjs`, `web/mailbox.mjs` and `web/ask.mjs` |
 | The lessons | `web/learn.mjs` |
 | The small server on your own computer | `server.mjs` |
 | The tests | `test` |

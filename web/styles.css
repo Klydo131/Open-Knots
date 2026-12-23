@@ -764,3 +764,81 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 @keyframes tour-pulse { 50% { border-color:#ffe0a6; } }
 @media(prefers-reduced-motion:reduce) { .tour-ring { animation:none; } }
 @media print { .tour,.tour-ring { display:none; } }
+
+/* My church */
+.church { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px; align-items:start; }
+.church-form,.church-live { display:grid; gap:14px; }
+.church-live { position:sticky; top:16px; }
+.church .card { margin:0; }
+.church h2 { margin:0 0 4px; }
+.church .hint { margin:0 0 12px; }
+.church-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); gap:12px; align-items:end; }
+.church input:not([type=checkbox]),.scopebar input { min-width:0; width:100%; min-height:44px; padding:9px 12px; border:1px solid #c9c9d8; border-radius:9px; background:#fff; color:var(--ink); font:600 16px "Instrument Sans",sans-serif; }
+.church input::placeholder,.scopebar input::placeholder { color:#6b6b80; font-weight:400; }
+.church input[aria-invalid=true] { border-color:#b3261e; box-shadow:0 0 0 1px #b3261e; }
+.church .callout { margin:14px 0 0; }
+.church-bar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
+.church-kept { font-size:14px; color:#505f76; }
+.church-when { display:flex; align-items:center; gap:6px; }
+.church-when strong { min-width:0; flex:1; max-width:110px; text-align:center; font-size:16px; color:var(--ink); }
+.church-when .action { min-width:44px; padding:0; flex:none; min-height:44px; font-size:20px; }
+.flock { width:100%; height:auto; display:block; }
+.flock text { fill:var(--ink); font-family:"Instrument Sans",sans-serif; }
+.flock .count { font-weight:700; }
+.flock .near { fill:#2b45e0; }
+.flock .away { fill:#c8451b; }
+.verse { margin:14px 0 0; padding-top:12px; border-top:1px solid var(--line); font-size:15px; line-height:1.5; }
+.verse cite { font-style:normal; color:#505f76; white-space:nowrap; }
+.found-list { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:12px; }
+.found-list li { display:grid; gap:2px; padding-left:14px; border-left:4px solid #aab4f3; font-size:15px; line-height:1.45; }
+.found-list .care { border-color:#c8451b; }
+.found-list .check { border-color:#b98500; }
+.found-list .good { border-color:#178065; }
+.church-total { margin:4px 0 10px; font:700 44px/1 "Bricolage Grotesque",sans-serif; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.church-sums { display:grid; grid-template-columns:1fr auto; gap:6px 14px; margin:0 0 12px; }
+.church-sums dd { margin:0; font-weight:650; font-variant-numeric:tabular-nums; }
+.remit-line { min-width:0; margin:0 0 14px; padding:12px; border:1px solid var(--line); border-radius:11px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); gap:10px; align-items:end; }
+.remit-line legend { padding:0 6px; font-weight:650; font-size:14px; }
+.ask-line { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+.record-bars { display:grid; gap:9px; }
+.record-bars > div { display:grid; grid-template-columns:72px minmax(0,1fr) auto; gap:10px; align-items:center; font-size:14px; }
+.record-bars i { display:block; height:9px; border-radius:0 3px 3px 0; background:#2b45e0; }
+.record-bars .reported { background:#aab4f3; margin-bottom:2px; }
+@media (max-width:900px) { .church { grid-template-columns:minmax(0,1fr); } .church-live { position:static; order:-1; } .church .flock { max-width:420px; } }
+/* Territory */
+.scopebar select,.town-card select { min-width:0; max-width:100%; width:100%; }
+.church-form,.church-live,.town-card,.town-card .card { grid-template-columns:minmax(0,1fr); }
+.map-card { padding:0; overflow:hidden; }
+.towns-map { display:block; width:100%; height:auto; cursor:pointer; touch-action:manipulation; }
+.town-card,.town-card .card { display:grid; gap:12px; }
+.town-card .check { min-height:44px; align-items:center; margin:0; }
+.ticks { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr)); gap:0 12px; max-height:340px; overflow:auto; }
+.ticks [hidden] { display:none; }
+.mailbox { display:grid; gap:10px; padding:10px 0; }
+.mailbox p { margin:0; }
+.ticks .check { display:flex; }
+.territory .check input { width:18px; height:18px; min-height:0; flex:none; margin:0; }
+.ask-card { margin-bottom:16px; }
+.record-card { margin-top:16px; }
+.record-card :is(.record-bars,.toolbar,.tool) { margin-top:12px; }
+.state { position:relative; padding-left:22px; }
+.state:before { content:""; position:absolute; left:2px; top:4px; width:13px; height:13px; border-radius:50%; box-sizing:border-box; border:2px solid var(--dot); background:linear-gradient(90deg,var(--dot) var(--fill),#fff var(--fill)); }
+.state.church { --dot:#2b45e0; --fill:100%; display:block; } .state.group { --dot:#0b7f6b; --fill:50%; } .state.none { --dot:#c8451b; --fill:0%; }
+.state.unsaid { --dot:#7d8799; --fill:100%; } .state.unsaid:before { width:5px; height:5px; left:6px; top:8px; border:0; background:var(--dot); }
+.town-list { margin:8px 0; padding:0; list-style:none; display:grid; gap:4px; }
+.town-list li { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:14px; }
+.town-list .action { min-height:40px; text-align:left; }
+.scopebar .church-kept { align-self:end; padding-bottom:12px; }
+.remit-paper { display:none; }
+@page paper { size:A4 portrait; margin:16mm; }
+@media print {
+  body:has(.remit-paper) > :not(.remit-paper) { display:none!important; }
+  body:has(.remit-paper) { margin:0; background:#fff; min-height:0; }
+  .remit-paper { display:block; page:paper; color:#000; font:12pt/1.5 "Instrument Sans",sans-serif; }
+  .remit-paper h1 { font-size:22pt; margin:0; }
+  .remit-paper table { width:100%; border-collapse:collapse; margin:8mm 0; font-size:10.5pt; }
+  .remit-paper :is(th,td) { border:.3mm solid #777; padding:2mm; text-align:right; }
+  .remit-paper :is(th,td):first-child { text-align:left; }
+  .remit-paper .signs { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8mm; margin-top:22mm; }
+  .remit-paper .signs p { border-top:.3mm solid #000; padding-top:2mm; font-size:10pt; }
+}

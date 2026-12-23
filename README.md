@@ -83,6 +83,26 @@ On a web address, every page of the same address can read what this browser save
 
 Studio does not save imported reports this way. Figures you choose to copy into Builder are saved with the project.
 
+## My church
+
+For one local church. It asks for totals and has no place for a member's name. An empty box means "not counted" and is never read as zero.
+
+- **Each quarter:** members, names in ACMS, attendance, visitors and care groups. The church board also puts every member in one of five groups: worship with us often, sometimes, attend another Adventist church, we do not know where they live now, and we know where they are but they no longer come. The page says what the figures show, how long the visits would take, and makes slides for the church board or for the whole church. The slides for the whole church leave out giving, ACMS and the groups.
+- **Each month:** the treasurer types each Sabbath's totals from the receipts. The page adds them, compares them with the deposit slip and finds receipt numbers that are missing or used twice. **Print to sign** makes one page for the treasurer, the elder and the pastor. How offerings are shared follows the mission's own plan, so it is not worked out.
+- **Send it on:** two files for the mission's Union board. The five groups, visits and plans stay at the church. The town stands behind the church's name, because many churches share a name.
+
+## Territory
+
+A map of the 298 cities and towns in the 14 provinces of the Southern Luzon Philippine Union Mission, for a church, a mission or the union. It works offline.
+
+1. A church opens its town and types its churches, companies and care groups, or ticks **We asked, and know of no group here**. It can also tick the barangays.
+2. It sends a locked file to its mission. The mission opens all the files at once. Barangays are put together, the higher count is shown when two files differ, and each difference is listed for someone to settle.
+3. The mission sends one line for each town to the union, without barangay names.
+
+A town that has not answered is never counted as empty. The largest towns without a known group are listed with their population. **Make slides** draws the map and the list. The sample uses real towns with made-up answers, and every slide of it says so.
+
+Names and codes of places come from the Philippine Standard Geographic Code through [psgc.gitlab.io](https://psgc.gitlab.io/api/), with no license stated there. Population (census of 1 July 2024) and coordinates come from Wikidata, which is CC0. The province sums were compared with the official totals for Bicol, Batangas and Marinduque and agree. `tools/places.py` builds the list again when places change.
+
 ## Union board
 
 The Union board brings the figures of many missions and conferences together, keeps their history and shows it live on a big screen. It starts with **See a sample**, where every figure is fictional.
@@ -111,13 +131,20 @@ There are three pictures:
 
 The rules behind the figures:
 
+- **Each figure is waited for by itself.** A church that sent its remittance can still owe its membership. **Copy a reminder** writes a message for the group chat.
 - **Empty is not zero.** Without every report the board says so, for example "3 of 4 reported".
 - **Baptisms add up over a year. Membership does not:** its last count is used.
 - **A later report replaces an earlier one.** The earlier figure stays in the list of corrected figures.
 - **The parent can change.** When fields move to a new union, each period counts under the union of that time. Years before a union began are drawn lighter and labeled.
 - **A field that splits, merges or closes** needs one last row with the status Closed. Until then the board waits for its report.
-- **Unknown columns are named, not guessed.** To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning, where the kind is `adds up` or `count at a date`.
+- **Unknown columns are named, not guessed.** The board asks whether a new column adds up or is a count at a date, and remembers the answer on this device. Ratios and percentages are refused, because they cannot be added. To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning, where the kind is `adds up` or `count at a date`.
 - **Counts of 1 to 4 are hidden** in every view and table, with others until they cannot be worked out from the totals, the years or the membership. The more small counts a report has, the more is hidden. People who can open the folder still see them in reports that are not locked.
+
+**Reported members and names in ACMS.** When reports have both figures, the board shows the difference for each quarter, how fast it is closing, and four ways to close it.
+
+**From one level to the next.** **Send the totals** makes a file of an organization's own totals for the level above. The organizations in it are not named, and a total that still waits for someone is marked Draft. So a church reports to its mission, and the union receives only the mission's totals. This file holds the real small counts, so lock it.
+
+**Mailbox.** A mission with 200 churches cannot manage 200 passwords. Under **Mailbox for locked files**, the office makes a mailbox and gives its file to every church. The file is not secret: it can only lock. A church chooses it once, and from then on its files are locked for that office with no password. The office opens all of them with the one password of its mailbox. Before the first file, compare the four words of the mailbox by phone, so nobody can swap it on the way. Keep the `KEEP-…` file and its password safe, because without both nobody can open what was sent. A mailbox shows who can read a file, not who sent it.
 
 **Locked reports.** **Lock a report** turns an Excel or CSV file into a `.locked.json` file for the shared folder, and **Download for the Union board** locks its file unless you untick it. A new password needs 15 characters or more, and **Make one for me** writes one. The board asks for the password and opens every report that it fits. It keeps typed passwords only until the page closes, so it asks again after a restart. Each mission can have its own password. Each locked file takes a moment to open, so send one file with many periods instead of many files.
 

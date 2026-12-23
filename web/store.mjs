@@ -57,3 +57,29 @@ export async function writeFile(target, content, force = false) {
   target.seen = (await target.handle.getFile()).lastModified;
   return true;
 }
+
+// Keeps one page's figures on this device. One tab owns them, so two tabs cannot overwrite each other. A sample is never handed to it.
+export function keeper(name, title) {
+  let owner = false, timer = 0, next = null;
+  const k = { note: '', tell: () => {},
+    async open(read) {
+      if (!globalThis.indexedDB || !navigator.locks) { k.note = 'This browser cannot keep your figures. Download a file before you close the page.'; return null; }
+      await new Promise(done => navigator.locks.request('open-knots-' + name, { ifAvailable: true }, lock => { owner = Boolean(lock); done(); return lock && new Promise(() => {}); }));
+      if (!owner) { k.note = title + ' is open in another tab. Changes here are not kept.'; return null; }
+      try { const text = await readKey(name); k.note = text ? 'Kept on this device' : ''; return text ? read(text) : null; }
+      catch { owner = false; k.note = 'The kept copy could not be opened, so it was left alone and changes here are not kept. Download a file instead.'; return null; }
+    },
+    again: async read => { const text = owner && await readKey(name).catch(() => null); return text ? read(text) : null; },
+    later(value) { next = value; if (owner) k.note = 'Keeping…'; k.tell(); clearTimeout(timer); timer = setTimeout(k.now, 400); },
+    async now() {
+      clearTimeout(timer); timer = 0;
+      if (!owner || !next) return;
+      const make = next; next = null;
+      try { await writeKey(name, make()); k.note = 'Kept on this device'; } catch { k.note = 'Could not be kept on this device. Download a file.'; }
+      k.tell();
+    },
+    async forget() { clearTimeout(timer); timer = 0; next = null; if (owner) { await writeKey(name, null); k.note = ''; } },
+  };
+  if (globalThis.document) for (const [target, type] of [[document, 'visibilitychange'], [globalThis, 'pagehide']]) target.addEventListener(type, () => { if (next) k.now(); });
+  return k;
+}

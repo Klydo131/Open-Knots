@@ -2,6 +2,9 @@
 // and which file every figure came from. Everything here is plain data, with no page and no network.
 import { METRICS, quarter } from './model.mjs';
 import { cellValue } from './table.mjs';
+import { adds } from './project.mjs';
+
+const thing = (label, meaning) => ({ label, kind: 'level', things: true, meaning });
 
 // "flow" adds up over time, such as baptisms. "level" is a count at a date, such as membership, and must not be added over time.
 export const MEASURES = {
@@ -16,16 +19,35 @@ export const MEASURES = {
   sabbath_school_attendance: { label: 'Sabbath School attendance', kind: 'level', meaning: 'Average attendance at Sabbath School in the period.' },
   churches: { label: 'Churches', kind: 'level', things: true, meaning: 'Organized churches at the end of the period.' },
   companies: { label: 'Companies', kind: 'level', things: true, meaning: 'Companies at the end of the period.' },
+  // What unions and missions ask their fields for. The names follow the public forms of a Philippine union.
+  acms: { label: 'Names in ACMS', kind: 'level', meaning: 'Members whose names are entered in the Adventist Church Management System.' },
+  baptism_reclaimed: { label: 'Baptisms (reclaimed)', kind: 'flow', meaning: 'As the union’s form names it. It is kept apart from baptisms, because the form does not say whether it holds both.' },
+  youth_attendance: { label: 'Youth attendance', kind: 'level', meaning: 'Average attendance at the youth service in the period.' },
+  visitors: { label: 'Visitors', kind: 'flow', meaning: 'People who came for the first time in the period.' },
+  tithe_returners: { label: 'Members returning tithe', kind: 'level', meaning: 'Members who returned tithe in the period.' },
+  offering_givers: { label: 'Members giving offerings', kind: 'level', meaning: 'Members who gave offerings in the period.' },
+  tithes: { label: 'Tithes', kind: 'flow', things: true, money: true, meaning: 'Tithe received in the period.' },
+  offerings: { label: 'Offerings', kind: 'flow', things: true, money: true, meaning: 'Offerings received in the period.' },
+  population: { label: 'Population', kind: 'level', meaning: 'People who live in the territory.' },
+  care_groups: thing('Care groups', 'Care groups that meet.'), compliant_churches: thing('Compliant churches', 'Churches that meet the union’s stewardship standard.'),
+  elementary_schools: thing('Elementary schools', 'Elementary schools.'), academies: thing('Academies', 'Secondary schools.'), colleges: thing('Colleges and universities', 'Colleges and universities.'), hospitals: thing('Hospitals', 'Hospitals.'),
+  ordained_pastors: thing('Ordained pastors', 'Ordained pastors.'), licensed_ministers: thing('Licensed ministers', 'Licensed ministers.'), regular_interns: thing('Regular ministerial interns', 'Ministerial interns who are regular workers.'), interns: thing('Ministerial interns', 'Ministerial interns who are not regular workers.'),
+  district_pastors: thing('District pastors', 'Pastors of a district, ordained or not.'), directors: thing('Department directors', 'Department directors, associates and assistants.'), support_staff: thing('Support staff', 'Office staff such as accountants and auditors.'),
+  elementary_teachers: thing('Elementary teachers', 'Teachers in elementary schools.'), secondary_teachers: thing('Secondary teachers', 'Teachers in secondary schools.'), college_professors: thing('College professors', 'Teachers in colleges and universities.'), chaplains: thing('School pastors and chaplains', 'Pastors and chaplains in schools.'),
+  elementary_enrolments: { label: 'Elementary enrolments', kind: 'level', meaning: 'Pupils in elementary schools.' }, secondary_enrolments: { label: 'Secondary enrolments', kind: 'level', meaning: 'Students in secondary schools.' }, college_enrolments: { label: 'College enrolments', kind: 'level', meaning: 'Students in colleges and universities.' },
 };
 const KINDS = { flow: 'flow', 'adds up': 'flow', level: 'level', 'count at a date': 'level' };
 const WORDS = { members: 'membership', baptisms: 'baptism', baptized: 'baptism', professions: 'profession_of_faith', pof: 'profession_of_faith',
+  names_in_acms: 'acms', acms_membership: 'acms', members_in_acms: 'acms', number_of_members: 'membership', number_of_churches: 'churches', number_of_companies: 'companies', number_of_baptism: 'baptism', number_of_baptisms: 'baptism',
+  number_of_compliant_churches: 'compliant_churches', number_of_tithe_returners: 'tithe_returners', tithe: 'tithes', academy: 'academies', college_university: 'colleges', hospital: 'hospitals',
+  department_directors_associates_assistants: 'directors', pastors_chaplain: 'chaplains',
   letters_in: 'transfer_in', letters_out: 'transfer_out',
   // The headings of the General Conference's Annual Statistical Report.
   church_membership_at_end_of_year: 'membership', membership_at_end_of_year: 'membership', former_members_baptisms: 'former_member_baptism', letters_received: 'transfer_in', letters_granted: 'transfer_out',
   adjustments_added: 'adjustment_added', adjustments_subtracted: 'adjustment_subtracted', adjustments_removed: 'adjustment_subtracted', church_attendance_average: 'church_attendance', sabbath_school_attendance_average: 'sabbath_school_attendance' };
 // The count at the beginning is the count at the end of the period before, so it is not read twice.
 const OPENING = new Set(['church_membership_at_beginning_of_year', 'membership_at_beginning_of_year']);
-const HEADS = { period: 'period', quarter: 'quarter', year: 'year', month: 'month', organization: 'organization', organisation: 'organization', name: 'organization', conference_or_mission: 'organization',
+const HEADS = { period: 'period', quarter: 'quarter', year: 'year', month: 'month', organization: 'organization', organisation: 'organization', name: 'organization', conference_or_mission: 'organization', mission_conference: 'organization', misson_conference: 'organization', conference_mission: 'organization',
   code: 'code', level: 'level', type: 'level', parent: 'parent', belongs_to: 'parent', under: 'parent', status: 'status', reported: 'reported', date_reported: 'reported' };
 export const MAX_FACTS = 300_000, MAX_FILE = 20e6;
 
@@ -51,7 +73,7 @@ function periodIn(cell) {
   const year = String(cell('year') ?? '').trim(), quarter = String(cell('quarter') ?? '').trim(), month = String(cell('month') ?? '').trim(), part = month || quarter;
   if (!part || !year) return periodOf(part || year);
   if (month) { const n = MONTHS.indexOf(month.slice(0, 3).toLowerCase()) + 1 || Number(month); return periodOf(month) ?? periodOf(year + '-' + String(n).padStart(2, '0')); }
-  return periodOf(quarter) ?? periodOf(year + ' Q' + quarter.replace(/^Q(uarter)? ?/i, ''));
+  return periodOf(quarter) ?? periodOf(year + ' Q' + quarter.replace(/^Q(uarter)? ?|(st|nd|rd|th)?( quarter)?$/gi, ''));
 }
 // 31 February would otherwise be read as 3 March.
 const dayOf = day => { const time = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(day) : NaN; return time && new Date(time).toISOString().startsWith(day) ? time : NaN; };
@@ -62,7 +84,7 @@ export const periodName = p => p[4] === '-' ? 'Jan Feb Mar Apr May Jun Jul Aug S
 
 // files: [{ name, when, tables: [{ name, columns, rows }] }]. A later report replaces an earlier one, and the earlier figure is kept as a correction.
 export function buildHistory(files) {
-  const h = { measures: { ...MEASURES }, orgs: new Map(), corrections: [], moves: [], issues: [], first: Infinity, last: -Infinity, facts: 0, cache: new Map(), kids: new Map() };
+  const h = { ask: [], measures: { ...MEASURES }, orgs: new Map(), corrections: [], moves: [], issues: [], first: Infinity, last: -Infinity, facts: 0, cache: new Map(), kids: new Map() };
   const issue = (file, text) => { if (h.issues.length < 200) h.issues.push({ file, text }); };
   const sheets = [];
   for (const file of files) for (const t of file.tables) {
@@ -89,7 +111,13 @@ export function buildHistory(files) {
     heads.forEach((head, i) => { if (Object.hasOwn(HEADS, head)) { if (HEADS[head] === head && heads.indexOf(head) === i) at[head] = i; else at[HEADS[head]] ??= i; } else if (named.has(head)) columns.push([named.get(head), i]); });
     if ((at.period ?? at.year ?? at.quarter ?? at.month) === undefined || at.organization === undefined) { issue(where, 'Not read. A sheet needs a Period and an Organization column.'); continue; }
     const strange = t.columns.filter((_, i) => heads[i] && !Object.hasOwn(HEADS, heads[i]) && !named.has(heads[i]) && !OPENING.has(heads[i]));
-    if (strange.length) issue(where, 'Not read: ' + strange.join(', ') + '. Describe new measures in a file with the columns Measure, Kind and Meaning.');
+    // A ratio of one organization and a ratio of another do not add up to anything.
+    const figures = name => { const i = t.columns.indexOf(name), full = t.rows.filter(row => row[i] != null && row[i] !== ''); return full.length && full.every(row => typeof cellValue(row[i]) === 'number'); };
+    const ratios = strange.filter(name => !adds(name) || ['liquidity', 'working_capital'].includes(key(name))), open = strange.filter(name => !ratios.includes(name) && figures(name)), rest = strange.filter(name => !ratios.includes(name) && !open.includes(name));
+    for (const name of open) if (!h.ask.some(x => key(x) === key(name))) h.ask.push(name);
+    if (open.length) issue(where, 'Not read: ' + open.join(', ') + '. Choose on the board how ' + (open.length === 1 ? 'it is' : 'they are') + ' counted.');
+    if (ratios.length) issue(where, 'Not read: ' + ratios.join(', ') + '. Ratios and percentages of several organizations cannot be added up.');
+    if (rest.length) issue(where, 'Not read: ' + rest.join(', ') + '. ' + (rest.length === 1 ? 'This column does' : 'These columns do') + ' not hold figures only.');
     t.rows.forEach((row, n) => {
       const cell = name => at[name] === undefined ? null : row[at[name]] ?? null, name = String(cell('organization') ?? '').trim(), // A dash in an empty cell is not a code or a parent.
         filled = name => key(cell(name)) ? String(cell(name)).trim() : '', code = filled('code');
@@ -129,9 +157,9 @@ export function buildHistory(files) {
       if (raw === null || /^[.…\s]+$/.test(raw)) continue;
       const value = cellValue(raw), known = Object.hasOwn(MEASURES, measure);
       if (/^\d{1,3}(\.\d{3})+$/.test(raw) && typeof raw === 'string') { issue(row.file, 'Row ' + row.line + ': “' + raw + '” can be read two ways. Write it without the dot.'); continue; }
-      if (typeof value !== 'number' || (known && (value < 0 || !Number.isInteger(value)))) {
+      if (typeof value !== 'number' || (known && (value < 0 || !Number.isInteger(value) && !h.measures[measure].money))) {
         // What stands there may be a small count with a word beside it, so for people it is not repeated.
-        issue(row.file, 'Row ' + row.line + ': ' + (h.measures[measure].things ? '“' + raw + '”' : 'the figure') + ' for ' + h.measures[measure].label + ' is not a ' + (known ? 'whole number.' : 'number.')); continue;
+        issue(row.file, 'Row ' + row.line + ': ' + (h.measures[measure].things ? '“' + raw + '”' : 'the figure') + ' for ' + h.measures[measure].label + ' is not a ' + (known && !h.measures[measure].money ? 'whole number.' : 'number.')); continue;
       }
       if (!o.figures.has(measure)) o.figures.set(measure, new Map());
       const list = o.figures.get(measure), old = list.get(row.period);
@@ -401,11 +429,12 @@ export function bandsOf(h, id, measure, list, most = Infinity) {
   return result;
 }
 // Who has sent anything for this period.
-export function reporting(h, id, period) {
+// With a measure, only that figure counts as a report: a church that sent its remittance may still owe its membership.
+export function reporting(h, id, period, measure) {
   const [at] = span(period), till = end(period);
   return members(h, id, period).ids.map(kid => {
-    const o = h.orgs.get(kid), facts = [...o.figures.values()].flatMap(list => [...list].filter(([p]) => span(p)[0] >= at && end(p) <= till).map(([, fact]) => fact));
-    const under = facts.length ? [] : reporting(h, kid, period);
+    const o = h.orgs.get(kid), facts = (measure ? [o.figures.get(measure) ?? []] : [...o.figures.values()]).flatMap(list => [...list].filter(([p]) => span(p)[0] >= at && end(p) <= till).map(([, fact]) => fact));
+    const under = facts.length ? [] : reporting(h, kid, period, measure);
     return { id: kid, name: o.name, state: facts.some(f => f.draft) ? 'draft' : facts.length || under.length && under.every(x => ['reported', 'draft'].includes(x.state)) ? 'reported' : under.some(x => x.state !== 'waiting') ? 'partly' : 'waiting' };
   });
 }
@@ -520,10 +549,34 @@ export function changesBetween(before, after) {
   return { groups: [...groups.values()], gone };
 }
 
+// Members as reported beside the names that are really entered in ACMS. Two totals are compared only when every report is in.
+export function recordsOf(h, id, list) {
+  const both = (kid, p) => { const [a, b] = ['membership', 'acms'].map(m => shown(h, kid, m, p)); return a?.complete && b?.complete && !a.hidden && !b.hidden ? { reported: a.value, named: b.value, gap: a.value - b.value } : null; };
+  const time = list.map(period => ({ period, ...both(id, period) })).filter(x => x.gap !== undefined), last = list.at(-1);
+  const rows = last ? members(h, id, last).ids.map(kid => ({ id: kid, name: h.orgs.get(kid).name, ...both(kid, last) })) : [];
+  if (!time.length && !rows.some(row => row.gap !== undefined)) return null;
+  // The pace is what the last year really did. It is a sum, not a promise.
+  const now = time.at(-1), then = time.slice(-5)[0], steps = now && then !== now ? (span(now.period)[0] - span(then.period)[0]) / span(now.period)[1] : 0, pace = steps ? (Math.abs(then.gap) - Math.abs(now.gap)) / steps : 0;
+  return { time, rows, now, left: now?.gap && pace > 0 ? Math.ceil(Math.abs(now.gap) / pace) : null };
+}
+export const recordsTable = (h, id, records) => ({ name: h.orgs.get(id).name + ' records', columns: ['Period', 'Members reported', 'Names in ACMS', 'Difference'], rows: records.time.map(x => [periodName(x.period), x.reported, x.named, x.gap]) });
+
 // Tables for the Builder, with the same small-count rule as the screen.
 export function historyTable(h, id, measure, step) {
   return { name: h.orgs.get(id).name + ' ' + h.measures[measure].label, columns: ['Period', h.measures[measure].label, 'Coverage'],
     rows: periods(h, step).map(p => { const x = shown(h, id, measure, p); return [periodName(p), x ? x.hidden ? 'Hidden' : x.value : null, x ? x.note || (x.draft ? 'Draft' : 'Complete') : 'No report']; }) };
+}
+// One organization's own totals for the level above. The organizations in it are not named, and a total that still waits for someone is marked as a draft.
+export function totalsTable(h, id, step, parent) {
+  const measures = measuresOf(h, id), rows = [], o = h.orgs.get(id);
+  for (const p of periods(h, step)) {
+    const all = measures.map(m => valueOf(h, id, m, p));
+    for (const draft of [false, true]) {
+      const cells = all.map(x => x && (!x.complete || Boolean(x.draft)) === draft ? x.value : null);
+      if (cells.some(v => v !== null)) rows.push([p, o.name, o.level || null, parent || null, draft ? 'Draft' : 'Final', ...cells]);
+    }
+  }
+  return { name: 'Totals', columns: ['Period', 'Organization', 'Level', 'Parent', 'Status', ...measures.map(m => h.measures[m].label)], rows };
 }
 export function membersTable(h, id, measures, period) {
   const views = measures.map(m => breakdown(h, id, m, period));

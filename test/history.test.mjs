@@ -60,15 +60,15 @@ test('one small count hides a second one, so it cannot be worked out from the to
   assert.equal(historyTable(h, 'a', 'baptism', 'quarter').rows[0][1], 'Hidden');
 });
 test('unclear sheets, rows and measures are named and never guessed', () => {
-  const h = buildHistory([file('a.csv', 1, ['Period', 'Organization', 'Parent', 'Baptisms', 'Tithe'], ['2026 Q1', 'A', 'A', 5, 9], ['spring', 'A', 'U', 5, 9], ['2026 Q1', '', 'U', 5, 9], ['2026 Q1', 'B', 'U', 'many', 9], ['2026 Q1', 'C', 'U', -4, 9]),
+  const h = buildHistory([file('a.csv', 1, ['Period', 'Organization', 'Parent', 'Baptisms', 'Rainfall'], ['2026 Q1', 'A', 'A', 5, 9], ['spring', 'A', 'U', 5, 9], ['2026 Q1', '', 'U', 5, 9], ['2026 Q1', 'B', 'U', 'many', 9], ['2026 Q1', 'C', 'U', -4, 9]),
     file('b.csv', 1, ['Name', 'Total'], ['x', 1])]);
   const said = h.issues.map(i => i.text).join('\n');
   assert.doesNotMatch(said, /many|-4/);
-  for (const part of [/Tithe/, /cannot belong to itself/, /Row 3: write the period/, /Row 4: the organization is empty/, /Row 5: the figure for Baptisms is not a whole number/, /Row 6: the figure/, /Period and an Organization column/]) assert.match(said, part);
+  for (const part of [/Rainfall/, /cannot belong to itself/, /Row 3: write the period/, /Row 4: the organization is empty/, /Row 5: the figure for Baptisms is not a whole number/, /Row 6: the figure/, /Period and an Organization column/]) assert.match(said, part);
   assert.deepEqual(measuresOf(h, 'a'), ['baptism']);
-  const told = buildHistory([file('m.csv', 1, ['Measure', 'Kind', 'Meaning'], ['Tithe', 'adds up', 'Tithe received'], ['Attendance', 'count at a date', ''], ['Odd', 'average', ''], ['Baptism', 'level', '']),
-    file('a.csv', 1, ['Period', 'Organization', 'Tithe', 'Attendance'], ['2026 Q1', 'A', 9.5, 40], ['2026 Q2', 'A', 1.5, 50])]);
-  assert.equal(valueOf(told, 'a', 'tithe', '2026').value, 11);
+  const told = buildHistory([file('m.csv', 1, ['Measure', 'Kind', 'Meaning'], ['Rainfall', 'adds up', 'Rain that fell'], ['Attendance', 'count at a date', ''], ['Odd', 'average', ''], ['Baptism', 'level', '']),
+    file('a.csv', 1, ['Period', 'Organization', 'Rainfall', 'Attendance'], ['2026 Q1', 'A', 9.5, 40], ['2026 Q2', 'A', 1.5, 50])]);
+  assert.equal(valueOf(told, 'a', 'rainfall', '2026').value, 11);
   assert.equal(valueOf(told, 'a', 'attendance', '2026').value, 50);
   assert.equal(told.issues.length, 2);
   assert.equal(told.measures.baptism.kind, 'flow');

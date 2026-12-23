@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCKED_REPORT, SAMPLE_PASSWORD, madePassword, tooEasy, MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockReport, lockedName, lockedParts, openReport, unlock, unlockWith } from '../web/lock.mjs';
+import { mailboxWords, makeMailbox, openMailbox, readMailbox, sealReport, LOCKED_REPORT, SAMPLE_PASSWORD, madePassword, tooEasy, MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockReport, lockedName, lockedParts, openReport, unlock, unlockWith } from '../web/lock.mjs';
 import { MAX_SESSION_BYTES } from '../web/model.mjs';
 
 const WORDS = 'mangga ulan Niño bangka', open = async (file, password) => unlock(lockedParts(file), password);
@@ -76,4 +76,25 @@ test('passwords that are easy to guess are refused, and made ones are long and d
 test('the sample report still locks and opens with its public password', async () => {
   const locked = await lockReport('North.csv', new TextEncoder().encode('a,b'), SAMPLE_PASSWORD);
   assert.equal((await openReport(locked, [SAMPLE_PASSWORD])).name, 'North.csv');
+});
+
+test('a mailbox lets anyone lock, and only its owner open', async () => {
+  const [mine, other] = await Promise.all([makeMailbox('North Mission', WORDS), makeMailbox('North Mission', WORDS)]), to = await readMailbox(mine.open), bytes = new TextEncoder().encode('Hope Church,41');
+  const file = await sealReport('Hope.csv', bytes, to, 99), again = await sealReport('Hope.csv', bytes, to, 99);
+  assert.doesNotMatch(file + mine.open + mine.key, /Hope|"secret"/); assert.notEqual(file, again);
+  const [key, wrong] = await Promise.all([openMailbox(mine.key, WORDS), openMailbox(other.key, WORDS)]);
+  assert.deepEqual(await openReport(file, ['a password', wrong, key]), { name: 'Hope.csv', bytes, when: 99 });
+  assert.equal(await openReport(file, [WORDS, wrong]), null);
+  assert.equal(key.secret.extractable, false);
+  await assert.rejects(openMailbox(mine.key, 'a wrong password here'), /password is wrong/);
+  const parts = JSON.parse(file), flip = parts.data[9] === 'A' ? 'B' : 'A';
+  assert.equal(await openReport(JSON.stringify({ ...parts, data: parts.data.slice(0, 9) + flip + parts.data.slice(10) }), [key]), null, 'a changed file does not open');
+  await assert.rejects(openReport(JSON.stringify({ ...parts, from: 'AAAA' }), [key]), /damaged/);
+});
+test('a swapped mailbox has other words, and a key or a stranger is refused', async () => {
+  const [mine, other] = await Promise.all([makeMailbox('North', WORDS), makeMailbox('North', WORDS)]), [a, b] = await Promise.all([readMailbox(mine.open), readMailbox(other.open)]);
+  assert.match(await mailboxWords(a), /^([a-z]{6} ){3}[a-z]{6}$/); assert.equal(await mailboxWords(a), await mailboxWords(await readMailbox(mine.open)));
+  assert.notEqual(await mailboxWords(a), await mailboxWords(b)); assert.notEqual(await mailboxWords(a), await mailboxWords({ ...a, name: 'South' }));
+  await assert.rejects(readMailbox(mine.key), /mailbox.json/); await assert.rejects(readMailbox('{"format":"open-knots-mailbox","schemaVersion":1,"name":"x","key":"AAAA"}'), /not a mailbox/); await assert.rejects(readMailbox('hello'), /not a mailbox/);
+  await assert.rejects(openMailbox(await lock('{"format":"other"}', WORDS), WORDS), /not the key/);
 });

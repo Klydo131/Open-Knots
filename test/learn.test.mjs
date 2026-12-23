@@ -6,7 +6,7 @@ globalThis.document ??= { querySelectorAll: () => [], querySelector: () => null 
 const { LESSONS } = await import('../web/learn.mjs');
 
 test('every button a lesson names is still in the app', () => {
-  const app = ['app', 'builder', 'board'].map(name => read('web/' + name + '.mjs')).join('') + read('web/index.html'), lessons = read('web/learn.mjs');
+  const app = ['app', 'builder', 'board', 'church', 'territory'].map(name => read('web/' + name + '.mjs')).join('') + read('web/index.html'), lessons = read('web/learn.mjs');
   const labels = [...lessons.matchAll(/named\('([^']+)'\)/g)].map(m => m[1]), views = [...lessons.matchAll(/page\('(\w+)'/g)].map(m => m[1]);
   assert.ok(labels.length > 5 && views.length > 3);
   for (const label of labels) assert.ok(app.includes("'" + label + "'"), label);

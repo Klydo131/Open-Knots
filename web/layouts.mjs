@@ -1,7 +1,8 @@
 // Ready compositions for a slide, other arrangements of a slide that is already filled, and sentences worked out from its figures.
 import { makeTable } from './table.mjs';
 import { WIDTH, HEIGHT, CHART_ROWS, PEOPLE_ROWS, TEXT_STYLES, adds, artItem, chartData, dataItem, newId, show, textItem } from './project.mjs';
-import { periodOf } from './history.mjs';
+import { periodName, periodOf } from './history.mjs';
+import { GROUPS, grouped, inHundred, toVisit, trendTable } from './flock.mjs';
 
 // The width of a line in ems, close enough to Arial to know where it breaks.
 const wide = (text, bold) => [...text].reduce((sum, c) => sum + (/[iljtfrI.,:;'|!()[\] ]/.test(c) ? .31 : /[mwMW@%—]/.test(c) ? .87 : /[A-Z]/.test(c) ? .7 : .55), 0) * (bold ? 1.06 : 1);
@@ -138,6 +139,56 @@ export function deckFrom(project, table) {
   if (!timed(table) && adds(numeric[0]) && !/[₱$€£]/.test(numeric[0]) && table.rows.length > 1 && table.rows.length <= PEOPLE_ROWS) slides.push(LAYOUTS['Counted dots'](first, look));
   slides.push(LAYOUTS['Next step'](null, look));
   return slides.filter(Boolean).map(items => ({ notes: '', items }));
+}
+
+// The quarter of a church as slides. The board sees the whole flock. The church sees only what everyone may see: no groups, no giving, no records.
+export function churchDeck(book, period, look, open) {
+  const q = book.quarters[period] ?? {}, tables = [], slides = [], add = (notes, ...items) => slides.push({ notes, items: items.filter(Boolean) }), away = toVisit(q), rate = inHundred(q);
+  const use = (name, grid) => { const table = makeTable(name, grid); tables.push(table); return table; }, under = (line, y = 6.4) => words(line, .7, y, 11.9, .7, 22);
+  const name = book.church || 'Our church', fits = (text, w, h, most) => fit([{ text, bold: true }], w, h, most, 0) || 28;
+  add('', side(look), strong(open ? 'What God is doing among us' : 'Do we know the state of our flock?', .7, 1.4, 7.8, 3.8, 60), words(name + '\n' + periodName(period), .7, 5.7, 7.8, 1, 22, { color: 'accent' }));
+  if (q.attendance != null) add('', foot(look), strong(show(q.attendance), .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('people worship with us on a usual Sabbath', .7, 4.1, 11.9, .9, 36), !open && rate !== null && words('That is ' + show(rate) + ' for every 100 names in our book, visitors and children included.', .7, 5.1, 11.9, .6, 22));
+  const trend = trendTable(book, 'attendance', 'People at worship');
+  if (trend) { tables.push(trend); const item = { ...dataItem('chart', trend, { x: .7, y: 1.9, w: 11.9, h: 4.9 }), kind: 'line' }; add('', heading(headlines(chartData({ tables: [trend] }, item))[0] ?? 'People at worship'), item); }
+  if (open) {
+    const joys = [['baptism', 'Baptized'], ['visitors', 'First visit']].filter(([key]) => q[key]);
+    if (joys.length) { const table = use('Welcome', [['Who', 'People'], ...joys.map(([key, label]) => [label, q[key]])]); add('', heading('Thank God for every one of them'), { ...dataItem('chart', table, { x: .7, y: 1.9, w: 11.9, h: 4.9 }), kind: 'people' }); }
+    add('', strong('Who will you invite next Sabbath?', .7, 1, 11.9, 3, 80), block('accent', 0, 5, WIDTH, 2.5), strong('“Be not forgetful to entertain strangers.” Hebrews 13:2', .7, 5.75, 11.9, 1, 34, { color: 'bg' }));
+    return { title: name + ' ' + period, tables, slides };
+  }
+  if (grouped(q)) {
+    const table = use('Our flock', [['Group', 'Members'], ...Object.entries(GROUPS).map(([key, [label]]) => [label, q[key] ?? 0])]);
+    add('Each dot is a person someone here knows. Speak about people by name only in private.', heading(away ? show(away) + (away === 1 ? ' person is' : ' people are') + ' not with us' : 'Every dot is a person'), { ...dataItem('chart', table, { x: .7, y: 1.8, w: 11.9, h: 5.2 }), kind: 'people' });
+  }
+  if (away) {
+    const pace = (q.pairs ?? 0) * (q.homes ?? 0), months = Math.ceil(away / pace);
+    add('Luke 15:4', strong('“…and go after that which is lost, until he find it.”', .7, .9, 11.9, 2.6, 54, { italic: true, bold: false, font: 'Times New Roman' }), words('Luke 15:4, KJV', .7, 3.6, 11.9, .5, 20, { color: 'accent' }),
+      ...(pace ? [strong(q.pairs + (q.pairs === 1 ? ' pair, ' : ' pairs, ') + q.homes + (q.homes === 1 ? ' home' : ' homes') + ' a month', .7, 4.8, 11.9, .9, 40), under('Everyone can be reached in ' + months + (months === 1 ? ' month.' : ' months.'), 5.8)] : []));
+  }
+  if (q.members != null && q.acms != null) {
+    const gap = q.members - q.acms, table = use('Our records', [['Where', 'Members'], ['Church book', q.members], ['ACMS', q.acms]]);
+    add('', heading(gap ? show(Math.abs(gap)) + (Math.abs(gap) === 1 ? ' name' : ' names') + (gap > 0 ? ' to enter in ACMS' : ' in ACMS and not in our book') : 'Our book and ACMS agree'), { ...dataItem('chart', table, { x: .7, y: 2, w: 11.9, h: 4 }), kind: 'bar' }, gap && under('Behind each name is a person who may have moved, died or been counted twice.'));
+  }
+  const promise = q.what || 'One thing we will do for them.', by = [q.who, q.when].filter(Boolean).join(' · ');
+  add('', strong('This quarter we will', .7, .8, 11.9, .8, 36), strong(promise, .7, 1.7, 11.9, 3, fits(promise, 11.9, 3, 66)), block('accent', 0, 5, WIDTH, 2.5), strong(by || 'Which team, and by when?', .7, 5.75, 11.9, 1, fits(by || 'Which team, and by when?', 11.9, 1, 34), { color: 'bg' }));
+  return { title: name + ' ' + period, tables, slides };
+}
+
+// What a territory looks like, with the towns that nobody has answered for said out loud.
+export function territoryDeck(name, sum, look, map) {
+  const slides = [], tables = [], add = (...items) => slides.push({ notes: '', items: items.filter(Boolean) }), top = sum.largest.slice(0, 8), said = sum.total - sum.count.unsaid, towns = n => show(n) + (n === 1 ? ' town' : ' towns');
+  add(side(look), strong('Whom have we not reached yet?', .7, 1.4, 7.8, 3.8, 60), words(name, .7, 5.7, 7.8, .6, 22, { color: 'accent' }));
+  add(foot(look), strong(show(sum.count.church), .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('of ' + towns(said) + ' that answered have a church or company', .7, 4.1, 11.9, .9, 32), sum.count.unsaid && words(towns(sum.count.unsaid) + ' have not answered yet, so this is not the whole picture.', .7, 5.3, 11.9, .6, 22));
+  const high = 6.3, wide = map.w / map.h * high;
+  add({ id: newId(), type: 'image', media: 'map', alt: 'Map of the towns of ' + name, x: WIDTH - .4 - wide, y: .6, w: wide, h: high }, strong(name, .7, 1, Math.max(3, WIDTH - wide - 1.6), 2.4, 40), words('Full dot: church or company\nHalf dot: care group only\nRing: none that we know of\nSmall point: not answered', .7, 3.7, 5, 2.4, 20));
+  if (top.length) {
+    const table = makeTable('Largest without a group', [['Town', 'People living there'], ...top.map(p => [p.name + ', ' + p.province, p.people])]); tables.push(table);
+    add(heading(show(sum.people.none) + ' people live in ' + towns(sum.count.none) + ' where we know of no group'), { ...dataItem('chart', table, { x: .7, y: 2.1, w: 11.9, h: 4.6 }), kind: 'bar' }, words('Population: 2024 census. Largest towns first.', .7, 6.8, 11.9, .4, 16));
+  }
+  add(strong('“How shall they hear without a preacher?”', .7, .8, 11.9, 2.6, 60, { bold: false, italic: true, font: 'Times New Roman' }), words('Romans 10:14, KJV', .7, 3.8, 11.9, .5, 20, { color: 'accent' }), block('accent', 0, 5, WIDTH, 2.5), strong('Which town will we go to first?', .7, 5.75, 11.9, 1, 40, { color: 'bg' }));
+  // Real towns with made-up answers must never pass for a report.
+  if (/\(sample/.test(name)) for (const slide of slides) slide.items.push(textItem('Label', { text: 'MADE-UP DATA', x: .7, y: .08 }));
+  return { title: name, tables, slides };
 }
 
 // The same words and figures in other places. Each arrangement says where the title, the other words and the picture or chart go.

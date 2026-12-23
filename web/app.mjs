@@ -5,6 +5,8 @@ import { officeLocations } from './directory-map.mjs';
 import { reviewPanel } from './review.mjs';
 import { builder, receiveFiles, restoreBuilder } from './builder.mjs';
 import { board } from './board.mjs';
+import { church } from './church.mjs';
+import { territory } from './territory.mjs';
 import { approvedTable } from './history.mjs';
 import { toCsv } from './table.mjs';
 import { launch } from './journey.mjs';
@@ -16,9 +18,9 @@ import {
   exportSession, importSession,
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
-import { ask, newPassword, passwordBox, showBox } from './ask.mjs';
+import { ask, handOver, newPassword, passwordBox, showBox } from './ask.mjs';
 import { learn } from './learn.mjs';
-import { MAX_LOCKED_BYTES, lock, lockReport, lockedName, lockedParts, unlock } from './lock.mjs';
+import { MAX_LOCKED_BYTES, lock, lockedParts, unlock } from './lock.mjs';
 import { mappedOffices, officeMap } from './directory-map.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -889,14 +891,7 @@ function library() {
   save.disabled = !rows.length || state.library.length >= 20;
   const history = approvedTable(state, union);
   const share = action('Download for the Union board', () => {
-    const secret = newPassword({ element, text }), locking = check('Lock it with a password, so that only the union can open it', on => { secret.boxes.hidden = !on; });
-    const file = (mode === 'demo' ? 'DEMO-' : '') + union + '-history.csv';
-    locking.firstChild.checked = true;
-    ask({ element, action, toolbar }, 'Download for the Union board', 'Download', async () => {
-      if (!locking.firstChild.checked) return void downloadText(file, toCsv(history), 'text/csv');
-      downloadText(lockedName(file), await lockReport(file, new TextEncoder().encode(toCsv(history)), secret.password()), 'application/json');
-      status('Locked file downloaded. Tell the union its password another way, such as by phone.');
-    }, text('This file holds approved totals, small counts included.', 'hint'), locking, secret.boxes);
+    handOver({ element, action, text, select, toolbar, download, status }, 'Download for the Union board', (mode === 'demo' ? 'DEMO-' : '') + union + '-history.csv', history, 'This file holds approved totals, small counts included.');
   });
   share.disabled = !history.rows.length;
   return [
@@ -1322,6 +1317,8 @@ function render() {
   page.replaceChildren(...({ studio,
     builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures }),
     board: () => board({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'board' }),
+    church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
+    territory: () => territory({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'territory' }),
     learn: () => learn({ element, action, text, toolbar, card, render, navigate }),
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());

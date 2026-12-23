@@ -15,10 +15,13 @@ export function tooEasy(password) {
   if (new Set(plain).size < 6 || /^(.{1,8})\1+$/u.test(plain) || /^(open ?knots|password|adventist|qwerty(uiop)?|sabbath|church|mission|union|conference|\d)+$/.test(plain)) return 'This password is easy to guess. Four or more unrelated words are better.';
   return '';
 }
+// Each syllable is as likely as any other: a random byte that is not a place in the list is thrown away.
+const SYLLABLES = [...'aeiou'].flatMap(v => [...'bdfghklmnprstv'].map(c => c + v));
+const anySyllable = () => { for (;;) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < SYLLABLES.length) return SYLLABLES[n]; } };
 // Four made-up words that can be read out over the phone, such as “bakodu simela rotuni genavo”. 70 syllables to the power of 12 is about 2 to the power of 73.
 export function madePassword() {
   for (;;) {
-    const words = Array.from({ length: 4 }, () => Array.from({ length: 3 }, () => { let n; do [n] = crypto.getRandomValues(new Uint8Array(1)); while (n >= 210); return 'bdfghklmnprstv'[n % 14] + 'aeiou'[Math.floor(n / 14) % 5]; }).join('')).join(' ');
+    const words = Array.from({ length: 4 }, () => Array.from({ length: 3 }, anySyllable).join('')).join(' ');
     // Some made-up words are rude ones in Filipino or English.
     if (!/puta|puki|pepe|titi|tite|suso|bobo|gago|tanga|kiki|tae|shit|fuk|dik|kok|negro|rape/.test(words.replaceAll(' ', ''))) return words;
   }

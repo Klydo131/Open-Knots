@@ -1,28 +1,49 @@
 // How calm the app looks and moves, and the small mark that every download carries.
-// The two choices stay in this browser. A device that asks for less motion always gets still pictures.
-const KEY = 'open-knots-comfort', CHOICES = { motion: { full: 'Full', gentle: 'Gentle', still: 'Still' }, colors: { bright: 'Bright', soft: 'Soft' } };
+// The choices stay on this device. A device that asks for less motion always gets still pictures.
+const KEY = 'open-knots-comfort', CHOICES = {
+  theme: { day: 'Day', dark: 'Dark', device: 'My device' },
+  family: { ocean: 'Ocean', river: 'River', garden: 'Garden', vineyard: 'Vineyard', sunrise: 'Sunrise', stone: 'Stone' },
+  motion: { full: 'Full', gentle: 'Gentle', still: 'Still' }, colors: { bright: 'Bright', soft: 'Soft' },
+};
+const night = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 const chosen = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
+const picks = now => Object.fromEntries(Object.entries(CHOICES).map(([name, choices]) => [name, Object.hasOwn(choices, now[name]) ? now[name] : Object.keys(choices)[0]]));
 export function useComfort(now = chosen()) {
-  for (const [name, choices] of Object.entries(CHOICES)) document.documentElement.dataset[name] = Object.hasOwn(choices, now[name]) ? now[name] : Object.keys(choices)[0];
+  const look = picks(now);
+  if (look.theme === 'device') look.theme = night?.matches ? 'dark' : 'day';
+  Object.assign(document.documentElement.dataset, look);
+}
+night?.addEventListener('change', () => useComfort());
+// Paper is white, so a page is always printed in Day.
+globalThis.addEventListener?.('beforeprint', () => { document.documentElement.dataset.theme = 'day'; });
+globalThis.addEventListener?.('afterprint', () => useComfort());
+export function choose(name, value) {
+  const now = { ...picks(chosen()), [name]: value };
+  try { localStorage.setItem(KEY, JSON.stringify(now)); } catch { /* It still counts until the page closes. */ }
+  useComfort(now);
 }
 export const calm = () => document.documentElement.dataset.motion === 'still' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const pace = () => document.documentElement.dataset.motion === 'gentle' ? 1.8 : 1;
 
 export function comfort({ element, button }) {
-  const dialog = element('dialog', 'ask comfort'), now = document.documentElement.dataset;
+  const dialog = element('dialog', 'ask comfort'), now = picks({ ...document.documentElement.dataset, ...chosen() });
   const pick = (name, title, note) => {
-    const set = element('div', 'comfort-row');
+    const set = element('div', 'comfort-row ' + name);
     for (const [value, label] of Object.entries(CHOICES[name])) {
       const input = Object.assign(element('input'), { type: 'radio', name: 'comfort-' + name, value, checked: now[name] === value });
-      input.onchange = () => { useComfort({ ...now, [name]: value }); try { localStorage.setItem(KEY, JSON.stringify({ motion: now.motion, colors: now.colors })); } catch { /* It still counts until the page closes. */ } };
-      set.append(element('label', '', input, element('span', '', label)));
+      input.onchange = () => choose(name, value);
+      const shown = element('span', '', label);
+      if (name === 'family') { const dot = element('i'); dot.dataset.family = value; shown.prepend(dot); }
+      set.append(element('label', '', input, shown));
     }
     return element('fieldset', 'comfort-choice', element('legend', '', title), set, element('p', 'hint', note));
   };
   dialog.setAttribute('aria-label', 'Comfort');
-  dialog.append(element('div', 'panel-body builder', element('h2', '', 'Easier on the eyes'),
+  dialog.append(element('div', 'panel-body builder', element('h2', '', 'Look and comfort'),
+    pick('theme', 'Theme', 'Day is easiest to read in a bright room. Dark is calmer in a dim one, and the live screen is always dark.'),
+    pick('family', 'Color', 'Slides keep the colors that you give them.'),
     pick('motion', 'Movement', 'Gentle slows things down and fades instead of sliding. Still stops movement everywhere, also in a presentation.'),
-    pick('colors', 'Colors', 'Soft makes white warmer and strong colors quieter. Files you download keep their own colors.'),
+    pick('colors', 'Strength', 'Soft makes white warmer and strong colors quieter. Files you download keep their own colors.'),
     element('p', 'hint', 'For larger letters, press Ctrl and + (on a Mac, Command and +).'), button('Done', () => dialog.close(), true)));
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);

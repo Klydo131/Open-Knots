@@ -42,6 +42,18 @@ After that, open Open Knots from your programs. It works when the terminal is cl
 
 Phones: there is no phone app. The pages fit a phone screen, but installing on a phone needs the web edition, which is not published yet.
 
+## Choose how it looks
+
+The half circle at the top of every page turns **Dark** on and off. **Comfort**, beside it, holds the rest: follow your device, six colors, quieter movement and softer colors. Your choice stays on this device. Slides keep the colors that you give them, and paper is always printed light.
+
+## What you may type in
+
+- **Totals, never names.** My church, Territory, the Union board and Builder work with totals.
+- **Practice figures only in Import data and Studio.** A row there can stand for one person, so do not import a real register.
+- **Ask first.** Before you use the real totals of a church, ask the person who is responsible for its records.
+
+Your work stays on your device in every tool until you clear it. The Union board remembers only which folder you chose and reads the reports again.
+
 ## Learn to use it
 
 Open **Learn** at the top of the app. It has five short lessons on the real app. Each one points at a button and waits for you to press it.

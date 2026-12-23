@@ -14,7 +14,7 @@ if (flag && (flag !== '--demo' || !fixture || extra.length)) {
 const host = '127.0.0.1';
 const port = 4876;
 const routes = new Map([
-  ...['powerpoint.js','story.mjs','atlas.mjs','icons.mjs','review.mjs','table.mjs','project.mjs','office.mjs','builder.mjs','history.mjs','board.mjs','world.mjs','journey.mjs','store.mjs','lock.mjs','ask.mjs','mailbox.mjs','learn.mjs','church.mjs','flock.mjs','territory.mjs','notes.mjs','feedback.mjs','reach.mjs','places.mjs','art.mjs','road.mjs','home.mjs','days.mjs','depth.mjs','threads.mjs','layouts.mjs','show.mjs','comfort.mjs','sw.js'].map(file=>['/'+file,[file,'text/javascript; charset=utf-8']]),
+  ...['first.js','powerpoint.js','story.mjs','atlas.mjs','icons.mjs','review.mjs','table.mjs','project.mjs','office.mjs','builder.mjs','history.mjs','board.mjs','world.mjs','journey.mjs','store.mjs','lock.mjs','ask.mjs','mailbox.mjs','learn.mjs','church.mjs','flock.mjs','territory.mjs','notes.mjs','feedback.mjs','reach.mjs','places.mjs','art.mjs','road.mjs','home.mjs','days.mjs','depth.mjs','threads.mjs','layouts.mjs','show.mjs','comfort.mjs','sw.js'].map(file=>['/'+file,[file,'text/javascript; charset=utf-8']]),
   ['/app.webmanifest', ['app.webmanifest', 'application/manifest+json']],
   ...['icon-192.png','icon-512.png'].map(file=>['/'+file,[file,'image/png']]),
   ['/', ['index.html', 'text/html; charset=utf-8']],

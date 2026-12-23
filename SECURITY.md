@@ -1,6 +1,6 @@
 # Security policy
 
-Open Knots is a local prototype. It is meant to run only on 127.0.0.1 with synthetic data, and it is not ready for real church membership records.
+Open Knots is a local prototype. It is meant to run only on 127.0.0.1 with practice figures or totals. It is not ready for real church membership records, and names never belong in it.
 
 Before using real member records, complete the [privacy impact assessment](docs/privacy-impact-assessment.md).
 

@@ -26,9 +26,10 @@ export function home(ui) {
   const go = (title, view, primary) => action(title, () => navigate(view), primary);
 
   const stage = element('div', 'quarter-stage'), said = element('p', 'quarter-said'), rest = 'Drag it to turn it. Point at a column to read it.';
-  const draw = at => { const w = Math.max(300, stage.clientWidth || 640) / 72, h = Math.max(200, (stage.clientHeight || 340) - 44) / 72; return depthSvg(depthParts({ rows: SERVICES, columns: SABBATHS, cells: figures, ...at, w, h, colors: HUES, show, cut: clip, size: w < 6 ? 10.5 : 13 }), w, h, '#dfe6ff', '"Instrument Sans",sans-serif'); };
+  let w = 640 / 72, h = 296 / 72;
+  const draw = (at, into) => { return depthSvg(depthParts({ rows: SERVICES, columns: SABBATHS, cells: figures, ...at, w, h, colors: HUES, show, cut: clip, size: w < 6 ? 10.5 : 13 }), w, h, '#dfe6ff', '"Instrument Sans",sans-serif', into); };
   const view = turnable({ rows: () => 3, calm, draw, tip: (event, cell) => { said.textContent = cell ? SERVICES[cell[0]] + ', Sabbath ' + SABBATHS[cell[1]] + ': ' + figures[cell[0]][cell[1]] : rest; } });
-  said.textContent = rest; stage.append(view.node); new ResizeObserver(() => view.redraw()).observe(stage);
+  said.textContent = rest; stage.append(view.node); new ResizeObserver(() => { w = Math.max(300, stage.clientWidth) / 72; h = Math.max(200, stage.clientHeight - 44) / 72; view.redraw(); }).observe(stage);
   const toSlide = action('Put this on a slide', attempt(async () => {
     const table = makeTable('Sample quarter', [['Sabbath', ...SERVICES], ...SABBATHS.map((name, i) => ['Sabbath ' + name, ...figures.map(list => list[i])])]), heading = textItem('Headline', { text: 'One quarter, thirteen Sabbaths', x: .7, y: .6, w: 11.9, h: .9, size: 44 });
     await takeDeck({ title: TITLE, theme: 'Aurora', tables: [table], slides: [{ notes: '', items: [heading, { ...dataItem('chart', table, { x: .7, y: 1.6, w: 11.9, h: 5.6 }), kind: 'depth', values: SERVICES, title: ' ' }] }] });

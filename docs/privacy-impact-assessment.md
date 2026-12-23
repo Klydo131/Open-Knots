@@ -12,8 +12,8 @@ Church membership records show a person's religious affiliation. The Data Privac
 
 | Stage | What the app handles | Where it is kept | Who can see it |
 | --- | --- | --- | --- |
-| Import | Reporting date, church, mission and union codes, measure, reporter type, an opaque `evt-` reference and a count. The CSV has no names, contact details or membership IDs by design. | The browser tab's memory | Anyone using that tab |
-| Review and approval | Which church weeks were checked, which field summaries were submitted and which quarters were approved | The browser tab's memory | Anyone using that tab |
+| Import | Reporting date, church, mission and union codes, measure, reporter type, an opaque `evt-` reference and a count. The CSV has no names, contact details or membership IDs by design. | Browser storage on this device until cleared | Anyone using that browser |
+| Review and approval | Which church weeks were checked, which field summaries were submitted and which quarters were approved, with slide notes and saved snapshots | Browser storage on this device until cleared | Anyone using that browser |
 | Session backup | Every imported row plus the review and approval steps | A file wherever the operator saves it, encrypted when the operator gives it a password | Anyone who has the file and its password, or the file alone when it was saved without one |
 | Exports | Stakeholder CSV, PNG, PDF and PowerPoint slides | Files the operator saves | Anyone who receives them |
 | Review snapshots | Quarterly totals for one organization, with counts of 1 to 4 refused | The local server's memory for 15 minutes | Holders of the viewer, reviewer or owner code on the same computer |
@@ -69,3 +69,4 @@ Church membership records show a person's religious affiliation. The Data Privac
 | 2026-12-22 | Reports for the Union board are plain files | They can be locked with a password before they are shared | Locked reports were added |
 | 2026-12-22 | Not mentioned | The browser remembers which lessons on the Learn page were finished, by their short names only | The lessons were added |
 | 2026-12-23 | Figures typed in the app are kept only for Builder presentations | My church and Territory also keep what is typed on this device until it is cleared | Two pages for local churches and missions were added |
+| 2026-12-23 | Imported reports, reviews and approvals were in the tab's memory only | They are kept on this device until **Clear these reports** is pressed | People lost their work on a reload, while Home said that work is kept |

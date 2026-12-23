@@ -54,7 +54,7 @@ export const LESSONS = [
   ] },
   { id: 'safe', title: 'Keep your work safe', about: 'Lock files with a password and get them back.', minutes: 2, steps: [
     page('builder', 'Press Builder first.'),
-    { at: find('.saving'), say: 'Your slides are saved on this computer as you go. In Chrome or Edge you can also keep a locked copy in Google Drive, OneDrive or Dropbox from here.' },
+    { at: find('.saving'), say: 'Your slides are saved on this device as you go. In Chrome or Edge you can also keep a locked copy in Google Drive, OneDrive or Dropbox from here.' },
     { at: named('File'), say: 'Press File.', click: true },
     { at: named('Save locked project'), say: 'This makes a file that opens only with your password. Nobody can recover a forgotten password, so keep it somewhere safe.' },
     page('sources', 'Now press Import data.'),

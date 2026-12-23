@@ -1,64 +1,130 @@
 // The sign of Open Knots: seven threads for the days of the week, and the seventh is gold.
 // Loose threads stand for reports from many places. They tie into one open knot, and then rise as land. People can turn them.
+import { markSvg } from './comfort.mjs';
 export const HUES = ['#4f6bff', '#5b8dff', '#58aef5', '#4fc7e3', '#4fd6bd', '#7fdc9a', '#f0c35a'];
-const FINE = 7, LONG = 120, CHUNK = 3, TAU = Math.PI * 2;
-const hill = (x, at, wide) => Math.exp(-(((x - at) / wide) ** 2));
-const FORMS = [
-  // Far apart, each on its own way.
-  (i, f, u) => { const x = u * 2.5, k = (f - 3) * .03; return [x, (i - 3) * .3 + .28 * Math.sin(x * 1.1 + i * 1.9) + k * (1 + Math.cos(x * 2 + i)), .7 * Math.cos(x * .8 + i * 2.3) + k * 2]; },
-  // One line that crosses itself and stays open at both ends. From the side it is also the old Christian sign of the fish.
-  (i, f, u) => { const v = u * 1.22, turn = i / 7 * TAU + v * 3.4, wide = .13 + .025 * Math.cos(f / FINE * TAU + v * 9), out = wide * Math.cos(turn + f * .12), up = wide * Math.sin(turn + f * .12), a = 3.8 * v, b = 1.7 * (1 - 3 * v * v), l = Math.hypot(a, b) || 1; return [1.9 * (v * v - .72) - b / l * out, 1.7 * v * (1 - v * v) + a / l * out, .3 * v + up]; },
-  // Mountains, one behind the other, with the gold one far behind like the first light.
-  (i, f, u) => { const x = u * 2.6, back = i * FINE + f, z = 1.15 - back * .049, high = .95 * hill(x, -1.1 + back * .009, .62) + 1.35 * hill(x, .45 - back * .007, .72) + .7 * hill(x, 1.75, .5); return [x, .75 - high * (.3 + back * .015) + .035 * Math.sin(x * 9 + back * 1.7) + .02 * Math.sin(x * 21 + back), z]; },
-];
+const FINE = 7, LONG = 120;
 export const STEPS = [['Gather', 'Reports arrive from many churches, each in its own way.'], ['Connect', 'Open Knots ties them into one record that stays with you.'], ['Present', 'The story rises where everyone can see it.']];
 
+// The threads are worked out on the graphics card, so that they stay smooth while the rest of the page is busy.
+// Every point knows its thread, its fine line and its place along it. Each thread is a mix of three forms.
+const POINTS = `precision highp float;
+attribute vec4 spot; // Thread, fine line, place from -1 to 1, and side.
+uniform vec3 mixes[7], hues[7]; uniform vec2 room, middle; uniform float size, turn, tilt, wave, sharp;
+varying vec4 ink; varying float side, wide;
+float hill(float x, float at, float w) { float d = (x - at) / w; return exp(-d * d); }
+vec3 place(float i, float f, float u, vec3 m) {
+  float x = u * 2.5, k = (f - 3.) * .03;
+  // Far apart, each on its own way.
+  vec3 loose = vec3(x, (i - 3.) * .3 + .28 * sin(x * 1.1 + i * 1.9) + k * (1. + cos(x * 2. + i)), .7 * cos(x * .8 + i * 2.3) + k * 2.);
+  // One line that crosses itself and stays open at both ends. From the side it is also the old Christian sign of the fish.
+  float v = u * 1.22, r = i / 7. * 6.2831853 + v * 3.4 + f * .12, w = .13 + .025 * cos(f / 7. * 6.2831853 + v * 9.);
+  vec2 way = normalize(vec2(3.8 * v, 1.7 * (1. - 3. * v * v)) + vec2(1e-5));
+  vec3 knot = vec3(1.9 * (v * v - .72) - way.y * w * cos(r), 1.7 * v * (1. - v * v) + way.x * w * cos(r), .3 * v + w * sin(r));
+  // Mountains, one behind the other, with the gold one far behind like the first light.
+  float X = u * 2.6, back = i * 7. + f, high = .95 * hill(X, -1.1 + back * .009, .62) + 1.35 * hill(X, .45 - back * .007, .72) + .7 * hill(X, 1.75, .5);
+  vec3 land = vec3(X, .75 - high * (.3 + back * .015) + .035 * sin(X * 9. + back * 1.7) + .02 * sin(X * 21. + back), 1.15 - back * .049);
+  vec3 p = loose * m.x + knot * m.y + land * m.z;
+  p.y += .02 * sin(wave * .9 + u * 5. + i);
+  return p;
+}
+vec3 seen(vec3 p) {
+  float x = p.x * cos(turn) + p.z * sin(turn), z = p.z * cos(turn) - p.x * sin(turn), near = 1. / (1. - (z * cos(tilt) + p.y * sin(tilt)) * .13);
+  return vec3(middle + vec2(x, p.y * cos(tilt) - z * sin(tilt)) * size * near, z);
+}
+void main() {
+  int n = int(spot.x + .5); vec3 m, hue;
+  for (int j = 0; j < 7; j++) if (j == n) { m = mixes[j]; hue = hues[j]; }
+  float u = spot.z, light = step(1.5, abs(spot.w));
+  if (light > .5) { // A light goes along each thread, as a report on its way.
+    u = fract(wave * .07 + spot.x * .37) * 2. - 1.; vec3 at = seen(place(spot.x, 3., u, m)); side = spot.w > 0. ? 1. : -1.; wide = -1.;
+    vec2 corner = vec2(side, spot.y); ink = vec4(corner, 1. - pow(abs(u), 6.), 0.); at.xy += corner * 3.2;
+    gl_Position = vec4(at.xy / room * vec2(2., -2.) + vec2(-1., 1.), 0., 1.); return;
+  }
+  vec3 a = seen(place(spot.x, spot.y, u, m)), b = seen(place(spot.x, spot.y, u + .008, m));
+  vec2 along = b.xy - a.xy; along /= max(length(along), 1e-4);
+  float main = step(abs(spot.y - 3.), .1), depth = clamp(.56 + a.z * .34, .16, 1.), edge = min(1., min((u + 1.02) * 2.8, (1.02 - u) * 2.8));
+  wide = mix(1., 2.1, main) * (.7 + depth * .6) * .5; side = spot.w * (wide + 1. / sharp);
+  a.xy += vec2(-along.y, along.x) * side;
+  ink = vec4(hue, depth * edge * mix(.55, 1., main));
+  gl_Position = vec4(a.xy / room * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
+}`;
+const INK = `precision highp float; varying vec4 ink; varying float side, wide; uniform float sharp;
+void main() {
+  if (wide < 0.) { float a = ink.z * clamp((2.2 - length(ink.xy) * 3.2) * sharp + .5, 0., 1.); gl_FragColor = vec4(a); return; }
+  float a = ink.w * clamp((wide - abs(side)) * sharp + .5, 0., 1.); gl_FragColor = vec4(ink.rgb * a, a);
+}`;
+const color = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+// One strip for all lines: a doubled point at each end hides the step from one line to the next.
+function strip() {
+  const out = [], put = (...x) => out.push(...x);
+  for (let i = 0; i < 7; i++) for (let f = 0; f < FINE; f++) {
+    for (let n = 0; n <= LONG; n++) { const u = n / LONG * 2 - 1; if (!n) put(i, f, u, -1); put(i, f, u, -1, i, f, u, 1); if (n === LONG) put(i, f, u, 1); }
+  }
+  for (let i = 0; i < 7; i++) put(i, -1, 0, -2, i, -1, 0, -2, i, -1, 0, 2, i, 1, 0, -2, i, 1, 0, 2, i, 1, 0, 2);
+  return new Float32Array(out);
+}
+function painter(canvas) {
+  const g = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, premultipliedAlpha: true });
+  if (!g) return null;
+  const program = g.createProgram();
+  for (const [kind, words] of [[g.VERTEX_SHADER, POINTS], [g.FRAGMENT_SHADER, INK]]) { const part = g.createShader(kind); g.shaderSource(part, words); g.compileShader(part); g.attachShader(program, part); }
+  g.linkProgram(program);
+  if (!g.getProgramParameter(program, g.LINK_STATUS)) return null;
+  g.useProgram(program);
+  const data = strip(), at = Object.fromEntries(['mixes', 'hues', 'room', 'middle', 'size', 'turn', 'tilt', 'wave', 'sharp'].map(name => [name, g.getUniformLocation(program, name)])), spot = g.getAttribLocation(program, 'spot');
+  g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, data, g.STATIC_DRAW);
+  g.enableVertexAttribArray(spot); g.vertexAttribPointer(spot, 4, g.FLOAT, false, 0, 0);
+  g.uniform3fv(at.hues, HUES.flatMap(color)); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE); g.clearColor(0, 0, 0, 0);
+  return view => {
+    g.viewport(0, 0, canvas.width, canvas.height); g.clear(g.COLOR_BUFFER_BIT);
+    g.uniform3fv(at.mixes, view.mixes); g.uniform2f(at.room, view.width, view.height); g.uniform2f(at.middle, view.x, view.y);
+    for (const name of ['size', 'turn', 'tilt', 'wave', 'sharp']) g.uniform1f(at[name], view[name]);
+    g.drawArrays(g.TRIANGLE_STRIP, 0, data.length / 4 - (view.still ? 42 : 0));
+  };
+}
+
 export function threads({ calm = () => false, onStep }) {
-  const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
-  canvas.className = 'threads'; canvas.setAttribute('aria-hidden', 'true');
-  let step = 1, from = FORMS[1], since = -1e9, turn = -.2, tilt = .16, push = 0, seen = true, frame = 0, last = 0, held = false, width = 0, height = 0, changed = performance.now();
-  const line = [];
-  for (let k = 0; k <= LONG; k++) line.push([0, 0, 0]);
+  let canvas, paintNow, step = 1, turn = -.2, push = 0, seen = true, frame = 0, last = 0, held = false, width = 0, height = 0, changed = performance.now(), began = 0, quality = 1, slow = 0, counted = 0;
+  const holder = document.createElement('div'), mixes = new Float32Array(21), speed = new Float32Array(21);
+  holder.className = 'threads'; holder.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 7; i++) mixes[i * 3 + 1] = 1;
+  function open() { canvas = document.createElement('canvas'); paintNow = painter(canvas); holder.replaceChildren(canvas); if (!paintNow) holder.innerHTML = markSvg; canvas.addEventListener('webglcontextlost', () => { paintNow = null; }); canvas.addEventListener('webglcontextrestored', () => { open(); fit(); }); }
   function paint(now) {
-    const part = calm() ? 1 : Math.min(1, (now - since) / 2600), wave = calm() ? 0 : now / 1000, narrow = width < 760, size = narrow ? Math.min(width / 5.2, height / 3) : Math.min(width / 7.2, height / 3.2), cx = narrow ? width / 2 : width * .7, cy = height * .5;
-    g.clearRect(0, 0, width, height); g.globalCompositeOperation = 'lighter'; g.lineCap = 'butt';
-    const a = turn + (calm() ? 0 : .16 * Math.sin(wave * .23)), ca = Math.cos(a), sa = Math.sin(a), ct = Math.cos(tilt), st = Math.sin(tilt), form = FORMS[step];
-    for (let i = 0; i < 7; i++) {
-      // Threads come one after the other, the gold one last.
-      const t = Math.min(1, Math.max(0, part * 1.6 - i * .1)), k = t * t * (3 - 2 * t);
-      g.strokeStyle = HUES[i];
-      for (let f = 0; f < FINE; f++) {
-        for (let n = 0; n <= LONG; n++) {
-          const u = n / LONG * 2 - 1, q = form(i, f, u), p = k < 1 ? from(i, f, u) : q, breath = .02 * Math.sin(wave * .9 + u * 5 + i);
-          const x = p[0] + (q[0] - p[0]) * k, y = p[1] + (q[1] - p[1]) * k + breath, z = p[2] + (q[2] - p[2]) * k, X = x * ca + z * sa, Z = z * ca - x * sa, near = 1 / (1 - (Z * ct + y * st) * .13);
-          const s = line[n]; s[0] = cx + X * size * near; s[1] = cy + (y * ct - Z * st) * size * near; s[2] = Z;
-        }
-        for (let n = 0; n < LONG; n += CHUNK) {
-          const edge = Math.min(1, (n + 1) / 22, (LONG - n) / 22), depth = Math.min(1, Math.max(.16, .56 + line[n][2] * .34));
-          g.globalAlpha = depth * edge * (f === 3 ? 1 : .55); g.lineWidth = (f === 3 ? 2.1 : 1) * (.7 + depth * .6);
-          g.beginPath(); g.moveTo(line[n][0], line[n][1]); for (let m = 1; m <= CHUNK; m++) g.lineTo(line[n + m][0], line[n + m][1]); g.stroke();
-        }
-      }
+    if (!paintNow || !width) return;
+    const still = calm(), wave = still ? 0 : now / 1000, narrow = width < 760;
+    paintNow({ mixes, width, height, still, wave, turn: turn + (still ? 0 : .16 * Math.sin(wave * .23)), tilt: .16, sharp: canvas.width / width, size: narrow ? Math.min(width / 5.2, height / 3) : Math.min(width / 7.2, height / 3.2), x: narrow ? width / 2 : width * .7, y: height * .5 });
+  }
+  // Each thread is drawn toward its new form like a weight on a soft spring, so a change on the way never jumps. The gold one comes last.
+  function follow(now, time) {
+    for (let i = 0; i < 7; i++) if (now - began > i * 110) for (let j = 0; j < 3; j++) {
+      const n = i * 3 + j, goal = j === step ? 1 : 0, w = 3.2, x = mixes[n] - goal, e = Math.exp(-w * time), c = speed[n] + w * x;
+      mixes[n] = goal + (x + c * time) * e; speed[n] = (speed[n] - w * c * time) * e;
     }
-    // A light goes along each thread, as a report on its way.
-    if (!calm()) for (let i = 0; i < 7; i++) {
-      const u = ((wave * .07 + i * .37) % 1) * 2 - 1, q = form(i, 3, u), p = from(i, 3, u), t = Math.min(1, Math.max(0, part * 1.6 - i * .1)), k = t * t * (3 - 2 * t), [x, y, z] = q.map((v, j) => p[j] + (v - p[j]) * k), X = x * ca + z * sa, Z = z * ca - x * sa, near = 1 / (1 - (Z * ct + y * st) * .13);
-      g.globalAlpha = 1 - Math.abs(u) ** 6; g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + X * size * near, cy + (y * ct - Z * st) * size * near, 2.2, 0, TAU); g.fill();
-    }
-    g.globalAlpha = 1;
   }
   function tick(now) {
     frame = 0;
-    if (!canvas.isConnected || !seen || document.hidden) return;
-    if (now - last > 30) { last = now; if (!held) { turn += push; push *= .94; if (Math.abs(turn) > 1.2) push -= Math.sign(turn) * .002; } if (now - changed > 9000 && !held) go((step + 1) % 3); paint(now); }
+    if (!holder.isConnected || !seen || document.hidden) { last = 0; return; }
+    const gap = last ? now - last : 16; last = now;
+    // A slow computer gets fewer pixels, never fewer frames.
+    if (gap > 22) slow++;
+    if (++counted === 40) { if (slow > 14 && quality > .4) { quality *= .7; fit(); } slow = counted = 0; }
+    const time = Math.min(.05, gap / 1000), part = time * 60;
+    if (!held) { turn += push * part; push *= .94 ** part; if (Math.abs(turn) > 1.2) push -= Math.sign(turn) * .002 * part; }
+    if (now - changed > 9000 && !held) go((step + 1) % 3);
+    follow(now, time); paint(now);
     if (!calm()) frame = requestAnimationFrame(tick);
   }
   const wake = () => { if (!frame) frame = requestAnimationFrame(tick); };
-  function go(next) { const before = step, was = from, share = Math.min(1, (performance.now() - since) / 2600); if (next === before) { changed = performance.now(); return; } from = share < 1 ? (i, f, u) => { const t = Math.min(1, Math.max(0, share * 1.6 - i * .1)), k = t * t * (3 - 2 * t), a = was(i, f, u), b = FORMS[before](i, f, u); return a.map((v, j) => v + (b[j] - v) * k); } : FORMS[before]; step = next; since = changed = performance.now(); onStep?.(step); wake(); }
-  const fit = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; const sharp = Math.min(2, devicePixelRatio || 1); width = w; height = h; canvas.width = Math.round(w * sharp); canvas.height = Math.round(h * sharp); g.setTransform(sharp, 0, 0, sharp, 0, 0); paint(performance.now()); wake(); };
-  new ResizeObserver(fit).observe(canvas);
-  new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (seen) wake(); }).observe(canvas);
-  document.addEventListener('visibilitychange', () => { if (canvas.isConnected) wake(); });
+  function go(next) {
+    changed = performance.now(); if (next === step) return;
+    step = next; began = changed; onStep?.(step);
+    if (calm()) { mixes.fill(0); speed.fill(0); for (let i = 0; i < 7; i++) mixes[i * 3 + step] = 1; paint(changed); } else wake();
+  }
+  function fit() { const w = holder.clientWidth, h = holder.clientHeight; if (!w || !h) return; const sharp = Math.min(2, devicePixelRatio || 1) * quality; width = w; height = h; canvas.width = Math.round(w * sharp); canvas.height = Math.round(h * sharp); paint(performance.now()); wake(); }
+  open();
+  new ResizeObserver(fit).observe(holder);
+  new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (seen) wake(); }).observe(holder);
+  document.addEventListener('visibilitychange', () => { if (holder.isConnected) wake(); });
   // Dragging turns the threads. A finger can still scroll the page up and down.
   const drag = area => { area.addEventListener('pointerdown', event => {
     if (event.button || event.target.closest('button,a,input')) return;
@@ -66,5 +132,5 @@ export function threads({ calm = () => false, onStep }) {
     const move = e => { push = (e.clientX - x) * .006; turn += push; x = e.clientX; changed = performance.now(); if (calm()) paint(performance.now()); }, end = () => { held = false; area.removeEventListener('pointermove', move); };
     area.addEventListener('pointermove', move); area.addEventListener('pointerup', end, { once: true }); area.addEventListener('pointercancel', end, { once: true });
   }); };
-  return { canvas, go, drag, get step() { return step; } };
+  return { canvas: holder, go, drag, get step() { return step; } };
 }

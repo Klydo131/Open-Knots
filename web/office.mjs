@@ -330,7 +330,7 @@ export async function makeWorkbook(project, outputType = 'blob') {
     if (rels.length) zip.file(`xl/drawings/_rels/drawing${n + 1}.xml.rels`, relations(rels));
   });
   // The last sheet carries the mark and says what the file is. Its first words tell Open Knots not to read it as figures.
-  const about = [[MADE], ...(project.about ?? [['Each sheet with a table can be opened again in Open Knots.'], ['Open Knots works on this computer and sends nothing away.']])];
+  const about = [[MADE], ...(project.about ?? [['Each sheet with a table can be opened again in Open Knots.'], ['Open Knots works on your own device and sends nothing away.']])];
   addSheet(sheetName('About', 'About'), `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="5" customWidth="1"/><col min="2" max="2" width="34" customWidth="1"/><col min="3" max="3" width="92" customWidth="1"/><col min="4" max="4" width="24" customWidth="1"/></cols><sheetData>` +
     about.map((line, r) => line.length ? `<row r="${r + 1}"${r ? '' : ' ht="26" customHeight="1"'}>${line.map((v, c) => `<c r="${letters(c + 1)}${r + 1}" s="${r ? ['Column', 'Figure', 'Program'].includes(line[0]) ? 1 : 0 : 3}" t="s"><v>${string(v)}</v></c>`).join('')}</row>` : '').join('') + '</sheetData><pageSetup orientation="landscape" fitToHeight="0"/><drawing r:id="rId1"/>', [['drawing', '../drawings/drawingAbout.xml']]);
   zip.file('xl/media/open-knots.png', MARK, { base64: true });

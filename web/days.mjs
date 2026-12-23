@@ -20,7 +20,7 @@ export const isSabbath = date => date.getDay() === 5 && date.getHours() >= 18 ||
 const n = (tag, attributes = {}, ...kids) => { const x = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attributes)) x.setAttribute(k, v); x.append(...kids); return x; };
 const many = (count, make) => Array.from({ length: count }, (_, i) => make(i));
 const thread = (d, i) => { const x = n('path', { d, pathLength: 1, class: 'line', stroke: HUES[i], 'stroke-width': i === 6 ? 2 : 1.4 }); x.style.setProperty('--turn', i); return x; };
-const point = (x, y, r = 3.5) => n('circle', { cx: x, cy: y, r, class: 'point' });
+const point = (x, y, r = 3.5) => n('path', { d: `M${x} ${y}h.01`, 'stroke-width': r * 2, class: 'point' });
 // A part that is lit only when the work behind it is done.
 const earned = node => { node.classList.add('earned'); return node; };
 const curve = (at, from = 0, to = 460) => 'M' + many(61, i => { const x = from + (to - from) * i / 60; return x.toFixed(1) + ' ' + at(x).toFixed(1); }).join('L');
@@ -35,13 +35,13 @@ const DRAW = {
   5: () => many(7, i => n('g', {}, thread('M' + many(25, k => stem(i, k / 24).map(v => v.toFixed(1)).join(' ')).join('L'), i), earned(point(...stem(i, 1), 5)))),
   6: () => [...many(7, i => thread(curve(x => braid(x, i)), i)), ...many(12, k => { const x = 24 + k * 37.5; return earned(point(x, braid(x, k * 3 % 7), 4)); })],
 };
-export function scene(day) { return n('svg', { viewBox: '0 0 460 200', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true', class: 'scene' }, ...DRAW[day]()); }
+export function scene(day) { return n('svg', { viewBox: '0 0 460 200', preserveAspectRatio: 'none', 'aria-hidden': 'true', class: 'scene' }, ...DRAW[day]()); }
 
 // The band behind the title of a tool. It stays while the page below is drawn again, so it moves only when someone arrives.
 let band = null, shown = 0, seen = new Set(), watch = null;
 export function wear(view, main) {
   const day = dayOf(view), came = document.body.dataset.tool !== view;
-  document.body.dataset.day = day; document.body.dataset.tool = view;
+  document.body.dataset.day = day; document.body.dataset.tool = view; document.body.toggleAttribute('data-led', Boolean(document.querySelector('.page-title.led'))); document.body.toggleAttribute('data-bare', !document.querySelector('.page-title'));
   if (!band) {
     band = document.createElement('div'); band.className = 'band'; main.prepend(band);
     watch = new ResizeObserver(fit);

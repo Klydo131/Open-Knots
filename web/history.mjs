@@ -550,6 +550,11 @@ export function reporting(h, id, period, measure) {
 }
 
 export function periods(h, name, most = { week: 156, day: 182 }[name] ?? 600) {
+  const memo = 'p|' + name + '|' + most;
+  if (!h.cache.has(memo)) h.cache.set(memo, listPeriods(h, name, most));
+  return [...h.cache.get(memo)];
+}
+function listPeriods(h, name, most) {
   const kind = RANK[name], list = [];
   let from = Infinity, to = -Infinity;
   for (const o of h.orgs.values()) for (const figures of o.figures.values()) for (const p of figures.keys()) if (rank(p) <= kind) { from = Math.min(from, span(p)[0]); to = Math.max(to, end(p)); }

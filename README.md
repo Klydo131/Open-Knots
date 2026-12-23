@@ -2,7 +2,7 @@
 
 A local reporting prototype for reconciling organization submissions, reviewing evidence and exporting approved totals. The first workflow is Adventist membership reporting.
 
-This is release candidate 1.0.0-rc.1, with the quarterly presentation Studio. Use synthetic records only, and keep the MIT and third-party notices with any copy.
+This is release candidate 1.0.0-rc.1, with the quarterly presentation Studio. Practise with made-up figures, never enter names or member records, and keep the MIT and third-party notices with any copy.
 
 New here? Read [the guide](docs/guide.md): install it, learn it, and make an app like it with AI or by hand. Inside the app, **Learn** has short lessons on the real buttons.
 
@@ -10,7 +10,7 @@ New here? Read [the guide](docs/guide.md): install it, learn it, and make an app
 
 Use a supported, patched Node runtime. From this folder run `node --test` and `node server.mjs`, then open http://127.0.0.1:4876. The offline HTML edition works independently and omits shared review and live directory calls.
 
-1. Start with the fictional Q3 report. Choose an organization and a reporting level. Import CSV replaces the built-in example. Reload clears the editor session, including notes.
+1. Start with the fictional Q3 report. Choose an organization and a reporting level. Import CSV replaces the built-in example. Imported reports, notes and slide order stay on this device until you press **Clear these reports** on **Import data**.
 2. Select a thumbnail, drag it to a new position or use Move earlier and Move later. Choose Briefing, Focus or Ledger in Design. The layout, chart, color and animation settings apply across the deck. Each measure has its own presenter notes.
 3. Show quarter differences only for two approved consecutive periods with visible counts and records in each month. This cannot certify every expected weekly submission. The default comparison uses absolute differences. No percentage or causal claim is generated.
 4. Use Notes for suggested talking points. Custom notes are optional in PowerPoint. The PowerPoint version uses a consistent editable layout, 2D charts, text for incomplete data and no embedded chart for suppressed values. Use PDF for closer visual fidelity and 4K PNG for a single slide. The Philippines map uses six office points and an extruded Natural Earth outline. It is independent of register totals and excluded from exports.
@@ -55,7 +55,7 @@ Builder turns tables, words, pictures and video into a presentation.
 
 Every download is named after Open Knots and carries its small mark: in the corner of slides, pictures and printed pages, and on the last sheet of a workbook. A CSV or project file is plain text and cannot hold a picture, so there only the file name says it.
 
-**Comfort**, at the top of every page, makes the app easier on the eyes. Movement can be Full, Gentle or Still, and colors Bright or Soft. The choice stays in this browser and also counts while presenting. A device that asks for less motion always gets still pictures.
+**Comfort**, at the top of every page, makes the app easier on the eyes. Pick **Day** or **Dark** (one tap at the top of the page does the same), or let the app follow your device. Six colors work in both: Ocean, River, Garden, Vineyard, Sunrise and Stone. Slides keep their own colors. Movement can be Full, Gentle or Still, and the strength of colors Bright or Soft. The choice stays in this browser and also counts while presenting. A device that asks for less motion always gets still pictures.
 
 Exports were checked in LibreOffice, and the Excel files against the Office file format rules. They have not been opened in Microsoft Office, Power BI, Google or Apple apps yet.
 
@@ -226,7 +226,7 @@ The overview banner is an original composition rendered locally with [Shaders 4.
 
 ## Keep a session
 
-Reloading the page clears the workspace. On **Import data**, type a password of 15 characters or more twice, or press **Make one for me**, and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. **Download without a password** writes every imported row in plain text.
+Imported reports, reviews, approvals, notes and snapshots stay on this device, and **Clear these reports** on **Import data** removes them. For a second copy, or to go on with another device, type a password of 15 characters or more twice, or press **Make one for me**, and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. **Download without a password** writes every imported row in plain text.
 
 ## Data contract
 
@@ -238,7 +238,7 @@ Reloading the page clears the workspace. On **Import data**, type a password of 
 
 ## Scope
 
-The server binds to loopback. The browser keeps imports, activity and approvals in the current tab. The app records practice checks in one tab with manual coverage attestations. Weekly intake and calendar quarters are this pilot’s cadence. Official filing follows the applicable field calendar and reporting rules. See the [2025 Church Manual](https://gc.adventist.org/wp-content/uploads/2025/10/Seventh-day_Adventist_Church_Manual-2025-10-13.pdf) and [Adventist Statistics](https://www.adventiststatistics.org/). Durable storage, role-based access, vendor adapters and telemetry are future work.
+The server binds to loopback. The browser keeps imports, activity and approvals on the device until you clear them. One tab at a time can change them. The app records practice checks with manual coverage attestations. Weekly intake and calendar quarters are this pilot’s cadence. Official filing follows the applicable field calendar and reporting rules. See the [2025 Church Manual](https://gc.adventist.org/wp-content/uploads/2025/10/Seventh-day_Adventist_Church_Manual-2025-10-13.pdf) and [Adventist Statistics](https://www.adventiststatistics.org/). Durable storage, role-based access, vendor adapters and telemetry are future work.
 
 The directory refresh requests public organization records from [Adventist OrgMast](https://orgmast.adventist.info/) on demand. When a refresh fails, the latest result retained in memory is marked with its earlier check time. Office points use separately dated address-derived coordinates from the [Adventist Directory](https://www.adventistdirectory.org/). The basemap uses [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). Directory records have no membership totals and are independent of imported reports. Institution records use the same on-demand pattern. The pilot lists selected education, healthcare and publishing records. Locations cite institution sources separately from the OrgMast directory listing.
 
@@ -250,7 +250,7 @@ Open **Studio** for a fictional example, or import a CSV. Select a calendar quar
 
 Studio hides organization names by default for imported slides. Turning names on affects previews, presentations and PNGs. Choosing another organization resets the choice, and going back to an earlier report restores what you chose there. Avoid identifying information in custom titles. Use Slide design to change the deck title, theme, chart type, column depth and included measures. Bars are the default for comparisons. The optional 3D treatment shades the columns without rotating the axes. Present uses arrow keys or on-screen controls. Export 4K PNG saves the selected slide at 3840 × 2160. Imported slides require union-quarter approval before presentation or export. New evidence can reopen approval. Session data and slide choices disappear on refresh.
 
-**Use synthetic records only.** Scope filters are for a single operator. Anyone with this workspace can switch entities and inspect source data. Studio hides positive totals below five and suppresses a measure’s monthly breakdown if a monthly count is 1–4. This design choice is not a guarantee of anonymity. Related reports, organization names and custom titles can reveal information. The existing stakeholder report and CSV exports are separate and do not use this suppression. Before real deployments, add server-side organization permissions and review disclosure across all outputs.
+**Import data and Studio are for practice figures only**, because a row there can stand for one person. My church, Territory, the Union board and Builder take totals, never names. Scope filters are for a single operator. Anyone with this workspace can switch entities and inspect source data. Studio hides positive totals below five and suppresses a measure’s monthly breakdown if a monthly count is 1–4. This design choice is not a guarantee of anonymity. Related reports, organization names and custom titles can reveal information. The existing stakeholder report and CSV exports are separate and do not use this suppression. Before real deployments, add server-side organization permissions and review disclosure across all outputs.
 
 Design references: [Chart comparisons](https://analysisfunction.civilservice.gov.uk/support/communicating-analysis/introduction-to-data-visualisation-e-learning/module-5-bar-charts/), [Philippine Data Privacy Act](https://privacy.gov.ph/Data-Privacy-Act/), [ONS disclosure controls](https://cy.ons.gov.uk/methodology/methodologytopicsandstatisticalconcepts/disclosurecontrol/policyonprotectingconfidentialityintablesofbirthanddeathstatistics).
 
@@ -258,7 +258,7 @@ Design references: [Chart comparisons](https://analysisfunction.civilservice.gov
 
 Each chart uses a descriptive headline calculated from its displayed values. Missing months and withheld breakdowns disable trend statements. The quarterly title appears in the footer. Read chart as a table shows the same disclosure limits in plain HTML. Present and Export 4K PNG work as before. Print / Save PDF opens the browser print dialog for the selected slides only. Use landscape, no headers or margins, and Save as PDF if supported. Printed charts are raster images. Use the in-app table for accessible text.
 
-The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. The app is a local prototype with no account boundaries. Reload clears the session.
+The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. The app is a local prototype with no account boundaries.
 
 ## Contributing
 

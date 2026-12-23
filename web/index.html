@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="manifest" href="app.webmanifest">
   <link rel="icon" href="icon-192.png">
+  <script src="/first.js"></script>
   <script src="/powerpoint.js"></script>
   <script type="module" src="/app.mjs"></script>
 </head>
@@ -41,7 +42,8 @@
       </nav>
       <div class="app-end">
         <button type="button" class="action" id="install" hidden>Install app</button>
-        <button type="button" class="action" id="comfort" aria-label="Comfort: movement and colors">Comfort</button>
+        <button type="button" class="action" id="theme" aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
+        <button type="button" class="action" id="comfort" aria-label="Comfort: themes, movement and colors">Comfort</button>
         <button type="button" class="action" id="feedback">Tell us</button>
         <span class="workspace-status" id="environment">On this device</span>
       </div>

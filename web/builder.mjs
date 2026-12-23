@@ -80,7 +80,7 @@ async function keepLocal() {
   try {
     await saveLocal(saving);
     if (saving === project) unsaved = false;
-    localSaved = 'Saved on this computer at ' + clock();
+    localSaved = 'Saved on this device at ' + clock();
     if (keeps === null) keeps = await askToKeep().catch(() => null) ?? undefined;
   } catch { localSaved = 'This browser could not save your work. Use Save project now.'; }
   announce();
@@ -176,7 +176,7 @@ async function restore() {
       if (!damaged.some(copy => JSON.stringify(copy) === JSON.stringify(kept))) await writeKey('damaged', damaged = [...damaged, kept]);
       return;
     }
-    localSaved = 'Restored from this computer';
+    localSaved = 'Restored from this device';
   } catch { localSaved = 'This browser could not open its saved copy, so changes here are not saved automatically. Use Save project.'; owner = false; return; }
   try {
     for (const kind in MAKE) {
@@ -702,7 +702,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       redraw(); }, target.lock);
   }
   announce = () => {
-    const parts = [iconed(element('span', 'saved', localSaved || 'Your work saves on this computer as you go.'), 'save')];
+    const parts = [iconed(element('span', 'saved', localSaved || 'Your work saves on this device as you go.'), 'save')];
     if (keeps === false && !out.cloud) parts.push(element('span', 'warn', 'This browser may clear it if the disk gets full. Install the app or keep a cloud copy.'));
     if (!cloudSupported()) parts.push(element('span', '', 'Cloud copy: use File, Save locked project and put the file in your Google Drive, OneDrive or Dropbox folder. Chrome and Edge can do this by themselves.'));
     else if (!out.cloud) parts.push(button('Keep a cloud copy', () => {
@@ -727,7 +727,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       const { cloud } = out, { name } = cloud.handle;
       parts.push(element('span', '', { saved: cloud.waiting ? 'Cloud copy: saving to ' + name + '…' : (cloud.lock ? 'Locked cloud' : 'Cloud') + ' copy: saved to ' + name + (cloud.time ? ' at ' + cloud.time : ''),
         ask: 'Cloud copy is paused until you allow it again.', failed: 'Cloud copy could not be saved. It will try again.',
-        conflict: name + ' was changed somewhere else. Your work here is safe on this computer.' }[cloud.state]));
+        conflict: name + ' was changed somewhere else. Your work here is safe on this device.' }[cloud.state]));
       if (cloud.state === 'ask') parts.push(button('Resume cloud copy', () => resume('cloud')));
       if (cloud.state === 'conflict') parts.push(button('Open the other version', () => confirm(replacing) && openCloudFile(cloud)), button('Keep mine', () => keepFile('cloud', true)));
       if (['saved', 'failed'].includes(cloud.state)) parts.push(button(cloud.lock ? 'Change password' : 'Lock cloud copy', () => {
@@ -892,7 +892,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const paste = element('textarea', 'speaker');
     paste.rows = 4; paste.placeholder = 'Copy cells in Excel or Google Sheets, then paste them here.';
     const sources = card(element('h2', '', 'Add a table'),
-      text('Use synthetic or already public figures. Files stay on this device.', 'callout'),
+      text('Use totals, never names. Files stay on this device.', 'callout'),
       field('Paste cells', paste),
       toolbar(button('Add pasted table', () => { addTables([figured(makeTable('Pasted table', parseDelimited(paste.value)))]); redraw(); }, true),
         pickFile('Open CSV or Excel', '.csv,.tsv,.txt,.xlsx', async file => {

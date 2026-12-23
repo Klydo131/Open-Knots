@@ -71,21 +71,34 @@ export function depthParts({ rows, columns, cells, turn, tilt, w, h, title = '',
 
 const NS = 'http://www.w3.org/2000/svg';
 const node = (tag, attributes, text) => { const x = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attributes)) if (v !== undefined) x.setAttribute(k, v); if (text !== undefined) x.textContent = text; return x; };
-export function depthSvg({ paths, texts }, w, h, ink, font = 'Arial, sans-serif') {
-  const svg = node('svg', { viewBox: `0 0 ${w * 72} ${h * 72}` });
-  svg.append(...paths.map(p => node('path', { d: p.d.map(([c, ...n]) => c + n.map(v => (v * 72).toFixed(1)).join(' ')).join(''), 'data-cell': p.cell, 'data-row': p.row, ...(p.line ? { fill: 'none', stroke: p.color, 'stroke-width': p.line * 72 } : { fill: p.color }) })),
-    ...texts.map(t => node('text', { x: ((t.align === 'center' ? t.w / 2 : t.align === 'right' ? t.w : 0) + t.x) * 72, y: t.y * 72 + t.size * .92, 'font-size': t.size, 'font-weight': t.bold ? 700 : 400, 'font-family': font, 'text-anchor': { center: 'middle', right: 'end' }[t.align] ?? 'start', fill: t.color ?? ink }, t.text)));
+// Drawing into the picture that is already there changes only what is different, which keeps turning smooth.
+const kept = new WeakMap();
+export function depthSvg({ paths, texts }, w, h, ink, font = 'Arial, sans-serif', into) {
+  const svg = into ?? node('svg', {}), old = kept.get(svg) ?? [], next = [
+    ['svg', { viewBox: `0 0 ${w * 72} ${h * 72}` }],
+    ...paths.map(p => ['path', { d: p.d.map(([c, ...n]) => c + n.map(v => (v * 72).toFixed(1)).join(' ')).join(''), 'data-cell': p.cell, 'data-row': p.row, fill: p.line ? 'none' : p.color, stroke: p.line ? p.color : undefined, 'stroke-width': p.line ? p.line * 72 : undefined }]),
+    ...texts.map(t => ['text', { x: (((t.align === 'center' ? t.w / 2 : t.align === 'right' ? t.w : 0) + t.x) * 72).toFixed(1), y: (t.y * 72 + t.size * .92).toFixed(1), 'font-size': t.size, 'font-weight': t.bold ? 700 : 400, 'font-family': font, 'text-anchor': { center: 'middle', right: 'end' }[t.align] ?? 'start', fill: t.color ?? ink }, t.text])];
+  next.forEach(([tag, attributes, words], i) => {
+    const was = old[i], x = !i ? svg : was?.[0] === tag ? svg.childNodes[i - 1] : node(tag, {}), before = was?.[0] === tag ? was[1] : {};
+    for (const [k, v] of Object.entries(attributes)) if (v !== before[k]) { if (v === undefined) x.removeAttribute(k); else x.setAttribute(k, v); }
+    if (words !== undefined && (was?.[0] !== tag || was[2] !== words)) x.textContent = words;
+    if (i && x.parentNode !== svg) { const there = svg.childNodes[i - 1]; if (there) there.replaceWith(x); else svg.append(x); }
+  });
+  while (svg.childNodes.length > next.length - 1) svg.lastChild.remove();
+  kept.set(svg, next);
   return svg;
 }
 
-// Lets people turn a picture with a mouse, a finger or the arrow keys, and go between 3D and 2D. "draw" makes the picture for an angle.
+// Lets people turn a picture with a mouse, a finger or the arrow keys, and go between 3D and 2D. "draw" makes the picture for an angle, into the last one when it gets it.
 export function turnable({ draw, rows, shape = SHAPE, start = shape, tip, calm = () => false, onTurn }) {
-  let at = { ...start }, frame = 0, moved = false;
+  let at = { ...start }, frame = 0, soon = 0, moved = false, picture;
   const box = (name, ...inside) => { const x = document.createElement('div'); x.className = name; x.append(...inside); return x; };
   const button = (words, task) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'action'; x.textContent = words; x.onclick = () => { task(); onTurn?.(); }; return x; };
   const holder = box('depth-view'), shapeButton = button('3D shape', () => to(shape)), flatButton = button('2D figures', () => to(flat(rows()))), root = box('depth', holder, box('depth-switch', shapeButton, flatButton));
   const same = (a, b) => Math.abs(a.turn - b.turn) < .5 && Math.abs(a.tilt - b.tilt) < .5;
-  const redraw = () => { holder.replaceChildren(draw(at)); const level = same(at, flat(rows())); flatButton.setAttribute('aria-pressed', String(level)); shapeButton.setAttribute('aria-pressed', String(!level)); };
+  const redraw = () => { const now = draw(at, picture); if (now !== picture) holder.replaceChildren(picture = now); const level = same(at, flat(rows())); flatButton.setAttribute('aria-pressed', String(level)); shapeButton.setAttribute('aria-pressed', String(!level)); };
+  // However often a finger reports, there is one drawing for each frame.
+  const later = () => { soon ||= requestAnimationFrame(() => { soon = 0; redraw(); }); };
   const stop = () => { cancelAnimationFrame(frame); frame = 0; };
   // The picture tilts from one view into the other, so that people see which column became which cell.
   function to(goal, time = 900) {
@@ -95,7 +108,7 @@ export function turnable({ draw, rows, shape = SHAPE, start = shape, tip, calm =
     const tick = now => { const t = clamp((now - begin) / time, 0, 1), k = t * t * (3 - 2 * t); at = t < 1 ? { turn: from.turn + (goal.turn - from.turn) * k, tilt: from.tilt + (goal.tilt - from.tilt) * k } : { ...goal }; redraw(); if (t < 1 && root.isConnected) frame = requestAnimationFrame(tick); };
     frame = requestAnimationFrame(tick);
   }
-  const by = (x, y) => { stop(); at = angles(at.turn + x, at.tilt + y); if (rows() > 1) at.tilt = Math.max(8, at.tilt); redraw(); onTurn?.(); };
+  const by = (x, y) => { stop(); at = angles(at.turn + x, at.tilt + y); if (rows() > 1) at.tilt = Math.max(8, at.tilt); later(); onTurn?.(); };
   holder.tabIndex = 0; holder.setAttribute('role', 'group'); holder.setAttribute('aria-label', 'Picture that can be turned with the arrow keys');
   holder.onkeydown = event => { const way = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 6], ArrowDown: [0, -6] }[event.key]; if (way) { event.preventDefault(); event.stopPropagation(); by(...way); } };
   holder.onpointerdown = event => {

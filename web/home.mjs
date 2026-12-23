@@ -1,32 +1,30 @@
 // The first page. It says what the app is for by letting people use it: the churches on the hill can be moved, and the hill can be drawn again.
+import { DAYS, isSabbath, scene, skyAt } from './days.mjs';
 import { atHome, pictureOf, receiveFiles, takeDeck } from './builder.mjs';
 import { LAYOUTS, sampleProject } from './layouts.mjs';
 import { LESSONS, start } from './learn.mjs';
-import { dataItem, newId, palette, textItem } from './project.mjs';
+import { dataItem, newId, textItem } from './project.mjs';
 import { drawnRoad, roadFrame } from './road.mjs';
 import { change, preview } from './show.mjs';
 import { makeTable } from './table.mjs';
-import { PLACES } from './places.mjs';
 
-const THEME = 'Palm', TITLE = 'Homes visited', GOALS = [30, 24, 40, 15], NAMES = ['Hope', 'Grace', 'Riverside', 'Hillview'];
+const THEME = 'Dawn', TITLE = 'Homes visited', GOALS = [30, 24, 40, 15], NAMES = ['Hope', 'Grace', 'Riverside', 'Hillview'];
 const values = [14, 21, 26, 4];
 const START = 'Drag a church along the road, or change its number. Bring each one home and its window lights up.';
-let road = 'hill', walked = false;
+let sky = null, road = 'hill', walked = false;
 
 const visits = () => makeTable('Sample home visits', [['Church', TITLE, 'Goal'], ...NAMES.map((name, i) => [name, values[i], GOALS[i]])]);
 const attendance = () => makeTable('Sample attendance', [['Church', 'Sabbath School', 'Worship service'], ['Hope', 64, 118], ['Grace', 41, 86], ['Riverside', 77, 143], ['Hillview', 35, 62]]);
 const years = () => makeTable('Sample years', [['Year', 'Worship service', 'Visitors'], ['2021', 212, 18], ['2022', 248, 25], ['2023', 301, 31], ['2024', 322, 44], ['2025', 367, 52], ['2026', 409, 67]]);
 const deckOf = (theme, table, items) => ({ ...sampleProject(), theme, tables: [table], slides: [{ notes: '', items }] });
-// One quarter of a slide, shown at twice its size, so that a small picture can be read.
-const near = (theme, table, more) => { const node = pictureOf(deckOf(theme, table, [{ ...dataItem('chart', table, { x: .25, y: .2, w: 6.15, h: 3.4 }), ...more }]), 0); node.classList.add('near'); return node; };
 // Slides to begin with. Each is made from sample figures, which the Builder lets people replace.
-const STARTS = [['Chart', 'Palm', attendance], ['Counted dots', 'Lagoon', attendance], ['Then and now', 'Dawn', years], ['Dashboard', 'Paper', attendance], ['Words and chart', 'Marigold', attendance], ['Statement', 'Palm', attendance]];
+const STARTS = [['Chart', 'Dawn', attendance], ['Counted dots', 'Lagoon', attendance], ['Then and now', 'Iris', years], ['Dashboard', 'Paper', attendance], ['Words and chart', 'Marigold', attendance], ['Statement', 'Ember', attendance]];
 
-// Every town of the union's territory, where it really is.
-function townMap() {
-  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), near = PLACES.filter(p => p.lon > 116.5);
-  svg.setAttribute('viewBox', '0 0 320 180');
-  svg.append(...near.map(p => { const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', (p.lon - 116.9) * 23.6 + 70); c.setAttribute('cy', (15.05 - p.lat) * 24 + 4); c.setAttribute('r', 2.1); return c; }));
+// Hills far behind the road.
+function hills() {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 40'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'home-hills'); svg.setAttribute('aria-hidden', 'true');
+  for (const d of ['M0 40V27Q9 19 17 24T34 20L41 8Q43 5 45 8L54 23Q63 27 71 21T88 23T100 18V40Z', 'M0 40V33Q12 26 26 31T52 29T78 32T100 27V40Z']) { const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); svg.append(path); }
   return svg;
 }
 
@@ -46,10 +44,9 @@ export function home(ui) {
   const { element, action, text, toolbar, status, navigate } = ui, mine = atHome();
   const attempt = task => async () => { status(''); try { await task(); } catch (error) { status(error.message, true); } };
   const go = (title, view, primary) => action(title, () => navigate(view), primary);
-  const colors = palette(THEME);
 
-  // The scene. It is the same drawing that stands on a slide, so what works here works there.
-  const screen = element('div', 'home-screen'), scene = element('div', 'home-scene', screen);
+  // The stage. It is the same drawing that stands on a slide, so what works here works there.
+  const screen = element('div', 'home-screen'), stage = element('div', 'home-scene', screen);
   let size = null, roadNow = null;
   function item() { return { ...dataItem('chart', visits(), { x: 0, y: 0, w: size.w - size.room, h: size.h }), kind: 'road', goal: 'Goal', road, body: size.body }; }
   function drawn() {
@@ -72,14 +69,14 @@ export function home(ui) {
   const still = () => { if (size) screen.replaceChildren(drawn()); };
   const walk = () => preview({}, screen.querySelector('.piece'), '');
   function measure() {
-    const w = scene.clientWidth, h = scene.clientHeight;
-    if (!w || !h) return;
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (w < 200 || !h) return; // Not laid out yet.
     const per = Math.max(78, Math.min(104, w / 9)); // Pixels to an inch, so words stay readable on a phone.
     size = { w: w / per, h: h / per + .42, per, body: w < 700 ? .58 : .95, room: w < 700 ? .95 : 1.7 };
     still();
     if (!walked && mine) { walked = true; walk(); }
   }
-  new ResizeObserver(measure).observe(scene);
+  new ResizeObserver(measure).observe(stage);
 
   const boxes = NAMES.map((name, i) => {
     const input = element('input'), put = v => { values[i] = Math.max(0, Math.min(9999, Math.round(v))); input.value = values[i]; if (size) change({}, screen, drawn()); tell(i); };
@@ -94,7 +91,7 @@ export function home(ui) {
   function tell(i) { const now = values[i] >= GOALS[i]; if (now && !there[i]) hint.textContent = NAMES[i] + ' has reached its goal. Its window is lit.'; else if (!now && there[i]) hint.textContent = START; there[i] = now; }
   // Dragging a church along the road changes its figure. Drawing lays a new road.
   let drawing = false;
-  const spot = event => { const box = scene.getBoundingClientRect(); return [(event.clientX - box.left) / size.per, (event.clientY - box.top) / size.per + .42]; };
+  const spot = event => { const box = stage.getBoundingClientRect(); return [(event.clientX - box.left) / size.per, (event.clientY - box.top) / size.per + .42]; };
   const along = ([x, y]) => { let best = 0, least = Infinity; roadNow.line.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < least) { least = d; best = i; } }); return roadNow.far[best] / roadNow.long; };
   const holder = event => {
     let found = -1, least = 44;
@@ -102,20 +99,20 @@ export function home(ui) {
     return least < 22 ? found : -1;
   };
   const sketch = element('div', 'home-sketch'), drawButton = action('Draw your own road', () => draw(!drawing));
-  function draw(on) { drawing = on; scene.classList.toggle('drawing', on); drawButton.setAttribute('aria-pressed', String(on)); drawButton.lastChild.data = on ? 'Keep the old road' : 'Draw your own road'; hint.textContent = on ? 'Press at the left, draw to the right and let go.' : START; if (!on) sketch.replaceChildren(); }
+  function draw(on) { drawing = on; stage.classList.toggle('drawing', on); drawButton.setAttribute('aria-pressed', String(on)); drawButton.lastChild.data = on ? 'Keep the old road' : 'Draw your own road'; hint.textContent = on ? 'Press at the left, draw to the right and let go.' : START; if (!on) sketch.replaceChildren(); }
   const hint = element('p', 'home-hint', START);
   hint.setAttribute('aria-live', 'polite');
-  scene.append(sketch);
-  scene.onpointerdown = event => {
-    if (event.button || !size) return;
+  stage.append(sketch);
+  stage.onpointerdown = event => {
+    if (event.button || !size || event.target.closest('button')) return;
     if (drawing) {
-      event.preventDefault(); scene.setPointerCapture(event.pointerId);
-      const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'polyline'), points = [], seen = [], { box } = roadFrame(size.w - size.room, size.h, size.body), base = scene.getBoundingClientRect();
+      event.preventDefault(); stage.setPointerCapture(event.pointerId);
+      const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'polyline'), points = [], seen = [], { box } = roadFrame(size.w - size.room, size.h, size.body), base = stage.getBoundingClientRect();
       svg.append(line); sketch.replaceChildren(svg);
       const put = e => { const [x, y] = spot(e); points.push([(x - box.x) / box.w * 100, (y - box.y) / box.h * 100]); seen.push((e.clientX - base.left).toFixed(1) + ',' + (e.clientY - base.top).toFixed(1)); line.setAttribute('points', seen.join(' ')); };
-      put(event); scene.onpointermove = put;
-      scene.onpointerup = scene.onpointercancel = end => {
-        scene.onpointermove = scene.onpointerup = scene.onpointercancel = null;
+      put(event); stage.onpointermove = put;
+      stage.onpointerup = stage.onpointercancel = end => {
+        stage.onpointermove = stage.onpointerup = stage.onpointercancel = null;
         // A line drawn higher or lower than people can stand is made less steep, not cut off.
         const ys = points.map(p => p[1]), low = Math.min(0, ...ys), high = Math.max(100, ...ys);
         const next = end.type === 'pointerup' && drawnRoad(points.map(([x, y]) => [Math.min(100, Math.max(0, x)), (y - low) / (high - low) * 100]));
@@ -127,9 +124,9 @@ export function home(ui) {
     }
     const row = holder(event);
     if (row < 0) return;
-    event.preventDefault(); scene.setPointerCapture(event.pointerId); scene.classList.add('held');
-    scene.onpointermove = e => { values[row] = Math.round(along(spot(e)) * GOALS[row]); boxes[row].input.value = values[row]; still(); tell(row); };
-    scene.onpointerup = scene.onpointercancel = () => { scene.onpointermove = scene.onpointerup = scene.onpointercancel = null; scene.classList.remove('held'); };
+    event.preventDefault(); stage.setPointerCapture(event.pointerId); stage.classList.add('held');
+    stage.onpointermove = e => { values[row] = Math.round(along(spot(e)) * GOALS[row]); boxes[row].input.value = values[row]; still(); tell(row); };
+    stage.onpointerup = stage.onpointercancel = () => { stage.onpointermove = stage.onpointerup = stage.onpointercancel = null; stage.classList.remove('held'); };
   };
 
   const toSlide = action('Put this on a slide', attempt(async () => {
@@ -146,24 +143,28 @@ export function home(ui) {
 
   const hero = element('section', 'home-hero',
     element('div', 'home-say', element('h1', '', 'Turn church figures into a story people can follow'),
-      element('div', '', element('p', '', 'Count, gather and present attendance, visits and baptisms. It works without internet, and your figures stay on this device.'),
+      element('div', '', element('p', '', (isSabbath(new Date()) ? 'Happy Sabbath. ' : '') + 'Count, gather and present attendance, visits and baptisms. It works without internet, and your figures stay on this device.'),
         toolbar(go(mine?.title ? 'Continue my presentation' : 'Make a presentation', 'builder', true), file, action('Open a file', () => file.click())))),
-    scene,
+    stage,
     element('div', 'home-play', element('div', 'home-ask', element('strong', '', TITLE + ' (sample)'), hint), ...boxes.map(b => b.node), element('div', 'home-do', drawButton, toSlide)));
-  hero.style.setProperty('--sky', colors.bg);
+  const now = new Date(), light = element('button', 'home-light'), skies = ['dawn', 'day', 'dusk', 'night'];
+  sky ??= skyAt(now); light.type = 'button';
+  const shine = () => { hero.dataset.sky = sky; light.setAttribute('aria-label', 'It is ' + { dawn: 'morning', day: 'daytime', dusk: 'sunset', night: 'night' }[sky] + ' here. Change the time of day'); light.title = 'Change the time of day'; };
+  light.onclick = () => { sky = skies[(skies.indexOf(sky) + 1) % 4]; shine(); };
+  shine(); stage.prepend(light, hills());
 
-  const door = (view, title, about, picture) => {
-    const b = element('button', 'home-door', element('span', 'home-picture', picture), element('strong', '', title), element('span', '', about));
-    b.type = 'button'; b.onclick = () => navigate(view);
-    picture.setAttribute('aria-hidden', 'true');
+  // Six days of work and one of rest: the seventh stands apart.
+  const day = (number, view, title, about) => {
+    const b = element('button', 'day', element('strong', '', title), element('span', '', about), scene(number), element('small', '', DAYS[number].from));
+    b.type = 'button'; b.dataset.day = number; b.onclick = () => navigate(view); b.title = DAYS[number].words;
     return b;
   };
-  const map = element('div', 'home-map', townMap()), group = makeTable('Where', [['Group', 'Members'], ['Here most weeks', 86], ['At home or sick', 14], ['Moved away', 11], ['Not seen lately', 23]]);
-  const doors = element('div', 'home-doors',
-    door('builder', mine?.title ? mine.title : 'Make a presentation', mine?.title ? mine.count + (mine.count === 1 ? ' slide' : ' slides') + '. ' + (mine.saved || 'Open in the Builder') : 'Type figures or open Excel. Add words, pictures and movement.', mine?.title ? mine.picture() : near('Palm', attendance(), { values: ['Worship service'], mark: 'Riverside' })),
-    door('church', 'Count my church', 'Totals for one quarter, and who needs a visit.', near('Lagoon', group, { kind: 'people' })),
-    door('territory', 'See my territory', 'Every town from Cavite to Palawan and Bicol, reached or waiting.', map),
-    door('board', 'Show the union', 'Years of reports on one live screen.', near('Dawn', years(), { kind: 'line', values: ['Worship service', 'Visitors'] })));
+  const rest = element('div', 'day', element('strong', '', 'Rest'), element('span', '', mine?.saved || 'Your work saves on this device as you go.'), scene(7), element('small', '', DAYS[7].from));
+  rest.dataset.day = 7; rest.title = DAYS[7].words;
+  const doors = element('div', 'home-week',
+    day(1, 'builder', 'Make slides', 'Words, pictures, figures and movement.'), day(2, 'studio', 'Brief the board', 'Gather reports and check a quarter.'), day(3, 'territory', 'See my territory', 'Every town, reached or waiting.'),
+    day(4, 'board', 'Show the union', 'Years of history on one live screen.'), day(5, 'learn', 'Learn', 'Short lessons on the real app.'), day(6, 'church', 'Count my church', 'Totals, and who needs a visit.'), rest);
+  new IntersectionObserver((found, watch) => { if (found.some(x => x.isIntersecting)) { doors.classList.add('come'); watch.disconnect(); } }, { threshold: .15 }).observe(doors);
 
   const starts = element('div', 'home-starts', ...STARTS.map(([name, theme, make]) => {
     const table = make(), slide = () => ({ notes: '', items: LAYOUTS[name](table, 'plain').map(x => ({ ...x, id: newId() })) });
@@ -173,6 +174,10 @@ export function home(ui) {
     return b;
   }));
 
+  if (mine?.title) {
+    const last = element('button', 'home-start mine', mine.picture(), element('span', '', mine.title));
+    last.type = 'button'; last.firstChild.setAttribute('aria-hidden', 'true'); last.onclick = () => navigate('builder'); starts.prepend(last);
+  }
   const page = element('div', 'home', hero,
     element('div', 'home-rest',
       element('h2', '', 'Where do you want to start?'), doors,

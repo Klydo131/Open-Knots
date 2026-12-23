@@ -11,6 +11,7 @@ import { keyAction, stepIndex } from './story.mjs';
 import { LOCKED_REPORT, SAMPLE_PASSWORD, lockReport, lockedName, openReport } from './lock.mjs';
 import { mailboxTool, openedMailboxes, tryMailbox } from './mailbox.mjs';
 import { ask, handOver, lockChoice, passwordBox, showBox } from './ask.mjs';
+import { grown } from './days.mjs';
 
 const EVERY = 5000, SCENE = 14000, MOST = () => innerHeight > innerWidth ? 6 : 8;
 const files = new Map(); // path: { sig, when, tables, error, locked }
@@ -341,6 +342,7 @@ export function board(ui) {
   if (source?.kind === 'folder' && source.state === 'paused') return [top(), card(element('h2', '', 'Your folder is waiting'),
     text('The browser asks again before it reads “' + source.name + '”. Choose “Allow on every visit” if it offers that.'),
     toolbar(button('Resume', async () => { if (await source.handle.requestPermission({ mode: 'read' }) === 'granted') { await look(); keepLooking(); redraw(); } }, true), ...choose.slice(0, -2).map(node => { node.className = 'action'; node.textContent = 'Connect another folder'; return node; }), button('Forget this folder', async () => { begin(null); await remember(); redraw(); })))];
+  if (!history?.facts) queueMicrotask(() => { if (onPage()) grown(0); });
   if (!history?.facts) return [top(), card(element('h2', '', source ? 'No figures yet' : 'Start with one shared folder'),
     element('ol', 'board-steps',
       element('li', '', 'Make one folder in Google Drive, OneDrive or Dropbox that syncs to this computer. Give every mission or conference its own folder inside it.'),
@@ -378,6 +380,7 @@ export function board(ui) {
   });
   let every = false;
   function paint() {
+    if (onPage()) queueMicrotask(() => grown((list.indexOf(at.period) + 1) / list.length)); // One more star for each period, also while history plays.
     const i = list.indexOf(at.period), drawing = trend(narrow ? 350 : 700, narrow ? 260 : 300, { onPick: setPeriod, tip });
     slider.value = i; slider.setAttribute('aria-valuetext', periodName(at.period)); shownPeriod.textContent = periodName(at.period);
     world.show({ ...picture(), ...(playing && { pace: 650 }) });

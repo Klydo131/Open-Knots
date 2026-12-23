@@ -30,7 +30,11 @@ The web and single-file editions carry a rule that stops the page from sending d
 
 Open Knots opens on **Home**. Four sample churches walk toward a chapel on a hill. Drag one along the road or change its number, and when it reaches its goal a window of the chapel lights up. **Draw your own road** takes a line from your finger or mouse, and **Put this on a slide** carries the road and the figures into Builder.
 
-Below it are four places to start (a presentation, your church, your territory, the union), six slides to begin from, and the lessons. When a presentation is saved on this device, Home shows its first slide and a button to continue. **Open a file** takes Excel, CSV, PowerPoint or a saved project, and a file can also be dropped on the page. The name Open Knots always leads back here. **Review** is now under **More**.
+The sky follows the clock of your device: morning, day, sunset or night. Press the sun to change it.
+
+Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Each tool keeps the colors and living things of its day. Palms grow in Territory as towns are answered, people arrive in My church as you fill in the page, a bird joins for each lesson you finish, and a star comes out on the Union board for each period. The movement is short, happens when you arrive, and is off when your device asks for less motion.
+
+Then come six slides to begin from, and the lessons. When a presentation is saved on this device, Home shows its first slide and a button to continue. **Open a file** takes Excel, CSV, PowerPoint or a saved project, and a file can also be dropped on the page. The name Open Knots always leads back here. **Review** is now under **More**.
 
 ## Builder
 

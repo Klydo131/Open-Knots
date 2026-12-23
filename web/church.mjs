@@ -10,6 +10,7 @@ import { PLACES } from './places.mjs';
 import { showTown } from './territory.mjs';
 import { cellValue } from './table.mjs';
 import { periodName, shift } from './history.mjs';
+import { grown } from './days.mjs';
 
 const today = new Date(), thisMonth = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
 const quarterOf = month => month.slice(0, 4) + ' Q' + Math.ceil(month.slice(5) / 3);
@@ -67,6 +68,7 @@ export function church(ui) {
   function paint() {
     saving.textContent = sample ? 'Sample. Every figure is fictional.' : keep.note;
     slides.disabled = opens.disabled = sheet === 'quarter' && !Object.keys(FIELDS).some(key => q()[key] != null);
+    if (active()) grown(boxes.length ? boxes.filter(([, box]) => box.value.trim()).length / boxes.length : 0);
     if (sheet === 'quarter') {
       const found = [...unread().map(title => ({ kind: 'check', title })), ...findings(book, quarter)];
       live.replaceChildren(card(element('h2', '', 'Every dot is a person'), ...dots(), element('p', 'verse', '“Be thou diligent to know the state of thy flocks.” ', element('cite', '', 'Proverbs 27:23'))),

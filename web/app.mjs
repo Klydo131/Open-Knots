@@ -5,6 +5,7 @@ import { officeLocations } from './directory-map.mjs';
 import { reviewPanel } from './review.mjs';
 import { builder, receiveFiles, restoreBuilder } from './builder.mjs';
 import { home } from './home.mjs';
+import { wear } from './days.mjs';
 import { board } from './board.mjs';
 import { church } from './church.mjs';
 import { territory } from './territory.mjs';
@@ -1331,6 +1332,7 @@ function render() {
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
   page.querySelector('h1').tabIndex = -1;
+  wear(view, $('#main'));
 }
 
 const restored = restoreBuilder().then(() => { if (view === 'builder' || view === 'home') render(); });

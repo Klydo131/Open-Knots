@@ -10,7 +10,8 @@ const YEARS = [2024, 2025], quarters = YEARS.flatMap(y => [1, 2, 3, 4].map(q => 
 const quarterOf = p => p[4] === '-' ? p.slice(0, 4) + ' Q' + Math.ceil(p.slice(5) / 3) : p;
 
 // Fields with their own reports, in one union or in two under a division. Everything above them is added up by the app.
-function world(seed, fields, small, raw = quarters, unions = 1) {
+// The membership is left out in the periods named in blank, as when a report has only the movements.
+function world(seed, fields, small, raw = quarters, unions = 1, blank = []) {
   let n = seed * 7919 + 17;
   const random = most => { n = (n * 48271) % 2147483647; return n % most; };
   const truth = new Map(), rows = [], tree = new Map([...Array(fields)].map((_, f) => ['field_' + f, ['field_' + f]]));
@@ -21,27 +22,27 @@ function world(seed, fields, small, raw = quarters, unions = 1) {
     for (const q of raw) {
       const now = FLOWS.map(() => random(100) < small ? random(6) : 5 + random(60));
       total += now.reduce((sum, value, i) => sum + sign(FLOWS[i]) * value, 0);
-      rows.push([q, 'Field ' + f, 'Union ' + f % unions, total, ...now]);
+      rows.push([q, 'Field ' + f, 'Union ' + f % unions, blank.includes(q) ? null : total, ...now]);
       ['membership', ...FLOWS].forEach((m, i) => truth.set(['field_' + f, m, q].join('|'), [total, ...now][i]));
     }
   }
   if (unions > 1) for (let u = 0; u < unions; u++) rows.push([raw[0], 'Union ' + u, 'Division', null, ...FLOWS.map(() => null)]);
-  return { truth, raw, tree, h: buildHistory([{ name: 'a.csv', when: 1, tables: [{ name: 'S', columns: ['Period', 'Organization', 'Parent', 'Membership', ...HEADS], rows }] }]) };
+  return { truth, raw, tree, blank, h: buildHistory([{ name: 'a.csv', when: 1, tables: [{ name: 'S', columns: ['Period', 'Organization', 'Parent', 'Membership', ...HEADS], rows }] }]) };
 }
 
 // Everything on the board becomes an equation in the fields' quarterly figures. What is left with one answer is a leak.
-function attack({ truth, h, raw, tree }) {
+function attack({ truth, h, raw, tree, blank }) {
   const orgs = [...tree.keys()].filter(o => o.startsWith('field')), equations = [], steps = { ...(raw === months && { month: months }), quarter: quarters, year: YEARS.map(String) };
   const say = (keys, value) => equations.push([new Map(keys.map(([k, s = 1]) => [k, s])), value]);
   const inside = p => raw.filter(q => q === p || p.length === 4 && q.startsWith(p) || quarterOf(q) === p);
   for (const [step, list] of Object.entries(steps)) for (const m of ['membership', ...FLOWS]) {
-    const cells = (org, p) => tree.get(org).flatMap(o => (m === 'membership' ? inside(p).slice(-1) : inside(p)).map(q => [[o, m, q].join('|')]));
+    const cells = (org, p) => tree.get(org).flatMap(o => (m === 'membership' ? inside(p).filter(q => !blank.includes(q)).slice(-1) : inside(p)).map(q => [[o, m, q].join('|')]));
     for (const org of tree.keys()) {
       historyTable(h, org, m, step).rows.forEach((row, i) => { if (typeof row[1] === 'number') say(cells(org, list[i]), row[1]); });
       for (const p of list) {
         const view = breakdown(h, org, m, p);
         for (const row of view.rows) if (row.value !== null) say(cells(row.id, p), row.value);
-        if (view.total.value !== null) say(cells(org, p), view.total.value);
+        if (view.total && view.total.value !== null) say(cells(org, p), view.total.value);
         membersTable(h, org, [m], p).rows.forEach((row, i) => { if (typeof row[1] === 'number') say(cells(view.rows[i].id, p), row[1]); });
         const words = comparison(h, org, m, p).match(/^([\d,]+) (more|fewer)|^The same/), before = (p.slice(0, 4) - 1) + p.slice(4);
         if (words) say([...cells(org, p), ...cells(org, before).map(([k]) => [k, -1])], words[1] ? Number(words[1].replace(/,/g, '')) * (words[2] === 'more' ? 1 : -1) : 0);
@@ -90,3 +91,4 @@ const seeds = (...list) => list.flatMap(seed => [2, 8, 25].map(share => [seed * 
 look('no hidden count can be worked out from everything the board shows', [2, 4, 7].flatMap(fields => seeds(1, 2, 3).map(([seed, share]) => world(seed + fields, fields, share))));
 look('nor from monthly reports', seeds(1, 2).map(([seed, share]) => world(seed, 3, share, months)));
 look('nor from unions in a division', seeds(1, 2, 3).map(([seed, share]) => world(seed, 6, share, quarters, 2)));
+look('nor when the membership is missing in some quarters', seeds(1, 2, 3).flatMap(([seed, share]) => [world(seed, 3, share, quarters, 1, ['2024 Q2', '2025 Q1', '2025 Q2']), world(seed, 6, share, quarters, 2, ['2024 Q4', '2025 Q3'])]));

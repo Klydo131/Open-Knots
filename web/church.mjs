@@ -1,0 +1,165 @@
+// The page where a local church types its totals: one sheet a quarter and one sheet a month. The sums and sentences come from flock.mjs.
+import { FIELDS, GROUPS, KINDS, PROMISE, churchTable, findings, fullName, givingTable, grouped, hasFigures, monthsOf, moved, newBook, openBook, quartersOf, remittance, sampleBook } from './flock.mjs';
+import { churchDeck } from './layouts.mjs';
+import { keepPlace, lookNow, takeDeck } from './builder.mjs';
+import { peopleParts, toSvg } from './art.mjs';
+import { ask, handOver, newPassword, passwordBox, showBox } from './ask.mjs';
+import { MAX_LOCKED_BYTES, lock, lockedParts, unlock } from './lock.mjs';
+import { keeper } from './store.mjs';
+import { PLACES } from './places.mjs';
+import { showTown } from './territory.mjs';
+import { cellValue } from './table.mjs';
+import { periodName, shift } from './history.mjs';
+
+const today = new Date(), thisMonth = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
+const quarterOf = month => month.slice(0, 4) + ' Q' + Math.ceil(month.slice(5) / 3);
+let book = newBook(), quarter = quarterOf(thisMonth), month = thisMonth, sheet = 'quarter', opened = null, sample = false;
+
+const keep = keeper('church', 'My church');
+// The sample is never kept, so it cannot replace a church's own figures.
+const changed = () => { if (!sample) keep.later(() => JSON.stringify(book)); };
+
+const SECTIONS = [
+  ['Your people', 'From the clerk’s record book, on the last day of the quarter.', ['members', 'acms', 'baptism']],
+  ['On a usual Sabbath', 'Count three or four Sabbaths and type the average.', ['attendance', 'sabbath_school', 'youth', 'visitors', 'care_groups']],
+  ['Where is everyone?', 'Go through the book with the elders and put each member in one group. The Church Manual asks for this every three months.', Object.keys(GROUPS)],
+  ['Faithfulness', 'How many members, never who and never how much.', ['tithe', 'offerings']],
+];
+
+export function church(ui) {
+  const { element, action, text, toolbar, card, status, download, navigate, active } = ui, render = () => keepPlace(ui.render);
+  if (!opened) { opened = keep.open(openBook).then(found => { if (found) book = found; }).finally(() => { opened = 'yes'; if (active()) render(); }); }
+  if (opened !== 'yes') return [element('h1', '', 'Opening your church…')];
+  const attempt = task => async () => { status(''); try { await task(); } catch (error) { status(error.message, true); } };
+  const button = (title, task, primary) => action(title, attempt(task), primary), field = (label, control) => element('label', 'field', label, control);
+  const say = n => n.toLocaleString('en', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+  const live = element('div', 'church-live'), saving = element('span', 'church-kept'), name = () => book.church || 'Our church';
+  const q = () => book.quarters[quarter] ?? {}, m = () => book.months[month] ??= { deposit: null, lines: [] };
+
+  // Boxes whose text is not a number. They count as empty, so the page says so instead of agreeing.
+  const boxes = [], unread = () => boxes.filter(([, box]) => box.getAttribute('aria-invalid') === 'true').map(([label, box]) => [box.closest('fieldset')?.querySelector('legend').textContent, label].filter(Boolean).join(', ') + ': this cannot be read, so it is not counted.');
+  // An empty box means "not counted". It never becomes a zero.
+  function figure(label, value, put, { money = false, previous } = {}) {
+    const box = Object.assign(element('input'), { inputMode: money ? 'decimal' : 'numeric', autocomplete: 'off', value: value == null ? '' : money ? say(value).replaceAll(',', '') : value, placeholder: previous == null ? '' : 'Last time ' + say(previous) });
+    box.oninput = () => {
+      const typed = box.value.trim(), n = cellValue(typed), good = typed === '' || typeof n === 'number' && n >= 0 && n < 1e12 && (money ? Math.abs(n * 100 - Math.round(n * 100)) < 1e-4 : Number.isSafeInteger(n));
+      box.setAttribute('aria-invalid', String(!good)); box.title = good ? '' : money ? 'Type an amount, such as 1250.50' : 'Type a whole number';
+      put(good && typed !== '' ? n : null); changed(); paint();
+    };
+    boxes.push([label, box]);
+    return label ? field(label, box) : box;
+  }
+  const words = (label, value, put, hint = '') => { const box = Object.assign(element('input'), { value, placeholder: hint, maxLength: ['Church', 'City or town', 'Mission or conference'].includes(label) ? 120 : 200, autocomplete: 'off' }); box.oninput = () => { put(box.value); changed(); paint(); }; return field(label, box); };
+  const setQuarter = (key, value) => { const now = book.quarters[quarter] ??= {}; if (value === null || value === '') delete now[key]; else now[key] = value; };
+
+  function dots() {
+    const rows = Object.entries(GROUPS).map(([key, [label]]) => [label, q()[key] ?? 0]);
+    if (!grouped(q())) return [text('Fill in “Where is everyone?” and each member appears here as a dot.', 'hint')];
+    const w = 6, h = 4.6, { rows: drawn, size, each, name: side } = peopleParts({ labels: rows.map(r => r[0]), series: [{ values: rows.map(r => r[1]) }] }, w, h), ns = 'http://www.w3.org/2000/svg', node = document.createElementNS(ns, 'svg');
+    node.setAttribute('viewBox', '0 24 432 300'); node.setAttribute('class', 'flock'); node.setAttribute('role', 'img'); node.setAttribute('aria-label', rows.map(r => r.join(': ')).join(', '));
+    drawn.forEach((row, i) => {
+      const make = (tag, set, words) => { const n = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(set)) n.setAttribute(k, v); if (words) n.textContent = words; node.append(n); }, y = (row.y + .42) * 72 + size / 3;
+      if (row.d.length) make('path', { d: toSvg(row.d), class: i > 2 ? 'away' : 'near' });
+      make('text', { x: 0, y, 'font-size': size * .82 }, row.label); make('text', { x: Math.min(row.end * 72, 432 - 24), y, 'font-size': size, class: 'count' }, say(row.value));
+    });
+    return [node, ...(each > 1 ? [text('One dot is ' + each + ' people.', 'hint')] : [])];
+  }
+  function paint() {
+    saving.textContent = sample ? 'Sample. Every figure is fictional.' : keep.note;
+    slides.disabled = opens.disabled = sheet === 'quarter' && !Object.keys(FIELDS).some(key => q()[key] != null);
+    if (sheet === 'quarter') {
+      const found = [...unread().map(title => ({ kind: 'check', title })), ...findings(book, quarter)];
+      live.replaceChildren(card(element('h2', '', 'Every dot is a person'), ...dots(), element('p', 'verse', '“Be thou diligent to know the state of thy flocks.” ', element('cite', '', 'Proverbs 27:23'))),
+        card(element('h2', '', 'What the figures say'), ...(found.length ? [element('ul', 'found-list', ...found.map(x => element('li', x.kind, element('strong', '', x.title), x.text && element('span', '', x.text))))] : [text('Type what you know. Empty boxes are left out, and nothing is guessed.', 'hint')])));
+      return;
+    }
+    const sum = remittance(month, m());
+    sum.faults.unshift(...unread());
+    const ready = sum.lines.length && !sum.faults.length;
+    print.disabled = !sum.lines.length;
+    live.replaceChildren(card(element('h2', '', periodName(month)), element('p', 'church-total', say(sum.total)),
+      element('dl', 'church-sums', ...Object.entries(KINDS).filter(([key]) => sum.totals[key]).flatMap(([key, label]) => [element('dt', '', label), element('dd', '', say(sum.totals[key]))])),
+      ...(sum.faults.length ? [element('ul', 'found-list', ...sum.faults.map(fault => element('li', 'check', fault)))] : [text(!sum.lines.length ? 'Type one line for each Sabbath.' : m().deposit == null ? 'Dates, receipts and amounts are complete. Type the deposit slip to compare it.' : 'Dates, receipts, amounts and deposit agree.', ready ? 'callout' : 'hint')]),
+      element('p', 'verse', '“It is required in stewards, that a man be found faithful.” ', element('cite', '', '1 Corinthians 4:2'))));
+  }
+
+  const send = (title, file, table, note) => handOver(ui, title, file, table, note, () => { if (!book.church.trim() || !book.town.trim()) throw new Error('Type the name of your church and its town first. The mission’s board knows a church by both, so write them the same way each time.'); if (unread().length) throw new Error(unread()[0]); });
+  const fileName = end => (sample ? 'SAMPLE ' : '') + (fullName(book) || 'church').replace(/[^\p{L}\p{N} -]/gu, '').trim().replace(/\s+/g, '-') + '-' + end;
+  const deck = open => button(open ? 'Slides for the whole church' : 'Slides for the church board', async () => { await takeDeck(churchDeck(book, quarter, lookNow(), open)); navigate('builder'); status('Your slides are here. Undo takes them back.'); }, !open);
+  const slides = deck(false), opens = deck(true);
+  const print = button('Print to sign', () => {
+    const sum = remittance(month, m()), kinds = Object.keys(KINDS).filter(key => sum.totals[key]), row = (tag, ...cells) => element('tr', '', ...cells.map(value => element(tag, '', value)));
+    const paper = element('div', 'remit-paper', element('h1', '', 'Monthly remittance'), element('p', '', name() + (book.parent ? ', ' + book.parent : '') + ' · ' + periodName(month) + (sample ? ' · SAMPLE' : '')),
+      element('table', '', element('thead', '', row('th', 'Date', 'Receipts', ...kinds.map(key => KINDS[key]), 'Total')), element('tbody', '', ...sum.lines.map(line => row('td', line.date, [line.from, line.to].filter(n => n != null).join(' to '), ...kinds.map(key => say(line[key] ?? 0)), say(remittance(month, { lines: [line], deposit: null }).total))), row('th', 'Total', '', ...kinds.map(key => say(sum.totals[key])), say(sum.total)))),
+      element('p', '', 'Deposit slip: ' + (m().deposit == null ? 'not typed' : say(m().deposit))), ...(sum.faults.length ? [element('h2', '', 'To settle'), element('ul', '', ...sum.faults.map(x => element('li', '', x)))] : []),
+      element('div', 'signs', ...['Church treasurer', 'Church elder', 'District pastor'].map(who => element('p', '', who + ', date'))), element('p', 'small', 'Attach the deposit slip and the receipts. This page has no names of givers.'));
+    document.body.append(paper);
+    addEventListener('afterprint', () => paper.remove(), { once: true });
+    globalThis.print();
+  }, true);
+
+  const picker = Object.assign(element('input'), { type: 'file', accept: '.json', hidden: true });
+  picker.setAttribute('aria-label', 'Saved church file');
+  picker.onchange = attempt(async () => {
+    const file = picker.files[0]; picker.value = '';
+    if (!file) return;
+    if (file.size > MAX_LOCKED_BYTES) throw new Error('This file is too large to be a saved church.');
+    const content = await file.text(), parts = lockedParts(content);
+    const put = next => { const last = quartersOf(next).at(-1), latest = monthsOf(next).at(-1); if (!sample && hasFigures(book) && !confirm('Replace everything on this page with the file? Save a file of them first if you still need them.')) return; book = next; sample = false; if (last) quarter = last; month = latest ?? month; changed(); render(); };
+    if (!parts) return put(openBook(content));
+    const box = passwordBox(element, 'off');
+    ask({ element, action, toolbar }, 'Open ' + file.name, 'Open', async () => { const plain = await unlock(parts, box.value).catch(() => null); if (plain === null) throw new Error('That password does not open this file.'); put(openBook(plain)); }, field('Password', box), showBox(element, box));
+  });
+  const more = card(element('details', 'tool', element('summary', '', 'Save, open and clear'), text('Your figures stay in this browser on this device. Anyone who uses the same browser can read them' + (location.protocol === 'file:' ? ', and so can any other HTML file that is opened in it. Use the installed app for real figures. On' : ', so on') + ' a shared computer save a locked file and clear the page.'), toolbar(
+    button('Save a locked file', () => { const secret = newPassword({ element, text }); ask({ element, action, toolbar }, 'Save a locked file', 'Save', async () => { download(fileName('kept.json'), new Blob([await lock(JSON.stringify(book), secret.password())], { type: 'application/json' })); status('Locked file saved.'); }, secret.boxes); }),
+    button('Open a saved file', () => picker.click()), picker,
+    button('Clear everything', async () => {
+      if (!confirm('Remove every quarter and month from this page and this device? This cannot be undone.')) return;
+      await keep.forget(); book = newBook(); sample = false; render(); status('Everything is cleared.');
+    }))));
+
+  const tabs = element('div', 'segmented', ...[['quarter', 'Each quarter'], ['month', 'Each month: remittance']].map(([key, label]) => { const b = action(label, () => { sheet = key; render(); }); b.setAttribute('aria-pressed', String(sheet === key)); return b; }));
+  const move = (label, step) => { const b = action(step < 0 ? '‹' : '›', () => { if (sheet === 'quarter') quarter = shift(quarter, step * 3); else month = shift(month, step); render(); }); b.setAttribute('aria-label', label); return b; };
+  const when = element('div', 'church-when', move(sheet === 'quarter' ? 'Quarter before' : 'Month before', -1), element('strong', '', sheet === 'quarter' ? quarter : periodName(month)), move(sheet === 'quarter' ? 'Next quarter' : 'Next month', 1));
+  const empty = !hasFigures(book);
+  const placeNamed = v => PLACES.find(p => (p.name + ', ' + p.province).toLowerCase() === v.trim().toLowerCase());
+  const top = element('div', 'page-title', element('div', '', element('h1', '', 'My church'), text('Know your flock and care for each one. Type totals only, never names.')),
+    toolbar(...(sheet === 'quarter' ? [slides, opens] : [print]), button('Our territory', () => { const p = placeNamed(book.town); if (p) showTown(p); navigate('territory'); }), ...(empty && !sample ? [button('See a sample', () => { keep.now(); book = sampleBook(quarter); sample = true; month = monthsOf(book)[0]; render(); })] : []), ...(sample ? [button('Close the sample', async () => { sample = false; book = await keep.again(openBook) ?? newBook(); render(); })] : [])));
+  // The town stands behind the name in every file, because many churches share a name.
+  const townBox = words('City or town', book.town, v => { book.town = v; const p = placeNamed(v); if (p && !book.parent) { book.parent = p.field; who.querySelectorAll('input')[2].value = p.field; } }, 'San Jose, Batangas'), towns = element('datalist', '', ...PLACES.map(p => Object.assign(element('option'), { value: p.name + ', ' + p.province })));
+  towns.id = 'towns'; townBox.querySelector('input').setAttribute('list', 'towns');
+  const mission = words('Mission or conference', book.parent, v => { book.parent = v; }), missionBox = mission.querySelector('input');
+  let from = book.parent;
+  missionBox.onfocus = () => { from = book.parent; };
+  missionBox.onchange = () => {
+    if (from.trim() && book.parent.trim() && from !== book.parent && Object.keys(book.quarters).some(p => p < quarter) && confirm('Did your church move to ' + book.parent + ' in ' + quarter + '? Press OK, and earlier quarters stay with ' + from + '. Press Cancel if you only corrected the name.')) { moved(book, from, quarter); changed(); }
+    from = book.parent;
+  };
+  const who = element('div', 'scopebar', words('Church', book.church, v => { book.church = v; }), townBox, mission, element('div', 'field', sheet === 'quarter' ? 'Quarter' : 'Month', when));
+  let form;
+  if (sheet === 'quarter') {
+    const before = book.quarters[shift(quarter, -3)] ?? {}, one = key => figure(FIELDS[key], q()[key], v => setQuarter(key, v), { previous: before[key] });
+    form = [...SECTIONS.map(([title, about, keys]) => card(element('h2', '', title), text(about, 'hint'), element('div', 'church-fields', ...keys.map(one)))),
+      card(element('h2', '', 'What will we do?'), text('Choose one thing with the church board. It becomes the last slide.', 'hint'), element('div', 'church-fields promise-fields', one('pairs'), one('homes'), ...Object.entries(PROMISE).map(([key, label]) => words(label, q()[key] ?? '', v => setQuarter(key, v), { what: 'Visit every home on the list', who: 'Elders and deaconesses', when: 'The last Sabbath of March' }[key]))),
+        text('Members are never dropped for not attending or not giving money. They are visited. (Church Manual, 2025)', 'callout')),
+      card(element('h2', '', 'Send it on'), text('The report holds members, ACMS, baptisms, attendance, visitors, care groups and the two counts of givers. The five groups and your plans stay here.', 'hint'),
+        toolbar(button('Download for the Union board', () => send('Download for the Union board', fileName(quarter.replace(' ', '-') + '.csv'), churchTable(book), 'It holds every quarter on this page, small counts included.'))))];
+  } else {
+    const lines = m().lines, line = (row, i) => {
+      const date = Object.assign(element('input'), { type: 'date', value: row.date }), gone = action('Remove', () => { lines.splice(i, 1); changed(); render(); });
+      date.oninput = () => { row.date = date.value; changed(); paint(); };
+      gone.setAttribute('aria-label', 'Remove line ' + (i + 1));
+      const box = element('fieldset', 'remit-line', element('legend', '', 'Line ' + (i + 1)), field('Date collected', date), figure('First receipt', row.from, v => { row.from = v; }), figure('Last receipt', row.to, v => { row.to = v; }), ...Object.entries(KINDS).map(([key, label]) => figure(label, row[key], v => { row[key] = v; }, { money: true })), gone);
+      return box;
+    };
+    const add = button('Add a Sabbath', () => { lines.push({ date: '', from: null, to: null, tithe: null, offering: null, budget: null, other: null }); changed(); render(); document.querySelector('.remit-line:last-of-type input')?.focus(); }, !lines.length);
+    add.disabled = lines.length >= 60;
+    form = [card(element('h2', '', 'What was collected'), text('One line for each Sabbath, from the receipts. Never write who gave.', 'hint'), ...lines.map(line), toolbar(add)),
+      card(element('h2', '', 'What was deposited'), element('div', 'church-fields', figure('Total on the deposit slip', m().deposit, v => { m().deposit = v; }, { money: true })), text('This sheet checks the sums and the receipt numbers. How offerings are shared follows your mission’s own plan, so it is not worked out here.', 'hint')),
+      card(element('h2', '', 'Send it on'), text('The mission’s board then shows which churches have sent the month and which it still waits for.', 'hint'),
+        toolbar(button('Download monthly totals', () => send('Download monthly totals', fileName('remittances.csv'), givingTable(book), 'It holds tithe and combined offering for each month on this page. No receipt numbers.'))))];
+  }
+  keep.tell = () => { if (saving.isConnected) saving.textContent = sample ? 'Sample. Every figure is fictional.' : keep.note; };
+  paint();
+  return [top, element('div', 'church-bar', tabs, saving), who, towns, element('div', 'church', element('div', 'church-form', ...form, more), live)];
+}

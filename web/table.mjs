@@ -36,11 +36,38 @@ export function makeTable(name, grid, exact = false) {
   return { name, columns, rows: lines.slice(1).map(line => columns.map((_, i) => line[i] ?? null)) };
 }
 
+// A column written as 25%, ₱1,200 or +12 holds figures. The sign moves into the column's name, so 25% is 25 and never 0.25.
+// One value that does not fit leaves the whole column as it was written, because half a column would give a wrong chart.
+export function figured(table) {
+  const columns = [...table.columns], rows = table.rows.map(row => [...row]);
+  columns.forEach((name, i) => {
+    const seen = rows.map(row => row[i]).filter(value => value !== null);
+    if (!seen.some(value => typeof value === 'string')) return;
+    const signs = new Set(), read = seen.map(value => {
+      const [, minus = '', mark = '', sign = '', figure, percent = ''] = /^([-−]?)(?:(₱|PHP|\$|€|£)\s?)?([+\-−]?)(\d[\d,]*(?:\.\d+)?)\s?(%?)$/i.exec(String(value)) ?? [];
+      const number = figure && !(minus && sign) && !(mark && percent) ? cellValue(figure) : null;
+      // A long number after a plus is a telephone number.
+      if (typeof number !== 'number' || (sign === '+' && figure.replace(/\D/g, '').length > 9)) return null;
+      if (mark || percent || number) signs.add(/^php$/i.test(mark) ? '₱' : mark || percent);
+      return minus || /[-−]/.test(sign) ? -number : number;
+    });
+    if (read.includes(null) || signs.size > 1) return;
+    const sign = [...signs][0];
+    if (sign && !name.includes(sign)) columns[i] = uniqueName(name + ' (' + sign + ')', columns.toSpliced(i, 1), name);
+    let at = 0;
+    for (const row of rows) if (row[i] !== null) row[i] = read[at++];
+  });
+  return { ...table, columns, rows };
+}
+
 // Reads text copied from a spreadsheet (tabs) or a CSV file (commas or semicolons), with quoted cells.
 export function parseDelimited(input) {
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const first = text.replace(/(^|[\t\n,;])"(?:[^"]|"")*"/g, '$1').split('\n', 1)[0];
   const mark = first.includes('\t') ? '\t' : first.split(';').length > first.split(',').length ? ';' : ',';
+  // One copied column of formatted figures, such as 1,234, looks like a CSV but its commas only group digits.
+  const grouped = text.split('\n').filter(line => line.includes(','));
+  if (mark === ',' && grouped.length && grouped.every(line => typeof cellValue(line) === 'number')) return text.split('\n').map(line => [line]);
   const grid = [[]];
   let cell = '', quoted = false;
   for (let i = 0; i < text.length; i++) {
@@ -62,18 +89,19 @@ export function parseDelimited(input) {
 }
 
 // Text that a spreadsheet would run as a formula gets a leading apostrophe.
+const FORMULA = /^\s*[=+\-@]|^\t/;
 export function toCsv(table) {
   const field = value => {
     let s = String(value ?? '');
-    if (typeof value === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s;
-    return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
+    if (typeof value === 'string' && FORMULA.test(s)) s = "'" + s;
+    return /[",;\t\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
   };
   return '\uFEFF' + [table.columns, ...table.rows].map(line => line.map(field).join(',')).join('\r\n') + '\r\n';
 }
 
 // The two forms a spreadsheet or slide app looks for when someone pastes.
 export function toClipboard(table) {
-  const safe = value => typeof value === 'string' && /^[=+\-@\t]/.test(value) ? "'" + value : String(value ?? '');
+  const safe = value => typeof value === 'string' && FORMULA.test(value) ? "'" + value : String(value ?? '');
   const html = value => safe(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>');
   const lines = [table.columns, ...table.rows];
   return { text: lines.map(line => line.map(value => safe(value).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'),
@@ -127,6 +155,9 @@ export function groupRows(table, by, how, of) {
   });
   return { ...table, columns: [by, uniqueName(how === 'count' ? TOTALS.count : TOTALS[how] + ' ' + of, [by], 'Value')], rows };
 }
+
+// Cells a total has to leave out, because they hold words where a number belongs.
+export const notNumbers = (table, name) => table.rows.filter(line => typeof line[column(table, name)] === 'string').length;
 
 // One row per figure: the shape Power BI and pivot tables expect.
 export function columnsToRows(table, keep) {

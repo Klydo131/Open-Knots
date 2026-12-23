@@ -1,16 +1,21 @@
-import { parseDelimited, makeTable, toCsv, toClipboard, sortRows, filterRows, groupRows, columnsToRows, move, cellValue, uniqueName,
+import { parseDelimited, makeTable, figured, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move, cellValue, uniqueName,
   FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS, MAX_CELL } from './table.mjs';
 import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES, MAX_ITEMS,
-  LAYOUTS, palette, textItem, dataItem, newId, sampleProject, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
-  MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions } from './project.mjs';
+  palette, onBox, drawing, goalOf, BUILDS, chartColors, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
+  MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from './project.mjs';
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
-import { themes } from './slides.mjs';
+import { ROADS, ROAD_ROWS, THINGS, drawnRoad } from './road.mjs';
+import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
+import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
 import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
-import { keyAction, stepIndex } from './story.mjs';
-import { MIN_PASSWORD, keyFor, lockWith, lockedParts, sameSalt, unlockWith } from './lock.mjs';
+import { clicks, present as startShow, preview } from './show.mjs';
+import { ask as askOver, newPassword as passwordBoxes, passwordBox, showBox } from './ask.mjs';
+import { keyFor, lockWith, lockedParts, sameSalt, unlockWith } from './lock.mjs';
 
 let project = sampleProject(), step = 'slides', slideAt = 0, tableAt = 0, chosen = null, pageAt = 0;
+// Whether the properties are open on a small screen, and whether a new text is ready to type into.
+let sheet = false, typeNow = false;
 let past = [], ahead = [], lastEdit = null;
 const urls = new Map();
 const PAGE = 50;
@@ -37,8 +42,9 @@ export function keepPlace(draw) {
   if (caret && next && spoken(next) === label) next.setSelectionRange(...caret);
 }
 
-let shortcut = () => {};
+let shortcut = () => {}, keysHere = {}, held = null;
 document.addEventListener('keydown', event => shortcut(event));
+for (const type of ['copy', 'cut', 'paste']) document.addEventListener(type, event => shortcut(event));
 // Menus close on a click elsewhere or on Escape.
 const closeMenus = keep => document.querySelectorAll('.menu[open]').forEach(menu => { if (menu !== keep) menu.open = false; });
 document.addEventListener('click', event => closeMenus(event.target.closest('.menu')));
@@ -50,10 +56,12 @@ document.addEventListener('keydown', event => {
 // A locked file is a third larger than what is in it.
 const MAX_LOCKED = MAX_PROJECT * 4 / 3 + 1000;
 // Saving. Each change goes to this browser within half a second, then to every connected file.
-let damaged = null; // A saved copy that could not be opened.
+// A copy too broken to be written as a project is still handed over as it is.
+const written = copy => { try { return saveProject(copy); } catch { return JSON.stringify(copy); } };
+let damaged = []; // Saved copies that could not be opened.
 let owner = false, unsaved = false, localSaved = '', localTimer, keeps = null, announce = () => {};
 // Files Open Knots writes: the project itself, an Excel workbook and a PowerPoint file, each at most once.
-const out = {}, MAKE = { cloud: saveProject, xlsx: makeWorkbook, pptx: makePowerPoint };
+const out = {}, MAKE = { cloud: saveProject, xlsx: p => makeWorkbook(finished(p)), pptx: p => makePowerPoint(finished(p)) };
 // Files Open Knots reads: one entry per connected table, found by the table's link.
 let links = {};
 const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -78,12 +86,11 @@ async function keepLocal() {
 // Only the tab that owns the saved copy may change what it is connected to.
 const storeLinks = async () => { if (owner) await writeKey('links', links).catch(() => {}); };
 const storeOut = async (kind, target) => owner && writeKey(kind, target ? { handle: target.handle, seen: target.seen, ...(target.lock && { lock: target.lock }) } : null);
-async function keepFile(kind, force = false) {
-  const target = out[kind];
+async function keepFile(kind, force = false, target = out[kind], saving = project) {
   if (!target) return;
   clearTimeout(target.timer);
   if (target.busy || (!force && ['ask', 'conflict'].includes(target.state))) return;
-  const saving = project, { lock } = target;
+  const { lock } = target;
   target.busy = true;
   try {
     target.state = await writeFile(target, lock ? await lockWith(lock, MAKE[kind](saving)) : await MAKE[kind](saving), force) ? 'saved' : 'conflict';
@@ -92,6 +99,7 @@ async function keepFile(kind, force = false) {
     if (target === out[kind]) await storeOut(kind, target);
   } catch (error) { target.state = error.name === 'NotAllowedError' ? 'ask' : 'failed'; }
   target.busy = false;
+  if (target.last) { const last = target.last; target.last = null; return keepFile(kind, false, target, last); }
   if (target === out[kind] && target.waiting && ['saved', 'failed'].includes(target.state)) laterFile(kind);
   announce();
 }
@@ -134,6 +142,11 @@ function touched() {
   for (const kind in out) { out[kind].waiting = true; laterFile(kind); }
 }
 function replaceProject(next, target = null) {
+  // The last changes still go to the files that were connected, unless the same file was just opened again.
+  for (const kind in out) if (out[kind].waiting) {
+    const old = out[kind], was = project, same = kind === 'cloud' && target ? target.handle.isSameEntry(old.handle) : Promise.resolve(false);
+    same.then(again => { if (again) return; if (old.busy) old.last = was; else keepFile(kind, false, old, was); }).catch(() => {});
+  }
   project = next; past = []; ahead = []; lastEdit = null; slideAt = tableAt = pageAt = 0; chosen = null;
   // Connected files belong to the presentation that was open, so another one never writes over them.
   for (const kind in MAKE) connectOut(kind, kind === 'cloud' ? target : null);
@@ -153,12 +166,12 @@ async function restore() {
   }));
   if (!owner) { localSaved = 'The Builder is open in another tab. Changes here are not saved automatically.'; return; }
   try {
-    damaged = await readKey('damaged') ?? null;
+    damaged = [await readKey('damaged') ?? []].flat();
     const kept = await loadLocal();
     if (!kept) return;
     try { project = openProject(saveProject(kept)); } catch {
       // Set aside first, so saving new work can start again without destroying the old copy.
-      await writeKey('damaged', damaged = kept);
+      if (!damaged.some(copy => JSON.stringify(copy) === JSON.stringify(kept))) await writeKey('damaged', damaged = [...damaged, kept]);
       return;
     }
     localSaved = 'Restored from this computer';
@@ -179,6 +192,17 @@ async function restore() {
 const arrived = [];
 export function receiveFiles(handles) { arrived.push(...handles); }
 export const takeTables = list => { addTables(list); step = 'data'; };
+// Slides made on another page stand after the ones that are here, or in place of the untouched sample. Undo takes them back.
+export const lookNow = () => project.look ?? 'plain';
+export async function takeDeck({ title, tables, slides, pictures = {}, apart }) {
+  if (apart && (JSON.stringify(project.slides).includes(apart) || apart === BOARD_TITLE && project.tables.some(t => /^Our (flock|records)/.test(t.name)))) throw new Error('The open presentation holds slides ' + (apart === BOARD_TITLE ? 'for the church board' : 'for the whole church') + '. Save it, start a new one in the Builder, and then make these. The two must not travel in one file.');
+  const media = {}, ids = new Map();
+  for (const [name, file] of Object.entries(pictures)) { const id = newId(); ids.set(name, id); media[id] = await readImage(file); }
+  const own = sampleProject().tables.map(t => JSON.stringify(t)), sample = untouched(), kept = sample ? project.tables.filter(t => !own.includes(JSON.stringify(t))) : project.tables, names = kept.map(t => t.name), now = new Map(tables.map(t => { const name = uniqueName(t.name, names, 'Table', 31); names.push(name); return [t.name, name]; }));
+  if (names.length > 50 || slides.length + (sample ? 0 : project.slides.length) > 200) throw new Error('This presentation is full. Start a new one in the Builder first.');
+  slideAt = sample ? 0 : project.slides.length; tableAt = pageAt = 0; chosen = null; step = 'slides';
+  edit({ ...(sample && { title }), media: { ...project.media, ...media }, tables: [...kept, ...tables.map(t => ({ ...t, name: now.get(t.name) }))], slides: [...(sample ? [] : project.slides), ...slides.map(s => ({ ...s, items: s.items.map(x => x.table ? { ...x, table: now.get(x.table) } : ids.has(x.media) ? { ...x, media: ids.get(x.media) } : x) }))] });
+}
 
 // Repeated edits to one field count as a single undo step.
 function edit(next, key = null) {
@@ -223,13 +247,15 @@ async function readImage(file) {
   if (file.size > MAX_IMAGE) throw new Error('Pictures can be up to 15 MB.');
   let image;
   try { image = await createImageBitmap(file); } catch { throw new Error('This picture could not be opened.'); }
-  // Older Office and Keynote versions cannot read WebP.
-  const blob = file.type === 'image/webp' ? await picture(image, image.width, image.height, 'image/png', c => c.drawImage(image, 0, 0)) : file;
+  // A photo carries the place it was taken and the phone's name. Drawing it again leaves only the picture, the right way up. A GIF would stop moving, and older Office and Keynote versions cannot read WebP.
+  const blob = file.type === 'image/gif' ? file : await picture(image, image.width, image.height, file.type === 'image/jpeg' ? file.type : 'image/png', c => c.drawImage(image, 0, 0));
+  if (!blob) throw new Error('This picture is too large. Make it smaller and try again.');
   return { name: file.name, type: blob.type, data: await toBase64(blob), w: image.width, h: image.height };
 }
 async function readVideo(file) {
   if (file.type !== 'video/mp4') throw new Error('Choose an MP4 video. MP4 with H.264 plays on Windows, Mac and Linux.');
   if (file.size > MAX_VIDEO) throw new Error('Videos can be up to 80 MB.');
+  file = new File([plainVideo(new Uint8Array(await file.arrayBuffer()))], file.name, { type: file.type });
   const video = document.createElement('video'), url = URL.createObjectURL(file);
   const media = { name: file.name, type: file.type, data: await toBase64(file), w: 1280, h: 720 };
   video.muted = true; video.preload = 'auto'; video.src = url;
@@ -273,11 +299,20 @@ function bridgeSvg(item, data, colors, svg, add, label) {
   bars.forEach((bar, i) => {
     const x = 8 + (i + .5) * band, top = spot(Math.max(bar.from, bar.to));
     const color = colors.series[bar.total ? 0 : bar.to < bar.from ? 1 : 2];
-    const mark = add('rect', { x: x - band / 2.8, y: top, width: band / 1.4, height: Math.max(.5, spot(Math.min(bar.from, bar.to)) - top), fill: color });
+    const mark = add('rect', { x: x - band / 2.8, y: top, width: band / 1.4, height: Math.max(.5, spot(Math.min(bar.from, bar.to)) - top), fill: color, 'data-row': i, 'data-grow': bar.to < bar.from ? 'down' : 'up' });
     mark.append(svgNode('title', {}, data.labels[i] + ': ' + marks[i]));
-    [...names[i], marks[i]].forEach((line, n) => label(line, x, box.y + box.h + 16 + n * 14, 12));
+    [...names[i], marks[i]].forEach((line, n) => { const words = label(line, x, box.y + box.h + 16 + n * 14, 12); if (n === names[i].length) words.dataset.row = i; });
   });
   add('line', { x1: 8, x2: w - 8, y1: box.y + box.h, y2: box.y + box.h, stroke: '#808080' });
+  return svg;
+}
+// Drawings and counted dots: the same shapes the exported files get.
+function drawnSvg(item, deck) {
+  const { paths, texts, pictures = [], roads } = drawing(deck, item), moves = x => ({ ...(x.row !== undefined && { 'data-row': x.row }), ...(x.far !== undefined && { 'data-far': x.far }), ...(x.way !== undefined && { 'data-way': x.way }) }), svg = svgNode('svg', { viewBox: `0 0 ${item.w * 72} ${item.h * 72}` }), ink = palette(deck.theme).ink;
+  svg.append(...paths.map(p => svgNode('path', { d: toSvg(p.d), ...moves(p), ...(p.line ? { fill: 'none', stroke: p.color, 'stroke-width': p.line * 72 } : { fill: p.color }) })),
+    ...pictures.map(p => svgNode('image', { href: mediaUrl(p.media), x: p.x * 72, y: p.y * 72, width: p.w * 72, height: p.h * 72, ...moves(p) })),
+    ...texts.map(t => svgNode('text', { x: (t.x + (t.align === 'center' ? t.w / 2 : 0)) * 72, y: t.y * 72 + t.size * .92, 'font-size': t.size, 'font-weight': t.bold ? 700 : 400, 'font-family': 'Arial, sans-serif', 'text-anchor': t.align === 'center' ? 'middle' : 'start', fill: t.color ?? ink, ...(t.color && { 'data-count': '' }), ...moves(t) }, t.text)));
+  if (roads) svg.roads = roads; // The show moves things along these.
   return svg;
 }
 // Drawn in points, so text matches the size used in the exported files.
@@ -286,7 +321,8 @@ function chartSvg(item, data, colors) {
   const add = (tag, attributes, text) => { const node = svgNode(tag, attributes, text); svg.append(node); return node; };
   const label = (text, x, y, size, anchor = 'middle', weight = 400) => add('text', { x, y, 'font-size': size, 'text-anchor': anchor, 'font-weight': weight, 'font-family': 'Arial, sans-serif', fill: colors.ink }, text);
   if (data.bridge) return bridgeSvg(item, data, colors, svg, add, label);
-  const count = data.labels.length, across = item.kind === 'bar', line = item.kind === 'line', valued = count * data.series.length <= 12;
+  if (['people', 'number', 'road'].includes(item.kind)) return drawnSvg(item, project);
+  const lit = i => data.mark < 0 || i === data.mark, count = data.labels.length, across = item.kind === 'bar', line = item.kind === 'line', valued = count * data.series.length <= 12;
   const all = data.series.flatMap(s => s.values).filter(v => v !== null);
   const rough = Math.max(0, ...all) - Math.min(0, ...all) || 1, power = 10 ** Math.floor(Math.log10(rough / 4));
   const gap = [1, 2, 5, 10].find(n => n * power * 4 >= rough) * power;
@@ -306,28 +342,27 @@ function chartSvg(item, data, colors) {
   data.labels.forEach((text, i) => {
     if (i % every) return;
     const middle = (i + .5) * band;
-    across ? label(cut(text, Math.floor((left - 8) / 7.5)), box.x - 8, box.y + middle + 5, 14, 'end') : label(cut(text, Math.floor(band * every / 7.5)), box.x + middle, box.y + box.h + 19, 14);
+    const strong = i === data.mark ? 700 : 400;
+    across ? label(cut(text, Math.floor((left - 8) / 7.5)), box.x - 8, box.y + middle + 5, 14, 'end', strong) : label(cut(text, Math.floor(band * every / 7.5)), box.x + middle, box.y + box.h + 19, 14, 'middle', strong);
   });
   data.series.forEach((s, k) => {
-    const color = colors.series[k];
-    let path = '';
+    const color = chartColors(colors, data)[k];
     s.values.forEach((value, i) => {
       if (value === null) return;
       const start = (i + .5) * band + (k - n / 2) * thick, zero = spot(0), at = spot(value);
       let mark, x, y;
       if (line) {
         x = box.x + (i + .5) * band; y = at;
-        path += (path && s.values[i - 1] != null ? 'L' : 'M') + x + ' ' + y;
-        mark = add('circle', { cx: x, cy: y, r: 4.5, fill: color });
+        if (s.values[i - 1] != null) svg.prepend(svgNode('path', { d: 'M' + (x - band) + ' ' + spot(s.values[i - 1]) + 'L' + x + ' ' + y, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linecap': 'round', 'data-row': i }));
+        mark = add('circle', { cx: x, cy: y, r: 4.5, fill: color, 'data-row': i });
       } else {
         mark = add('rect', { ...(across ? { x: Math.min(zero, at), y: box.y + start + .75, width: Math.abs(at - zero), height: Math.max(.5, thick - 1.5) }
-          : { x: box.x + start + .75, y: Math.min(zero, at), width: Math.max(.5, thick - 1.5), height: Math.abs(at - zero) }), fill: color });
+          : { x: box.x + start + .75, y: Math.min(zero, at), width: Math.max(.5, thick - 1.5), height: Math.abs(at - zero) }), fill: data.mark < 0 ? color : lit(i) ? colors.accent : colors.mute, 'data-row': i, 'data-grow': across ? value < 0 ? 'left' : 'right' : value < 0 ? 'down' : 'up' });
         x = across ? at : box.x + start + thick / 2; y = across ? box.y + start + thick / 2 : at;
       }
       mark.append(svgNode('title', {}, data.labels[i] + ', ' + s.name + ': ' + show(value)));
-      if (valued) across ? label(show(value), x + (value < 0 ? -5 : 5), y + 5, 14, value < 0 ? 'end' : 'start') : label(show(value), x, y + (value < 0 && !line ? 16 : -8), 14);
+      if (valued) (across ? label(show(value), x + (value < 0 ? -5 : 5), y + 5, 14, value < 0 ? 'end' : 'start', i === data.mark ? 700 : 400) : label(show(value), x, y + (value < 0 && !line ? 16 : -8), 14, 'middle', i === data.mark ? 700 : 400)).dataset.row = i;
     });
-    if (path) svg.insertBefore(svgNode('path', { d: path, fill: 'none', stroke: color, 'stroke-width': 2 }), svg.firstChild);
     if (legend) {
       const x = w / 2 + (k - n / 2) * Math.min(170, w / n);
       add('rect', { x, y: h - 18, width: 11, height: 11, fill: color });
@@ -353,15 +388,18 @@ function drawItem(item, playing = false, deck = project) {
     const color = colors[item.color], box = item.effect === 'box';
     node.textContent = item.text;
     Object.assign(node.style, { fontSize: pt(item.size), fontFamily: `"${item.font}", ${item.font === 'Arial' ? 'sans-serif' : 'serif'}`,
-      fontWeight: item.bold ? 700 : 400, fontStyle: item.italic ? 'italic' : 'normal', textAlign: item.align, color: box || item.effect === 'outline' ? colors.bg : color });
+      fontWeight: item.bold ? 700 : 400, fontStyle: item.italic ? 'italic' : 'normal', textAlign: item.align, color: box ? onBox(colors, item) : item.effect === 'outline' ? colors.bg : color });
     if (box) { node.style.background = color; node.classList.add('boxed'); }
     if (item.effect === 'glow') node.style.textShadow = `0 0 ${pt(14)} ${color}99`;
     if (item.effect === 'outline') node.style.webkitTextStroke = pt(1.5) + ' ' + color;
+  } else if (item.type === 'art') {
+    if (item.kind !== 'block') node.classList.add(item.w > item.h ? 'wide' : 'tall');
+    node.append(drawnSvg(item, deck));
   } else if (item.type === 'chart' || item.type === 'table') {
     const data = item.type === 'chart' ? chartData(deck, item) : slideTable(deck, item);
     node.style.color = colors.ink;
-    if (!data) { node.classList.add('empty'); node.textContent = item.kind === 'bridge' ? 'This chart needs a starting figure, the changes and an ending figure' : 'Choose a table and columns'; }
-    else if (item.type === 'chart') node.append(chartSvg(item, data, colors));
+    if (!data) { node.classList.add('empty'); node.textContent = item.kind === 'bridge' ? 'This chart needs a starting figure, the changes and an ending figure' : item.kind === 'people' ? 'Dots need whole numbers and up to 12 rows' : item.kind === 'road' ? 'Things that move need up to ' + ROAD_ROWS + ' rows' : 'Choose a table and columns'; }
+    else if (item.type === 'chart') node.append(['people', 'number', 'road'].includes(item.kind) ? drawnSvg(item, deck) : chartSvg(item, data, colors));
     else {
       const grid = document.createElement('table');
       grid.style.fontSize = pt(14);
@@ -394,6 +432,9 @@ function drawItem(item, playing = false, deck = project) {
   }
   return node;
 }
+// The largest words on a slide, so the slide list says more than a number to a screen reader.
+const titleOf = slide => { const first = slide.items.filter(it => it.type === 'text' && it.text.trim()).sort((a, b) => b.size - a.size)[0]; return first ? ': ' + first.text.replace(/\s+/g, ' ').trim().slice(0, 80) : ''; };
+const bare = slides => JSON.stringify(slides, (key, value) => key === 'id' ? undefined : value), untouched = () => bare(project.slides) === bare(sampleProject().slides);
 const drawSlideAt = (index, playing) => drawSlide(project.slides[index], playing);
 function drawSlide(slide, playing = false, deck = project) {
   const node = document.createElement('div');
@@ -435,7 +476,23 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   function menu(label, name, ...items) {
     const summary = iconed(element('summary', 'action', label), name), list = element('div', 'menu-list', ...items);
     list.addEventListener('click', event => { if (event.target.closest('button')) closeMenus(); });
-    return element('details', 'menu', summary, list);
+    const node = element('details', 'menu', summary, list);
+    node.addEventListener('toggle', () => keepOnScreen(list));
+    return node;
+  }
+  // A menu near an edge opens upward or moves in, so all of it can be reached.
+  function keepOnScreen(list) {
+    list.classList.remove('up'); list.style.translate = '';
+    const box = list.getBoundingClientRect();
+    if (!box.width) return;
+    if (box.bottom > innerHeight && list.closest('.quick') && list.parentNode.getBoundingClientRect().top > box.height) list.classList.add('up');
+    list.style.translate = Math.max(8 - box.left, Math.min(0, document.documentElement.clientWidth - 8 - box.right)) + 'px';
+  }
+  // A menu with drawings in it is filled when it opens, so a long deck stays quick to edit.
+  function lateMenu(label, name, fill) {
+    const node = menu(label, name), list = node.lastChild;
+    node.ontoggle = () => { list.replaceChildren(...(node.open ? fill() : [])); keepOnScreen(list); };
+    return node;
   }
   function travel(back) {
     if (!(back ? past : ahead).length) return;
@@ -449,6 +506,9 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       else if (given && !back && same(t, given)) { link.seen = link.read; link.state = 'same'; storeLinks(); }
     }
     lastEdit = null; touched();
+    // Show the slide that changed, or the change would go unseen.
+    const at = project.slides.findIndex((s, i) => s !== from.slides[i]);
+    if (at >= 0 && project.slides[slideAt] === from.slides[slideAt]) slideAt = at;
     slideAt = Math.min(slideAt, project.slides.length - 1);
     if (!slide().items.some(x => x.id === chosen)) chosen = null;
     tableAt = Math.max(0, Math.min(tableAt, project.tables.length - 1));
@@ -458,21 +518,23 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   const changed = () => { undo.disabled = !past.length; redo.disabled = !ahead.length; };
   changed();
   shortcut = event => {
+    if (!top.isConnected || document.querySelector('dialog[open]')) return;
+    const typing = event.target.closest?.('textarea,input:not([type=checkbox],[type=file])'), slides = document.querySelector('.stage');
+    // Text that is marked on the page is copied as usual.
+    if (!event.key) { if (slides && !typing && (event.type === 'paste' || getSelection().isCollapsed)) attempt(() => keysHere[event.type === 'cut' ? 'copy' : event.type](event))(); return; }
+    // F5 loads the page again in a browser, so there it needs Ctrl. In the installed app it starts the show.
+    const command = event.ctrlKey || event.metaKey, app = matchMedia('(display-mode: standalone),(display-mode: window-controls-overlay)').matches;
+    if (event.key === 'F5' && !event.altKey && (command || app)) { event.preventDefault(); if (!event.repeat) present((command ? !event.shiftKey : event.shiftKey) ? slideAt : 0); return; }
     const key = event.key.toLowerCase(), back = key === 'z' && !event.shiftKey;
+    if (command && !event.altKey && !event.shiftKey && slides && !typing && ['m', 'd', 'b', 'i'].includes(key)) { event.preventDefault(); if (!event.repeat) attempt(keysHere[key])(); return; }
     // Inside a text field the browser's own undo is what people expect.
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || !(key === 'z' || key === 'y') || !top.isConnected || document.querySelector('dialog[open]') || event.target.matches?.('textarea,input:not([type=checkbox],[type=file])')) return;
+    if (!command || event.altKey || !(key === 'z' || key === 'y') || typing) return;
     event.preventDefault();
     attempt(() => travel(back))();
   };
   const replacing = 'This replaces the presentation that is open now. Save it first if you want to keep it. Continue?';
   const saveFile = () => download(fileName('.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
-  // Two boxes for a new password. The key is made once, so saving later does not ask again.
-  function newPassword() {
-    const [first, again] = [0, 1].map(() => Object.assign(element('input', 'action'), { type: 'password', autocomplete: 'new-password', spellcheck: false }));
-    const boxes = element('div', 'locks', element('div', 'pair', field('Password', first), field('The same password again', again)),
-      text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. If you forget the password, the file cannot be opened by anyone.', 'hint'));
-    return { boxes, first, key: async () => { if (first.value !== again.value) throw new Error('The two passwords are not the same.'); return keyFor(first.value); } };
-  }
+  const newPassword = () => passwordBoxes({ element, text });
   const saveLocked = () => {
     const secret = newPassword();
     ask('Save a locked project', 'Save locked project', async () => {
@@ -490,11 +552,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     if (!parts && file.size > MAX_PROJECT) throw new Error('This project file is too large.');
     if (!parts) return use(openProject(words));
     if (known && sameSalt(known.salt, parts.salt)) { const open = await unlockWith(known, parts).catch(() => null); if (open !== null) return use(openProject(open), known); }
-    const secret = Object.assign(element('input', 'action'), { type: 'password', autocomplete: 'off', spellcheck: false });
+    const secret = passwordBox(element, 'off');
     ask('This presentation is locked', 'Open', async () => {
       const lock = await keyFor(secret.value, parts.salt);
       use(openProject(await unlockWith(lock, parts)), lock);
-    }, field('Password of ' + file.name, secret));
+    }, field('Password of ' + file.name, secret), showBox(element, secret));
   }
   const kinds = [{ description: 'Open Knots presentation', accept: { 'application/json': ['.json'] } }];
   // Closing the file window is a choice, not an error.
@@ -521,13 +583,14 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     redraw();
   }
   // Brings in a changed file. A column that a chart needs and cannot find goes to the form, where it can be matched.
-  async function pull(name) {
+  async function pull(name, quiet) {
     const at = project.tables.findIndex(t => t.name === name), t = project.tables[at], link = links[t.link];
     const file = await link.handle.getFile(), tables = await readTables(file);
     const next = tables.find(x => x.name === link.sheet) ?? (link.only && tables.length === 1 ? tables[0] : null);
     const done = () => { link.seen = link.read = file.lastModified; link.given = next; link.state = 'same'; storeLinks(); };
     if (!next) throw new Error('The sheet “' + link.sheet + '” is no longer in ' + file.name + '.');
     if (same(t, next)) { done(); announce(); return; }
+    if (quiet && (!next.rows.length || lostColumns(project, name, next).length)) throw new Error(file.name + ' no longer has the columns this presentation needs. The last figures stay on the screen.');
     tableAt = at;
     if (!next.rows.length || lostColumns(project, name, next).length) return replaceForm([next], done);
     edit(replaceTable(project, name, next));
@@ -537,7 +600,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   // A workbook does not keep empty rows, so they are not a difference.
   const same = (a, b) => { const [x, y] = [a, b].map(t => JSON.stringify([t.columns, t.rows.filter(row => row.some(v => v !== null))])); return x === y; };
   async function pullWorkbook() {
-    const target = out.xlsx, file = await target.handle.getFile(), tables = await readWorkbook(await file.arrayBuffer());
+    const target = out.xlsx, file = await target.handle.getFile(), tables = await readWorkbook(await file.arrayBuffer(), true);
     const names = sheetNames(project.tables);
     let next = project, count = 0;
     for (const [i, t] of project.tables.entries()) {
@@ -594,6 +657,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   // Drawn at three times its size, so it stays sharp on a projector.
   async function chartPicture(it) {
     const colors = palette(project.theme), svg = chartSvg(it, chartData(project, it), colors), w = it.w * 216, h = it.h * 216;
+    // A picture inside a picture cannot fetch anything, so it is written into it.
+    if (it.media) for (const x of svg.querySelectorAll('image')) x.setAttribute('href', 'data:' + project.media[it.media].type + ';base64,' + project.media[it.media].data);
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', w); svg.setAttribute('height', h);
     const image = new Image(), url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
     try {
@@ -655,9 +720,9 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         if (await link.handle.requestPermission({ mode: 'read' }) === 'granted') { link.state = 'same'; await lookForChanges(); announce(); }
       }));
     }
-    if (damaged) parts.push(element('span', 'warn', 'An earlier saved copy could not be opened. It was set aside, and new work is saved as usual.'),
-      button('Download the earlier copy', () => download('earlier-copy.open-knots.json', new Blob([saveProject(damaged)], { type: 'application/json' }))),
-      button('Delete the earlier copy', async () => { if (confirm('Delete the earlier copy from this browser? This cannot be undone.')) { await writeKey('damaged', null); damaged = null; announce(); } }));
+    if (damaged.length) parts.push(element('span', 'warn', 'An earlier saved copy could not be opened. It was set aside, and new work is saved as usual.'),
+      button('Download the earlier copy', () => damaged.forEach((copy, i) => download('earlier-copy' + (i ? '-' + (i + 1) : '') + '.open-knots.json', new Blob([written(copy)], { type: 'application/json' })))),
+      button('Delete the earlier copy', async () => { if (confirm('Delete the earlier copy from this browser? This cannot be undone.')) { await writeKey('damaged', null); damaged = []; announce(); } }));
     keepPlace(() => { connections.replaceChildren(...connectionList()); saving.replaceChildren(...parts); });
   };
   const title = named(element('input', 'deck-title'), 'Presentation title');
@@ -679,29 +744,10 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     element('div', 'bar-start', menu('File', 'file-text',
       iconed(button('New presentation', () => { if (confirm(replacing)) { replaceProject(sampleProject()); redraw(); } }), 'file-plus-2'),
       openFile, openPowerPoint, iconed(button('Save project', saveFile), 'save'), iconed(button('Save locked project', saveLocked), 'save')), title), steps,
-    element('div', 'bar-end', undo, redo, iconed(action('Present', present, true), 'play')));
+    element('div', 'bar-end', undo, redo, iconed(action('Present', () => present(), true), 'play')));
 
   const saveCopy = () => download(fileName('-before-' + new Date().toLocaleDateString('en-CA') + '.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
-  // A small form over the page. Errors appear inside it, because the page behind cannot be read.
-  function ask(title, label, submit, ...content) {
-    const dialog = element('dialog', 'ask'), form = element('form', 'panel-body builder'), alert = element('p', 'callout error');
-    alert.setAttribute('role', 'alert'); alert.hidden = true;
-    const say = message => { alert.textContent = message; alert.hidden = !message; };
-    const send = element('button', 'action primary', label);
-    form.noValidate = true;
-    form.append(element('h2', '', title), ...content, alert, toolbar(send, action('Cancel', () => dialog.close())));
-    form.onsubmit = async event => {
-      event.preventDefault();
-      send.disabled = true;
-      try { say(''); if (await submit() !== false) dialog.close(); } catch (error) { say(error.message || 'That did not work. Try again.'); } finally { send.disabled = false; }
-    };
-    dialog.setAttribute('aria-label', title);
-    dialog.append(form);
-    dialog.onclose = () => dialog.remove();
-    document.body.append(dialog);
-    dialog.showModal();
-    return { form, send, say };
-  }
+  const ask = (...parts) => askOver({ element, action, toolbar }, ...parts);
   const keepBox = checked => { const box = check('Download a copy of the presentation as it is now', () => {}); box.firstChild.checked = checked; return { box, get on() { return box.firstChild.checked; } }; };
 
   function membershipForm(name) {
@@ -768,7 +814,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       review();
     })), found, keep.box);
     paste.oninput = () => {
-      try { tables = paste.value.trim() ? [makeTable('New figures', parseDelimited(paste.value))] : []; at = 0; form.say(''); } catch (error) { tables = []; form.say(error.message); }
+      try { tables = paste.value.trim() ? [figured(makeTable('New figures', parseDelimited(paste.value)))] : []; at = 0; form.say(''); } catch (error) { tables = []; form.say(error.message); }
       review();
     };
     review();
@@ -785,47 +831,32 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   }
   async function readTables(file) {
     if (file.size > 10e6) throw new Error('Data files can be up to 10 MB.');
-    if (!/\.(csv|tsv|txt)$/i.test(file.name)) return readWorkbook(await file.arrayBuffer());
-    return [makeTable(file.name.replace(/\.[^.]+$/, ''), parseDelimited(await utf8(file, 'Save this file as “CSV UTF-8” and open it again.')))];
+    if (!/\.(csv|tsv|txt)$/i.test(file.name)) { const tables = await readWorkbook(await file.arrayBuffer()); return Object.assign(tables.map(figured), { notes: tables.notes }); }
+    return [figured(makeTable(file.name.replace(/\.[^.]+$/, ''), parseDelimited(await utf8(file, 'Save this file as “CSV UTF-8” and open it again.'))))];
   }
   async function utf8(file, advice) {
     try { return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); } catch { throw new Error(advice); }
   }
 
-  function present() {
+  // What the show may do with figures: take one that was typed there, or bring in a connected file that changed.
+  const LIVE = {
+    linked: () => project.tables.some(t => links[t.link]),
+    set(name, column, row, value) {
+      if (!Number.isFinite(value)) throw new Error('Type a number.');
+      const t = project.tables.find(x => x.name === name), at = t.columns.indexOf(column);
+      edit(replaceTable(project, name, { ...t, rows: t.rows.map((r, i) => i === row ? r.with(at, value) : r) }), 'live' + name + row);
+      redraw(); return finished(project);
+    },
+    async follow() {
+      await lookForChanges();
+      const news = project.tables.filter(t => links[t.link]?.state === 'changed').map(t => t.name), before = project.tables;
+      for (const name of news) await pull(name, true);
+      return project.tables === before ? null : finished(project);
+    },
+  };
+  function present(from = slideAt) {
     closeMenus();
-    const dialog = element('dialog', 'theater'), screen = element('div', 'projection-slide'), counter = element('span');
-    const cover = element('div', 'cover');
-    let index = slideAt;
-    cover.hidden = true;
-    counter.setAttribute('aria-live', 'polite');
-    const paint = () => { screen.replaceChildren(drawSlideAt(index, true)); counter.textContent = (index + 1) + ' / ' + project.slides.length; };
-    function go(act) {
-      if (act === 'black' || act === 'white') {
-        cover.hidden = !cover.hidden && cover.dataset.shade === act;
-        cover.dataset.shade = act;
-        return;
-      }
-      cover.hidden = true;
-      const next = stepIndex(index, act, project.slides.length);
-      if (next !== index) { index = next; paint(); }
-    }
-    dialog.onkeydown = event => {
-      const act = keyAction(event);
-      if (act) { event.preventDefault(); go(act); }
-    };
-    const player = element('div', 'player', screen, cover, toolbar(action('← Previous', () => go('previous')), counter, action('Next →', () => go('next')), action('Exit', () => dialog.close())));
-    player.tabIndex = -1;
-    // After a mouse click the keys go back to the show, so Space moves on instead of pressing that button again.
-    player.addEventListener('click', event => { if (event.detail && !event.target.closest('video')) player.focus(); });
-    dialog.setAttribute('aria-label', 'Presentation');
-    dialog.append(player);
-    dialog.onclose = () => { dialog.remove(); top.querySelector('.primary')?.focus(); };
-    document.body.append(dialog);
-    dialog.showModal();
-    player.focus();
-    player.requestFullscreen?.().catch(() => {});
-    paint();
+    startShow({ project: finished(project), draw: s => drawSlide(s, true), from, live: LIVE, element, action, toolbar, status, closed: () => top.querySelector('.primary')?.focus() });
   }
 
   function dataStep() {
@@ -834,7 +865,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const sources = card(element('h2', '', 'Add a table'),
       text('Use synthetic or already public figures. Files stay on this device.', 'callout'),
       field('Paste cells', paste),
-      toolbar(button('Add pasted table', () => { addTables([makeTable('Pasted table', parseDelimited(paste.value))]); redraw(); }, true),
+      toolbar(button('Add pasted table', () => { addTables([figured(makeTable('Pasted table', parseDelimited(paste.value)))]); redraw(); }, true),
         pickFile('Open CSV or Excel', '.csv,.tsv,.txt,.xlsx', async file => {
           const tables = await readTables(file);
           addTables(tables); redraw(); status(tables.notes ?? '');
@@ -861,7 +892,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       tool('Filter', 'Makes a new table with only the matching rows.', filterBy.node, filterHow.node, field('Value', filterTo),
         button('Keep matching rows', () => { addTables([{ ...filterRows(table(), filterBy.value, filterHow.value, filterTo.value), name: t.name + ' filtered' }]); redraw(); })),
       tool('Group and total', 'Makes a new table with one total for each group.', groupBy.node, groupHow.node, groupOf.node,
-        button('Make totals', () => { addTables([{ ...groupRows(table(), groupBy.value, groupHow.value, groupOf.value), name: t.name + ' totals' }]); redraw(); })),
+        button('Make totals', () => { const left = groupHow.value === 'count' ? 0 : notNumbers(table(), groupOf.value); addTables([{ ...groupRows(table(), groupBy.value, groupHow.value, groupOf.value), name: t.name + ' totals' }]); redraw();
+          if (left) status(left + (left === 1 ? ' cell in “' : ' cells in “') + groupOf.value + '” ' + (left === 1 ? 'is not a number and was' : 'are not numbers and were') + ' left out of the totals. Type figures without words or signs, for example 1200.', true); })),
       tool('Columns into rows', 'Makes a new table with one figure per row. Power BI and pivot tables work best with this shape.', stack.node,
         button('Turn columns into rows', () => { addTables([{ ...columnsToRows(table(), stack.value), name: t.name + ' rows' }]); redraw(); })));
 
@@ -893,8 +925,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         const input = named(element('input', typeof value === 'number' ? 'right' : ''), t.columns[i] + ', row ' + (r + 1));
         input.value = value ?? ''; input.maxLength = MAX_CELL;
         input.onchange = () => {
-          setTable({ ...table(), rows: table().rows.map((old, j) => j === r ? old.with(i, cellValue(input.value)) : old) }, 'cell' + tableAt + '-' + r + '-' + i);
-          input.className = typeof cellValue(input.value) === 'number' ? 'right' : '';
+          // 25% typed under a column of percentages is one more figure there.
+          const typed = cellValue(t.columns[i].includes('%') ? input.value.replace(/^\s*(-?[\d.,]+)\s*%\s*$/, '$1') : input.value);
+          setTable({ ...table(), rows: table().rows.map((old, j) => j === r ? old.with(i, typed) : old) });
+          input.value = typed ?? '';
+          input.className = typeof typed === 'number' ? 'right' : '';
           changed();
         };
         line.append(element('td', '', input));
@@ -928,31 +963,59 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         button('Disconnect file', () => { delete links[t.link]; storeLinks(); redraw(); }))] : []),
       element('div', 'table-wrap', grid),
       toolbar(iconed(button('Copy table', () => { const { html, text: plain } = toClipboard(table());
-        return copy({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) }, 'Table'); }), 'copy'), iconed(action('Replace with new figures', () => replaceForm(), true), 'sheet'), ...(membershipValues(t) ? [action('Edit membership figures', () => membershipForm(table().name))] : []), addRow, addColumn, action('Delete table', () => { edit({ tables: project.tables.filter((_, i) => i !== tableAt) }); tableAt = 0; redraw(); }),
+        return copy({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) }, 'Table'); }), 'copy'), iconed(button('Make slides from this table', () => {
+          const made = deckFrom(project, table());
+          if (!made.length) throw new Error('This table has no figures to draw yet.');
+          if (project.slides.length + made.length > 200) throw new Error('A presentation can have up to 200 slides.');
+          // The sample is replaced. Slides that someone worked on stay, and the new ones follow them.
+          const at = untouched() ? 0 : project.slides.length;
+          edit({ slides: [...project.slides.slice(0, at), ...made], ...(!at && { title: table().name }) });
+          step = 'slides'; slideAt = at; chosen = null; redraw();
+          status(made.length + ' slides made from ' + table().name + '. Undo takes them back.');
+        }, true), 'presentation'), iconed(action('Replace with new figures', () => replaceForm()), 'sheet'), ...(membershipValues(t) ? [action('Edit membership figures', () => membershipForm(table().name))] : []), addRow, addColumn, action('Delete table', () => { edit({ tables: project.tables.filter((_, i) => i !== tableAt) }); tableAt = 0; redraw(); }),
         ...(pages > 1 ? [previous, text('Rows ' + (pageAt * PAGE + 1) + ' to ' + Math.min(t.rows.length, (pageAt + 1) * PAGE) + ' of ' + t.rows.length, 'hint'), next] : []))))];
   }
 
   function slidesStep() {
     const stage = element('div', 'stage'), film = element('div', 'slides-strip'), panel = element('aside', 'builder-panel');
+    const quick = element('div', 'quick');
     panel.setAttribute('aria-label', 'Properties'); stage.tabIndex = -1;
+    quick.setAttribute('role', 'toolbar'); quick.setAttribute('aria-label', 'Tools for what you chose');
+    const small = () => matchMedia('(max-width:760px)').matches;
+    const showSheet = open => { sheet = open; panel.classList.toggle('open', open); quick.hidden = open || !item(); if (open && matchMedia('(max-width:1080px)').matches) stage.scrollIntoView({ block: 'start' }); };
     const item = () => slide().items.find(x => x.id === chosen);
     const thumb = i => { const shot = element('span', 'thumb', drawSlideAt(i)); shot.setAttribute('aria-hidden', 'true'); shot.inert = true; return shot; };
     function paint() {
       const focused = stage.contains(document.activeElement);
-      const drawn = drawSlideAt(slideAt);
+      const drawn = drawSlideAt(slideAt), waits = clicks(project, slide());
       for (const node of drawn.children) {
         const it = slide().items.find(x => x.id === node.dataset.id);
         node.tabIndex = 0; node.setAttribute('role', 'button');
         node.setAttribute('aria-label', it.type + ': ' + describe(project, it).slice(0, 200));
         node.setAttribute('aria-pressed', String(it.id === chosen));
+        if (isSample(it)) node.classList.add('sample');
         if (it.id === chosen) node.append(element('i', 'grip'));
+        // The number of the click that brings it on, as other presentation programs show it.
+        const turn = waits.findIndex(c => c.id === it.id) + 1;
+        if (turn) { const badge = element('i', 'click-badge', String(turn)); badge.setAttribute('aria-hidden', 'true'); node.append(badge); node.setAttribute('aria-label', node.getAttribute('aria-label') + ', comes on click ' + turn); }
       }
       stage.replaceChildren(drawn);
       film.children[slideAt]?.querySelector('.thumb').replaceWith(thumb(slideAt));
       if (focused) stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
-      changed();
+      changed(); follow();
+    }
+    // The tools stand above or below what is chosen, where they cover the fewest other words and figures. On a phone they stay at the foot of the screen.
+    function follow() {
+      const it = item();
+      if (!it || !quick.offsetWidth) return;
+      const scale = stage.clientWidth / WIDTH, high = quick.offsetHeight, left = limit((it.x + it.w / 2) * scale - quick.offsetWidth / 2, 0, Math.max(0, stage.clientWidth - quick.offsetWidth));
+      const covers = top => slide().items.filter(x => x !== it && x.type !== 'art' && x.y * scale < top + high && (x.y + x.h) * scale > top && x.x * scale < left + quick.offsetWidth && (x.x + x.w) * scale > left).length;
+      const spots = [it.y * scale - high - 12, (it.y + it.h) * scale + 14].filter(top => top > -high && top < stage.clientHeight + 16);
+      quick.style.top = (spots.sort((a, b) => covers(a) - covers(b))[0] ?? 8) + 'px';
+      quick.style.left = left + 'px';
     }
     const choose = id => { if (chosen !== id) { chosen = id; lastEdit = null; inspect(); } paint(); };
+    const refresh = () => { paint(); keepPlace(inspect); follow(); };
     const ratio = it => it.type === 'image' || it.type === 'video' ? it.h / it.w : 0;
     const limit = (v, low, high) => Math.min(high, Math.max(low, v));
     const placed = (it, x, y) => ({ x: limit(x, .3 - it.w, WIDTH - .3), y: limit(y, .3 - it.h, HEIGHT - .3) });
@@ -968,18 +1031,57 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       if (y) draw('across', 'top', y, HEIGHT);
     }
     const sized = (it, w, h) => { const wide = limit(w, .4, ratio(it) ? Math.min(WIDTH, HEIGHT / ratio(it)) * 1.5 : WIDTH * 1.5); return { w: wide, h: ratio(it) ? wide * ratio(it) : limit(h, .3, HEIGHT * 1.5) }; };
+    // Words are typed where they stand. A phone uses the larger box in the properties, because a slide that small cannot be read while typing.
+    function write() {
+      const it = item(), node = stage.querySelector('[aria-pressed=true]');
+      const before = it?.text;
+      if (it?.type !== 'text' || !node) return;
+      if (small()) { showSheet(true); panel.querySelector('textarea').focus(); return; }
+      const box = named(element('textarea', 'writing'), 'Words on the slide'), grow = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px'; };
+      box.value = it.text; box.maxLength = 5000; box.rows = 1;
+      node.replaceChildren(box);
+      for (const name of ['role', 'tabindex', 'aria-pressed', 'aria-label']) node.removeAttribute(name);
+      quick.hidden = true;
+      box.oninput = () => { setItem(it.id, { text: box.value }, 'text' + it.id); const words = panel.querySelector('textarea'); if (words) words.value = box.value; grow(); changed(); };
+      let done = false;
+      const finish = back => {
+        if (done) return;
+        done = true;
+        const now = item();
+        if (now?.id === it.id) {
+          if (!now.text.trim()) { remove(); return; }
+          // Room is measured from the box as it was, so words that grew do not hide what they now cover.
+          fitWords(now, now.text === before ? {} : { size: sizeFor(slide().items, now) }, 'text' + it.id);
+          quick.hidden = sheet;
+        }
+        paint();
+        if (back) stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+      };
+      box.onblur = () => finish(false);
+      box.onkeydown = event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); finish(true); } };
+      box.focus({ preventScroll: true }); grow();
+      if (Object.values(TEXT_STYLES).some(style => style.text === it.text)) box.select();
+    }
+    // A text box grows with its words, so what stands under it is easy to choose.
+    const fitWords = (it, next, key) => { const now = { ...it, ...next }, high = tall(now.text, now.size, now.w, now.bold); setItem(it.id, { ...next, h: Number.isFinite(high) ? Math.max(now.h, high) : now.h }, key); };
     stage.onpointerdown = event => {
+      if (event.target.matches('.writing')) return;
+      if (sketch && event.target.closest('.road-pad')) return sketch(event);
+      if (sketch) { sketch = null; paint(); }
       const node = event.target.closest('.piece');
       if (!node) { chosen = null; inspect(); paint(); return; }
       event.preventDefault();
-      const grip = event.target.className === 'grip', start = slide().items.find(x => x.id === node.dataset.id);
+      const grip = event.target.className === 'grip', start = slide().items.find(x => x.id === node.dataset.id), again = chosen === start.id, row = again && event.target.dataset.row;
+      // Something that covers the whole slide is a background, and a slip of the hand must not move it.
+      const still = !grip && start.x <= 0 && start.y <= 0 && start.x + start.w > WIDTH - .01 && start.y + start.h > HEIGHT - .01, slack = event.pointerType === 'mouse' ? 4 : 8;
       choose(start.id);
       stage.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
       stage.setPointerCapture(event.pointerId);
       const scale = WIDTH / stage.clientWidth, key = 'drag' + event.timeStamp;
       stage.onpointermove = moveEvent => {
         const dx = (moveEvent.clientX - event.clientX) * scale, dy = (moveEvent.clientY - event.clientY) * scale;
-        if (Math.hypot(dx, dy) < .04 && lastEdit !== key) return;
+        if (still || (lastEdit !== key && Math.hypot(moveEvent.clientX - event.clientX, moveEvent.clientY - event.clientY) < slack)) return;
+        quick.hidden = true;
         if (grip) setItem(start.id, sized(start, start.w + dx, start.h + dy), key);
         else {
           const x = snap(start.x + dx, start.w, WIDTH), y = snap(start.y + dy, start.h, HEIGHT);
@@ -988,12 +1090,22 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         }
         place(stage.querySelector('[aria-pressed=true]'), item());
       };
-      stage.onpointerup = stage.onpointercancel = () => { stage.onpointermove = stage.onpointerup = stage.onpointercancel = null; if (lastEdit === key) { paint(); inspect(); } };
+      stage.onpointerup = stage.onpointercancel = end => {
+        stage.onpointermove = stage.onpointerup = stage.onpointercancel = null;
+        if (lastEdit === key) { inspect(); paint(); }
+        else if (end.type === 'pointerup' && again && !grip) {
+          // A second tap opens the words, or brings one bar forward.
+          if (start.type === 'text') write();
+          else if (row && markable(chartData(project, start))) highlight(chartData(project, start).labels[row]);
+        }
+      };
     };
+    const highlight = label => { setItem(chosen, { mark: item().mark === label ? undefined : label }, 'mark' + chosen); refresh(); };
     stage.addEventListener('focusin', event => { const node = event.target.closest('.piece'); if (node && node.dataset.id !== chosen) choose(node.dataset.id); });
     stage.onkeydown = event => {
       const it = item(), step = { ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1] }[event.key];
       if (!it) return;
+      if (event.key === 'Enter' && it.type === 'text') { event.preventDefault(); write(); return; }
       if (step) {
         event.preventDefault();
         setItem(it.id, event.shiftKey ? sized(it, it.w + step[0] + (ratio(it) ? step[1] : 0), it.h + step[1]) : placed(it, it.x + step[0], it.y + step[1]), 'keys' + it.id);
@@ -1004,13 +1116,15 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const add = (next, media) => {
       if (slide().items.length >= MAX_ITEMS) throw new Error('A slide can hold up to ' + MAX_ITEMS + ' things. Use another slide.');
       edit({ ...(media && { media: { ...project.media, ...media } }), slides: project.slides.with(slideAt, { ...slide(), items: [...slide().items, next] }) });
-      chosen = next.id; redraw('.stage [aria-pressed=true]');
+      chosen = next.id; typeNow = next.type === 'text' && !sheet; redraw('.stage [aria-pressed=true]');
     };
+    const roomFor = media => { if ([media, ...inUse()].reduce((sum, m) => sum + m.data.length * .75, 0) > MAX_MEDIA) throw new Error('Pictures and videos in one project can add up to 120 MB.'); };
     function addMedia(media, type) {
-      if ([media, ...inUse()].reduce((sum, m) => sum + m.data.length * .75, 0) > MAX_MEDIA) throw new Error('Pictures and videos in one project can add up to 120 MB.');
+      roomFor(media);
       const id = newId(), fit = Math.min(8 / media.w, 5 / media.h), w = media.w * fit, h = media.h * fit;
       add({ id: newId(), type, media: id, alt: '', x: (WIDTH - w) / 2, y: (HEIGHT - h) / 2, w, h }, { [id]: media });
     }
+    const again = it => add({ ...it, id: newId(), x: it.x + .3, y: it.y + .3 }), twice = () => again(item());
     const needTable = type => { if (!project.tables.length) throw new Error('Add a table in Data first.'); add(dataItem(type, table())); };
 
     // One control bound to one property. Typing redraws the slide and leaves the panel alone.
@@ -1018,17 +1132,26 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       const it = item();
       panel.replaceChildren();
       if (!it) {
-        const swatches = element('div', 'swatches', ...Object.keys(themes).map(name => {
-          const b = action(name, () => { edit({ theme: name }); redraw('.swatches [aria-pressed=true]'); }), { bg, accent, second } = palette(name);
-          const chip = element('span', 'chip', element('i'), element('i'));
-          chip.style.background = bg; chip.children[0].style.background = accent; chip.children[1].style.background = second;
-          b.prepend(chip);
+        const look = project.look ?? SIGNATURES[0], sample = kind => { const chip = element('span', 'chip', drawnSvg(artItem(kind, { x: 0, y: 0, w: 4.4, h: 1.5 }), project)); chip.style.background = palette(project.theme).bg; return chip; },
+          inks = theme => { const colors = palette(theme), chip = element('span', 'chip inked', element('b', '', 'Aa'), ...['accent', 'second'].map(key => { const dot = element('i'); dot.style.background = colors[key]; return dot; })); chip.style.background = colors.bg; chip.style.color = colors.ink; chip.setAttribute('aria-hidden', 'true'); return chip; };
+        const swatches = element('div', 'swatches', ...Object.keys(LOOKS).map(name => {
+          const b = action(name, () => { edit({ theme: name }); redraw('.swatches [aria-pressed=true]'); });
+          b.prepend(inks(name));
           b.setAttribute('aria-pressed', String(project.theme === name));
           return b;
         }));
-        panel.append(element('section', 'panel-body', element('h2', '', 'Presentation'), element('div', 'field', 'Color theme', swatches),
-          element('div', 'tips', element('strong', '', 'Editing'), element('ul', '', element('li', '', 'Click anything on the slide to change it.'),
-            element('li', '', 'Drag to move. Pull the corner to resize.'), element('li', '', 'Arrow keys move, Shift and arrow keys resize, Delete removes.')))));
+        // One drawing runs through the whole presentation, so changing it here changes it on every slide.
+        const drawings = element('div', 'swatches drawings', ...SIGNATURES.map(kind => {
+          const b = action(ARTS[kind], () => { edit({ look: kind, slides: project.slides.map(s => ({ ...s, items: s.items.map(x => x.type === 'art' && x.kind === look ? { ...x, kind } : x) })) }); redraw('.drawings [aria-pressed=true]'); });
+          b.prepend(sample(kind));
+          b.setAttribute('aria-pressed', String(look === kind));
+          return b;
+        }));
+        panel.append(element('section', 'panel-body', element('div', 'panel-head', element('h2', '', 'Design'), closing()), element('div', 'field', 'Colors', swatches), element('div', 'field', 'Drawing', drawings),
+          select('Movement in the show', [['', 'Smooth'], ['still', 'None']], project.motion ?? '', value => edit({ motion: value || undefined })),
+          element('div', 'tips', element('strong', '', 'Editing'), element('ul', '', element('li', '', 'Click anything on the slide and its tools appear beside it. Click words again to type.'),
+            element('li', '', 'Drag to move. Pull the corner to resize. Click a bar twice to highlight it.'), element('li', '', 'Ctrl+C, Ctrl+V and Ctrl+D copy. Ctrl+M adds a slide. On a Mac, use Command.'), element('li', '', 'Arrow keys move, Shift and arrow keys resize, Enter types, Delete removes.')))));
+        showSheet(sheet); quick.replaceChildren();
         return;
       }
       const bind = (key, value) => { setItem(it.id, { [key]: value }, key + it.id); paint(); };
@@ -1049,23 +1172,26 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         return row;
       };
       const pickOne = (label, key, options) => select(label, options, it[key], value => bind(key, value));
+      const colorsFor = key => {
+        const colors = palette(project.theme), row = element('div', 'inks', ...Object.entries(COLORS).map(([name, label]) => {
+          const b = named(action('', () => { bind(key, name); keepPlace(inspect); }), label + ' color');
+          b.style.background = colors[name]; b.title = label;
+          b.setAttribute('aria-pressed', String(it[key] === name));
+          return b;
+        }));
+        return row;
+      };
       const controls = [];
       if (it.type === 'text') {
         const size = element('input', 'action');
         size.type = 'number'; size.min = 8; size.max = 200; size.value = it.size;
         size.oninput = () => { if (size.value >= 8 && size.value <= 200) bind('size', Number(size.value)); };
-        const colors = palette(project.theme);
-        const inks = element('div', 'inks', ...Object.entries(COLORS).map(([key, label]) => {
-          const b = named(action('', () => { bind('color', key); [...inks.children].forEach(x => x.setAttribute('aria-pressed', String(x === b))); }), label + ' color');
-          b.style.background = colors[key]; b.title = label;
-          b.setAttribute('aria-pressed', String(it.color === key));
-          return b;
-        }));
+        const inks = colorsFor('color');
         controls.push(typed('Words', 'text', true),
           element('div', 'pair', pickOne('Font', 'font', FONTS.map(f => [f, f])), field('Size', size)),
           element('div', 'row', segment('bold', [[undefined, 'Bold', 'bold']]), segment('italic', [[undefined, 'Italic', 'italic']]),
             segment('align', [['left', 'Align left', 'align-left'], ['center', 'Align center', 'align-center'], ['right', 'Align right', 'align-right']])),
-          element('div', 'pair', element('div', 'field', 'Color', inks), pickOne('Effect', 'effect', Object.entries(EFFECTS))));
+          element('div', 'field', 'Color', inks), pickOne('Effect', 'effect', Object.entries(EFFECTS)));
       } else if (it.type === 'chart' || it.type === 'table') {
         controls.push(select('Table', project.tables.map(t => [t.name, t.name]), it.table, name => {
           const { table: next, label, values } = dataItem(it.type, project.tables.find(t => t.name === name));
@@ -1078,15 +1204,19 @@ export function builder({ element, action, text, toolbar, select, check, card, s
             const box = check(name, checked => {
               const now = item().values.filter(v => source.columns.includes(v)), values = checked ? [...now, name] : now.filter(v => v !== name);
               if (values.length > MAX_SERIES) { box.firstChild.checked = false; return status('A chart stays readable with up to three columns. Add a second chart for more.', true); }
-              bind('values', source.columns.filter(c => values.includes(c)));
+              bind('values', source.columns.filter(c => values.includes(c))); keepPlace(inspect);
             });
             box.firstChild.checked = it.values.includes(name);
             return box;
           });
-          controls.push(pickOne('Chart', 'kind', Object.entries(CHARTS)), pickOne('Labels', 'label', source.columns.map(c => [c, c])),
-            element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'),
+          const seen = chartData(project, it);
+          controls.push(select('Chart', Object.entries(CHARTS), it.kind, value => { bind('kind', value); keepPlace(inspect); }), ...(markable(seen) ? [select('Highlight', [['', 'Nothing'], ...marks(seen)], it.mark ?? '', value => { bind('mark', value || undefined); keepPlace(inspect); })] : []), pickOne('Labels', 'label', source.columns.map(c => [c, c])),
+            element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'), ...(it.kind === 'road' ? roadControls(it, bind, source) : []),
             iconed(button('Copy chart as a picture', () => { if (!chartData(project, item())) throw new Error('Choose a table and columns first.'); return copy({ 'image/png': chartPicture(item()) }, 'Chart'); }), 'copy'));
         }
+      } else if (it.type === 'art') {
+        controls.push(select('Drawing', Object.entries(ARTS), it.kind, value => { bind('kind', value); keepPlace(inspect); }), element('div', 'field', 'Color', colorsFor('color')));
+        if (it.kind !== 'block') controls.push(element('div', 'field', 'Color behind it', colorsFor('ground')));
       } else {
         controls.push(typed('Description for people who cannot see it', 'alt'));
         if (it.type === 'video') controls.push(text(it.captions ? 'Captions are on when you present.' : 'Add captions for people who cannot hear the video.', 'hint'),
@@ -1120,15 +1250,110 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         };
         return field(label, input);
       };
-      panel.append(element('section', 'panel-body', element('div', 'panel-head', element('h2', '', { text: 'Text', chart: 'Chart', table: 'Data table', image: 'Picture', video: 'Video' }[it.type]),
+      panel.append(element('section', 'panel-body', element('div', 'panel-head', element('h2', '', { text: 'Text', chart: 'Chart', table: 'Data table', image: 'Picture', video: 'Video', art: 'Drawing' }[it.type]),
         element('span', 'icons', iconButton('bring-to-front', 'Bring to front', () => shift(slide().items.length - 1)), iconButton('send-to-back', 'Send to back', () => shift(0)),
-          iconButton('copy', 'Duplicate', () => { const now = item(); add({ ...now, id: newId(), x: now.x + .3, y: now.y + .3 }); }), iconButton('trash-2', 'Delete', remove))), ...controls,
+          iconButton('copy', 'Duplicate', twice), iconButton('trash-2', 'Delete', remove), closing())), ...controls,
         element('details', 'tool', element('summary', '', 'Position and size'), element('div', 'pair', measure('Left (in)', 'x'), measure('Top (in)', 'y')),
           element('div', 'pair', measure('Width (in)', 'w'), measure('Height (in)', 'h')))));
+      quickTools(it, bind, colorsFor);
+    }
+
+    // What moves, along which road, and where the road ends.
+    function roadControls(it, bind, source) {
+      const { column, goals } = chartData(project, it) ? goalOf(chartData(project, it), it) : { goals: [] };
+      const full = field('The road ends at', Object.assign(element('input', 'action'), { type: 'number', min: 0, step: 'any', value: it.full ?? '', placeholder: String(goals[0] ?? ''), oninput: event => bind('full', Number(event.target.value) > 0 ? Number(event.target.value) : undefined) }));
+      return [element('h3', '', 'What moves'), select('Thing', [...Object.entries(THINGS), ...(it.media ? [['own', 'Your picture']] : [])], it.media ? 'own' : it.thing ?? 'walker', value => { if (value !== 'own') { setItem(it.id, { thing: value, media: undefined }); refresh(); } }),
+        pickFile('Use your own picture', 'image/png,image/jpeg,image/gif,image/webp', async file => { const media = await readImage(file), id = newId(); roomFor(media); if (item()?.id !== it.id) return; edit({ media: { ...project.media, [id]: media } }); setItem(it.id, { media: id }); refresh(); }),
+        select('Road', [...Object.entries(ROADS), ...(it.road && !ROADS[it.road] ? [['own', 'The road you drew']] : [])], it.road && !ROADS[it.road] ? 'own' : it.road ?? 'lanes', value => { if (value !== 'own') { bind('road', value); keepPlace(inspect); } }),
+        button('Draw the road with your finger', drawRoad),
+        select('Goal', [['', 'The same for all'], ...source.columns.filter((c, i) => !it.values.includes(c) && source.rows.some(row => typeof row[i] === 'number')).map(c => [c, 'Column: ' + c])], column ?? '', value => { bind('goal', value); keepPlace(inspect); }), ...(column ? [] : [full]),
+        text('Show each one with its own goal. It is about walking together, not about who wins.', 'hint')];
+    }
+    let sketch = null; // Set while someone draws a road on the slide.
+    function drawRoad() {
+      const it = item(), node = stage.querySelector('[aria-pressed=true]');
+      if (it?.kind !== 'road' || !node) return;
+      if (small()) showSheet(false);
+      quick.hidden = true;
+      const pad = element('div', 'road-pad', element('span', '', 'Press at the start, draw to the goal and let go. Esc keeps the old road.')), line = svgNode('polyline', { fill: 'none', stroke: palette(project.theme).accent, 'stroke-width': 1.2 }), svg = svgNode('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none' });
+      svg.append(line); pad.append(svg); node.append(pad); node.scrollIntoView({ block: 'nearest' });
+      const stop = () => { document.removeEventListener('keydown', keys, true); sketch = null; refresh(); stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); };
+      const keys = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stop(); } };
+      document.addEventListener('keydown', keys, true);
+      sketch = event => {
+        event.preventDefault(); stage.setPointerCapture(event.pointerId);
+        const box = pad.getBoundingClientRect(), points = [], put = e => { points.push([(e.clientX - box.left) / box.width * 100, (e.clientY - box.top) / box.height * 100].map(v => limit(v, 0, 100))); line.setAttribute('points', points.join(' ')); };
+        put(event); stage.onpointermove = put;
+        stage.onpointerup = stage.onpointercancel = end => {
+          stage.onpointermove = stage.onpointerup = stage.onpointercancel = null;
+          const road = end.type === 'pointerup' && drawnRoad(points);
+          if (road && item()?.id === it.id) setItem(it.id, { road }); else status('That line was too short for a road. The old one stays.', true);
+          stop();
+          if (road) preview(project, stage.querySelector('[aria-pressed=true]'), '');
+        };
+      };
+    }
+
+    const closing = () => { const b = iconButton('x', 'Close', () => { showSheet(false); (stage.querySelector('[aria-pressed=true]') ?? stage).focus({ preventScroll: true }); follow(); }); b.classList.add('close'); return b; };
+    const markable = data => data && !data.bridge && data.series.length === 1 && item().kind !== 'line' && data.labels.length > 1;
+    const marks = data => [...new Set(data.labels)].filter(Boolean).map(x => [x, x]);
+    const SIZES = [8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 44, 50, 60, 72, 88, 100, 120, 150, 175, 200];
+    // The few things people do most with what they chose. Everything else stays in the properties.
+    function quickTools(it, bind, colorsFor) {
+      const tool = (name, label, task) => iconed(button(label, task), name), edge = it.type === 'art' ? 0 : .7;
+      const scaled = by => () => { const now = item(), next = sized(now, now.w * by, now.h * by); setItem(now.id, { ...next, ...placed({ ...now, ...next }, now.x + (now.w - next.w) / 2, now.y + (now.h - next.h) / 2) }, 'scale' + now.id); refresh(); };
+      const spots = ['Top', 'Middle', 'Bottom'].flatMap((row, r) => ['left', 'center', 'right'].map((column, c) => {
+        const at = (size, full, n) => [edge, (full - size) / 2, full - edge - size][n], label = row + ' ' + column;
+        const b = named(action('', () => { const now = item(); setItem(now.id, { x: at(now.w, WIDTH, c), y: at(now.h, HEIGHT, r) }); refresh(); }), label);
+        b.title = label; b.append(element('i'));
+        return b;
+      }));
+      const place = menu('Place', 'move', element('div', 'spots', ...spots), ...(it.type === 'text' ? [] : [tool('scaling', 'Bigger', scaled(1.12)), tool('scaling', 'Smaller', scaled(1 / 1.12))]));
+      const more = tool('sliders-horizontal', 'More', () => { showSheet(true); panel.querySelector('.close').focus(); }), gone = tool('trash-2', 'Delete', remove);
+      more.classList.add('more');
+      const tools = [];
+      if (it.type === 'text') {
+        const sizeTo = up => () => { const now = item(), next = up ? SIZES.find(n => n > now.size) : SIZES.findLast(n => n < now.size); if (next) { fitWords(now, { size: next }, 'size' + now.id); refresh(); } };
+        tools.push(tool('pencil', 'Edit', write), tool('a-arrow-down', 'Smaller', sizeTo(false)), tool('a-arrow-up', 'Larger', sizeTo(true)), menu('Color', 'palette', colorsFor('color')));
+      } else if (it.type === 'chart') {
+        const data = chartData(project, it), says = headlines(data);
+        const choice = (label, on, task) => { const b = button(label, task); b.setAttribute('aria-pressed', String(on)); return b; };
+        if (markable(data)) tools.push(menu('Highlight', 'highlighter', choice('Nothing', data.mark < 0, () => { bind('mark', undefined); refresh(); }), ...marks(data).map(([label]) => choice(label, data.labels[data.mark] === label, () => { if (item().mark !== label) highlight(label); }))));
+        // The sentence goes into the largest text of the slide. Only words that are already there can be replaced, and Undo brings them back.
+        if (says.length) tools.push(menu('Headline', 'lightbulb', text('Worked out from your figures. Choose one for the title.', 'hint'), ...says.map(line => button(line, () => {
+          const title = slide().items.filter(x => x.type === 'text').sort((a, b) => b.size - a.size)[0];
+          if (title) fitWords(title, { text: line }); else setSlide({ items: [...slide().items, textItem('Headline', { text: line })] });
+          refresh();
+        }))));
+        tools.push(menu('Type', 'chart-column', ...Object.entries(CHARTS).map(([kind, label]) => choice(label, it.kind === kind, () => { bind('kind', kind); refresh(); }))));
+        if (it.kind === 'road') tools.push(menu('Thing', 'image', ...Object.entries(THINGS).map(([thing, label]) => choice(label, !it.media && (it.thing ?? 'walker') === thing, () => { setItem(it.id, { thing, media: undefined }); refresh(); }))),
+          menu('Road', 'pencil', ...Object.entries(ROADS).map(([road, label]) => choice(label, (it.road ?? 'lanes') === road, () => { bind('road', road); refresh(); })), button('Draw it with your finger', drawRoad)));
+      } else if (it.type === 'art') tools.push(menu('Drawing', 'shapes', ...Object.entries(ARTS).map(([kind, label]) => button(label, () => { bind('kind', kind); refresh(); }))), menu('Color', 'palette', colorsFor('color')));
+      // When this comes on in the show. The slide plays it once, so the choice can be seen.
+      const come = (label, on, next) => { const b = button(label, () => { setItem(it.id, next); refresh(); preview(project, stage.querySelector('[aria-pressed=true]'), next.build); }); b.setAttribute('aria-pressed', String(on)); return b; };
+      const data = it.type === 'chart' && chartData(project, it), after = it.step ?? Math.max(0, ...slide().items.map(x => x.step ?? 0)) + 1;
+      const steps = Object.keys(BUILDS).filter(build => !build || (data && !data.bridge && it.kind !== 'number' && (build === 'each' ? data.labels.length > 1 : data.mark >= 0)));
+      const order = clicks(project, slide()).map(c => c.id).filter((id, i, all) => all.indexOf(id) === i), at = order.indexOf(it.id);
+      const turn = by => () => { const next = move(order, at, at + by); setSlide({ items: slide().items.map(x => next.includes(x.id) ? { ...x, step: next.indexOf(x.id) + 1 } : x) }); refresh(); };
+      tools.push(menu('Animate', 'mouse-pointer-click', come('With the slide', !it.step, { step: undefined, build: undefined }), ...steps.map(build => come(BUILDS[build], Boolean(it.step) && (it.build ?? '') === build, { step: Math.min(after, MAX_ITEMS), build: build || undefined })),
+        ...(at > 0 ? [button('Come earlier', turn(-1))] : []), ...(at >= 0 && at < order.length - 1 ? [button('Come later', turn(1))] : [])));
+      quick.replaceChildren(...tools, place, more, gone);
+      showSheet(sheet);
+      // One stop for the Tab key, then the arrow keys, as in other toolbars.
+      const stops = () => [...quick.querySelectorAll(':scope > .action,:scope > .menu > summary')].filter(x => x.offsetWidth);
+      quick.querySelectorAll(':scope > .action,:scope > .menu > summary').forEach((x, i) => { x.tabIndex = i ? -1 : 0; });
+      quick.onkeydown = event => {
+        if (event.key === 'Escape' && !event.target.closest('.menu[open]')) { stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); return; }
+        const list = stops(), at = list.indexOf(event.target), to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1 }[event.key];
+        if (at < 0 || to === undefined) return;
+        event.preventDefault();
+        const next = list[(to + list.length) % list.length];
+        list.forEach(x => { x.tabIndex = x === next ? 0 : -1; }); next.focus();
+      };
     }
 
     project.slides.forEach((_, i) => {
-      const b = named(action('', () => { slideAt = i; chosen = null; redraw('.slides-strip [aria-pressed=true]'); }), 'Slide ' + (i + 1) + (project.slides[i].check ? ', check the words' : ''));
+      const b = named(action('', () => { slideAt = i; chosen = null; redraw('.slides-strip [aria-pressed=true]'); }), 'Slide ' + (i + 1) + titleOf(project.slides[i]) + (project.slides[i].check ? ', check the words' : ''));
       if (project.slides[i].check) b.classList.add('to-check');
       b.append(element('span', 'number', String(i + 1)), thumb(i));
       b.setAttribute('aria-pressed', String(i === slideAt));
@@ -1141,32 +1366,39 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const focusSlide = () => redraw('.slides-strip [aria-pressed=true]');
     const reorder = to => { edit({ slides: move(project.slides, slideAt, to) }); slideAt = to; focusSlide(); };
     const insert = next => { if (project.slides.length >= 200) throw new Error('A presentation can have up to 200 slides.'); edit({ slides: project.slides.toSpliced(slideAt + 1, 0, next) }); slideAt++; chosen = null; focusSlide(); };
+    const slideTwice = () => insert({ ...slide(), items: slide().items.map(x => ({ ...x, id: newId() })) });
     const earlier = iconButton('chevron-up', 'Move slide earlier', () => reorder(slideAt - 1)), later = iconButton('chevron-down', 'Move slide later', () => reorder(slideAt + 1)),
       gone = iconButton('trash-2', 'Delete slide', () => { edit({ slides: project.slides.filter((_, i) => i !== slideAt) }); slideAt = Math.max(0, slideAt - 1); chosen = null; focusSlide(); });
     earlier.disabled = slideAt === 0; later.disabled = slideAt === project.slides.length - 1; gone.disabled = project.slides.length === 1;
-    const layouts = Object.entries(LAYOUTS).filter(([, make]) => make(table())).map(([name, make]) => {
-      const b = button(name, () => insert({ notes: '', items: make(table()) }));
-      const shot = element('span', 'thumb', drawSlide({ items: make(table()) }));
-      shot.inert = true; shot.setAttribute('aria-hidden', 'true');
-      b.prepend(shot);
+    const shot = (label, items, task, deck) => {
+      const b = button(label, task), view = element('span', 'thumb', drawSlide({ items }, false, deck));
+      view.inert = true; view.setAttribute('aria-hidden', 'true');
+      b.prepend(view);
       return b;
-    });
-    const example = membership({ opening: 90, baptism: 14, in: 8, out: 5, dropped: 9 }), from = makeTable('Membership change', example.grid);
-    const change = button('Membership change', () => membershipForm()), shot = element('span', 'thumb', drawSlide({ items: membershipItems(from, example, '') }, false, { ...project, tables: [from] }));
-    shot.inert = true; shot.setAttribute('aria-hidden', 'true'); change.prepend(shot); layouts.push(change);
+    };
+    const layouts = () => {
+      const example = membership({ opening: 90, baptism: 14, in: 8, out: 5, dropped: 9 }), from = makeTable('Membership change', example.grid);
+      return [...Object.entries(LAYOUTS).map(([name, make]) => [name, make(table(), project.look)]).filter(([, items]) => items).map(([name, items]) => shot(name, items, () => insert({ notes: '', items }))),
+        shot('Membership change', membershipItems(from, example, ''), () => membershipForm(), { ...project, tables: [from] })];
+    };
+    const others = () => {
+      const found = arrangements(project, slide());
+      return [text(found.length ? 'The same words and figures in other places. Undo brings this one back.' : 'Add some words first. A slide can then hold up to three charts, tables or pictures.', 'hint'),
+        ...found.map(({ name, items }) => shot(name, items, () => { setSlide({ items }); chosen = null; redraw('.stage'); }))];
+    };
     const styles = Object.keys(TEXT_STYLES).map(name => {
-      const b = button(name, () => add(textItem(name, { x: 1 + slide().items.length % 5 * .3, y: 1 + slide().items.length % 5 * .5 })));
+      const b = button(name, () => add(settled(slide().items, textItem(name))));
       b.classList.add('style-' + name.toLowerCase().replace(' ', '-'));
       return b;
     });
-    const newSlide = menu('New slide', 'plus', ...layouts), addPicture = pickFile('Picture', 'image/png,image/jpeg,image/gif,image/webp', async file => addMedia(await readImage(file), 'image')),
+    const newSlide = lateMenu('New slide', 'plus', layouts), arrange = lateMenu('Try a layout', 'layout-template', others), addPicture = pickFile('Picture', 'image/png,image/jpeg,image/gif,image/webp', async file => addMedia(await readImage(file), 'image')),
       addVideo = pickFile('Video', 'video/mp4', async file => {
         status('Reading video…');
         const { media, playable } = await readVideo(file);
         addMedia(media, 'video');
         status(playable ? '' : 'Video added, but this browser cannot show a preview. For the widest support, save it as MP4 with H.264 video.');
       });
-    newSlide.classList.add('layouts'); iconed(addPicture.lastChild, 'image'); iconed(addVideo.lastChild, 'video');
+    newSlide.classList.add('layouts'); arrange.classList.add('layouts'); iconed(addPicture.lastChild, 'image'); iconed(addVideo.lastChild, 'video');
     const notes = element('textarea', 'speaker');
     notes.rows = 2; notes.maxLength = 5000; notes.value = slide().notes; notes.placeholder = 'What you want to say. Only you see this; it goes into PowerPoint notes.';
     notes.oninput = () => { setSlide({ notes: notes.value }, 'notes' + slideAt); changed(); };
@@ -1177,35 +1409,76 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         if (next >= 0) { slideAt = next; chosen = null; }
         focusSlide();
       }))] : [];
+    const design = iconed(button('Design', () => { chosen = null; inspect(); paint(); showSheet(true); panel.querySelector('.close').focus(); }), 'palette');
+    design.classList.add('more');
+    const drawings = menu('Drawing', 'shapes', ...Object.entries(ARTS).map(([kind, label]) => button(label, () => {
+      const deep = { plain: 1.5, tiles: 1.6, gathering: 2.3, cord: 1.4, block: 2.5 }[kind], strips = [deep, .6].map(h => ({ x: 0, y: HEIGHT - h, w: WIDTH, h })), sides = [{ x: 9, y: 0, w: WIDTH - 9, h: HEIGHT }, { x: 0, y: 0, w: WIDTH - 9, h: HEIGHT }];
+      const place = clearest(slide().items, [strips[0], ...sides, strips[1]]);
+      if (slide().items.length >= MAX_ITEMS) throw new Error('A slide can hold up to ' + MAX_ITEMS + ' things. Use another slide.');
+      const next = artItem(kind, place);
+      // A new drawing goes behind the words.
+      setSlide({ items: [next, ...slide().items] }); chosen = next.id; redraw('.stage [aria-pressed=true]');
+    })));
+    panel.onkeydown = event => { if (event.key === 'Escape' && sheet && !event.target.closest('.menu[open]')) panel.querySelector('.close').click(); };
+    // The keys other presentation programs use.
+    keysHere = {
+      m: () => insert({ notes: '', items: [] }),
+      d: () => item() ? twice() : slideTwice(),
+      ...Object.fromEntries([['b', 'bold'], ['i', 'italic']].map(([key, name]) => [key, () => { const it = item(); if (it?.type === 'text') { setItem(it.id, { [name]: !it[name] }); refresh(); } }])),
+      copy(event) {
+        const it = item();
+        if (!it) return;
+        held = { it, text: it.type === 'text' ? it.text : describe(project, it) || it.type };
+        event.clipboardData.setData('text/plain', held.text); event.preventDefault();
+        if (event.type === 'cut') remove();
+      },
+      async paste(event) {
+        const file = [...event.clipboardData.files].find(f => /^image\/(png|jpeg|gif|webp)$/.test(f.type)), words = event.clipboardData.getData('text/plain').replaceAll('\r\n', '\n');
+        if (!file && !words.trim()) return;
+        event.preventDefault();
+        if (file) return addMedia(await readImage(file), 'image');
+        const it = held?.text === words && held.it;
+        // What was copied from another presentation may need a table or picture that is not here.
+        if (it && (!it.table || project.tables.some(t => t.name === it.table)) && (!it.media || project.media[it.media])) return again(it);
+        const next = textItem('Body', { text: words.slice(0, 5000) });
+        next.h = Math.max(next.h, tall(next.text, next.size, next.w, next.bold));
+        add(settled(slide().items, next));
+      },
+    };
     inspect(); paint();
+    // The tools find their place once the page is laid out, and again when its size changes.
+    new ResizeObserver(follow).observe(stage);
+    requestAnimationFrame(() => { if (typeNow) { typeNow = false; write(); } });
     // Keep the open slide in view in a long deck without moving the page.
     requestAnimationFrame(() => { const now = film.children[slideAt]; if (now) film.scrollTo({ top: now.offsetTop - film.clientHeight / 2 + now.offsetHeight / 2, left: now.offsetLeft - film.clientWidth / 2 + now.offsetWidth / 2 }); });
     return [element('div', 'builder', element('section', 'strip-side', newSlide, film,
-      element('div', 'icons', earlier, later, iconButton('copy', 'Duplicate slide', () => insert({ ...slide(), items: slide().items.map(x => ({ ...x, id: newId() })) })), gone)),
+      element('div', 'icons', earlier, later, iconButton('copy', 'Duplicate slide', slideTwice), gone)),
     element('section', 'canvas-side', element('div', 'insert-bar', menu('Text', 'type', ...styles), addPicture, addVideo,
-      iconed(button('Chart', () => needTable('chart')), 'chart-column'), iconed(button('Table', () => needTable('table')), 'table')), ...review, stage, field('Presenter notes', notes)), panel)];
+      iconed(button('Chart', () => needTable('chart')), 'chart-column'), iconed(button('Table', () => needTable('table')), 'table'), drawings, arrange, design), ...review, element('div', 'stage-wrap', stage, quick), field('Presenter notes', notes)), panel)];
   }
 
   function exportStep() {
     const way = (name, works, limits, ...controls) => card(element('h2', '', name), text(works), text(limits, 'hint'), toolbar(...controls));
     const connect = kind => !cloudSupported() || out[kind] ? [] : [button('Keep a connected ' + APP[kind] + ' file', () => connectOutput(kind))];
     const print = busy('PDF', async () => {
-      const pages = element('div', 'print-deck', ...project.slides.map((_, i) => drawSlideAt(i)));
+      const pages = element('div', 'print-deck', ...finished(project).slides.map(s => drawSlide(s)));
       document.body.append(pages);
       await Promise.all([...pages.querySelectorAll('img')].map(image => image.decode().catch(() => {})));
       addEventListener('afterprint', () => pages.remove(), { once: true });
       window.print();
     });
-    const toCheck = project.slides.flatMap((s, i) => s.check ? [i + 1] : []);
+    const toCheck = project.slides.flatMap((s, i) => s.check ? [i + 1] : []), samples = project.slides.flatMap((s, i) => s.items.some(isSample) ? [i + 1] : []);
     return [...(toCheck.length ? [element('div', 'callout review', element('span', '', 'The figures changed. Check the words on slide ' + toCheck.join(', ') + ' before you share.'),
       button('Check now', () => { step = 'slides'; slideAt = toCheck[0] - 1; chosen = null; redraw(); }))] : []),
+      ...(samples.length ? [element('div', 'callout review', element('span', '', (samples.length > 1 ? 'Slides ' + samples.join(', ') + ' still have' : 'Slide ' + samples[0] + ' still has') + ' sample words. They are left out when you present or share.'),
+        button('Write them', () => { step = 'slides'; slideAt = samples[0] - 1; chosen = null; redraw(); }))] : []),
       ...(cloudSupported() ? [card(element('h2', '', 'Connected files'), text('A connected file is rewritten a few seconds after each change here. Put it in your OneDrive, Google Drive or Dropbox folder and Excel, Google Sheets, PowerPoint, Google Slides and Power BI can use the newest version. Keep your own formulas and notes in another file.'), connections)] : []), element('div', 'builder ways',
       way('PowerPoint (.pptx)', 'For PowerPoint, Keynote, LibreOffice Impress and Google Slides. Words, charts and tables stay editable, and videos are inside the file.',
         'Google Slides may drop embedded videos or turn charts into pictures. Add videos there from Google Drive.',
-        busy('PowerPoint', async () => download(fileName('.pptx'), await makePowerPoint(project)), true), ...connect('pptx')),
-      way('Excel (.xlsx)', 'For Excel, Google Sheets, Numbers, LibreOffice Calc and Power BI. Each table is a sheet with a named table, and each slide is a sheet with its words, pictures and live charts.',
+        busy('PowerPoint', async () => download(fileName('.pptx'), await MAKE.pptx(project)), true), ...connect('pptx')),
+      way('Excel (.xlsx)', 'For Excel, Google Sheets, Numbers, LibreOffice Calc and Power BI. Each whole table is a sheet with a named table, also the columns that no slide shows, and each slide is a sheet with its words, pictures and live charts.',
         'Spreadsheets cannot play video, so its first picture is used. Google Sheets may leave out words and pictures placed over cells.',
-        busy('Excel', async () => download(fileName('.xlsx'), await makeWorkbook(project)), true), ...connect('xlsx')),
+        busy('Excel', async () => download(fileName('.xlsx'), await MAKE.xlsx(project)), true), ...connect('xlsx')),
       way('Power BI', 'In Power BI choose Get data, then Excel workbook, open the Excel file and tick the tables named Table_1, Table_2 and so on.',
         'Power BI takes the data and builds its own visuals. Words, pictures and video do not carry over. Power BI Desktop runs on Windows only, so on Mac and Linux upload the file to Power BI in a browser.',
         busy('Excel for Power BI', async () => { if (!project.tables.length) throw new Error('Add a table in Data first.'); download(fileName('.xlsx'), await makeWorkbook({ ...project, slides: [] })); })),

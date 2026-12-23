@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockedParts, unlock, unlockWith } from '../web/lock.mjs';
+import { mailboxWords, makeMailbox, openMailbox, readMailbox, sealReport, LOCKED_REPORT, SAMPLE_PASSWORD, madePassword, tooEasy, MAX_LOCKED_BYTES, keyFor, lock, lockWith, lockReport, lockedName, lockedParts, openReport, unlock, unlockWith } from '../web/lock.mjs';
 import { MAX_SESSION_BYTES } from '../web/model.mjs';
 
 const WORDS = 'mangga ulan Niño bangka', open = async (file, password) => unlock(lockedParts(file), password);
@@ -31,7 +31,7 @@ test('the method in the file is the one that is promised', async () => {
   assert.equal(plain.update(data.subarray(0, -16), null, 'utf8') + plain.final('utf8'), 'figures');
 });
 test('short passwords are refused, and other files are not taken for locked ones', async () => {
-  await assert.rejects(lock('x', 'elevenchars'), /at least 12/);
+  await assert.rejects(lock('x', 'elevenchars'), /at least 15/);
   for (const text of ['', 'no', 'null', '{"format":"open-knots-session"}']) assert.equal(lockedParts(text), null);
 });
 test('the largest backup still fits when locked', async () => {
@@ -47,4 +47,62 @@ test('one key saves many times, opens on another computer with the password, and
   await assert.rejects(crypto.subtle.exportKey('raw', here.key));
   await assert.rejects(unlockWith(await keyFor('another long password'), lockedParts(one)), /password is wrong/);
   assert.throws(() => lockedParts(one.slice(0, -20)), /damaged/, 'a file that was cut off');
+});
+test('a locked report for the Union board opens with one of several passwords', async () => {
+  const bytes = new Uint8Array([80, 75, 0, 255, 10]), file = await lockReport('East.xlsx', bytes, WORDS);
+  assert.ok(!file.includes('East'));
+  assert.deepEqual(await openReport(file, ['a wrong password', WORDS]), { name: 'East.xlsx', bytes });
+  assert.equal(await openReport(file, []), null);
+  assert.equal((await openReport(await lockReport('East.csv', bytes, WORDS, 1234), [WORDS])).when, 1234, 'the time the report was saved, not the time it was locked');
+  for (const name of ['East.locked.json', 'East.locked (1).json', 'East.locked-OFFICE-PC.json', 'East.locked (conflicted copy 2026-10-05).json']) assert.ok(LOCKED_REPORT.test(name), name);
+  for (const name of ['East.json', 'unlocked.json', 'East.locked.csv', 'East.lockedup.json']) assert.ok(!LOCKED_REPORT.test(name), name);
+  assert.equal(await openReport(file, ['a wrong password']), null);
+  await assert.rejects(openReport('{}', [WORDS]), /not a locked report/);
+  await assert.rejects(openReport(await lock('{"name":"East.exe","data":""}', WORDS), [WORDS]), /does not hold/);
+  await assert.rejects(openReport(await lock('null', WORDS), [WORDS]), /does not hold/);
+  assert.equal(lockedName('East Q3.xlsx'), 'East Q3.locked.json');
+});
+test('passwords that are easy to guess are refused, and made ones are long and different', async () => {
+  for (const easy of [SAMPLE_PASSWORD, 'Mangga Ulan Bato Bangka!', 'aaaaaaaaaaaaaaaaaaaa', 'abcabcabcabcabcabc', '123456789012345678', 'openknots openknots', 'Password12345678', 'Adventist-Church-2026']) assert.ok(tooEasy(easy), easy);
+  for (const fine of [WORDS, 'tatlong pusang tulog sa bubong', '七つの海と青い空を渡る白い鳥の歌声']) assert.equal(tooEasy(fine), '', fine);
+  const made = Array.from({ length: 200 }, madePassword);
+  assert.equal(new Set(made).size, 200);
+  for (const words of made) { assert.match(words, /^([a-z]{6} ){3}[a-z]{6}$/); assert.equal(tooEasy(words), ''); }
+  // A file locked with a shorter password, before the rule changed, still opens.
+  const salt = crypto.getRandomValues(new Uint8Array(16)), old = await lockWith(await keyFor('twelve chars', salt), 'old');
+  assert.equal(await open(old, 'twelve chars'), 'old');
+});
+
+test('the sample report still locks and opens with its public password', async () => {
+  const locked = await lockReport('North.csv', new TextEncoder().encode('a,b'), SAMPLE_PASSWORD);
+  assert.equal((await openReport(locked, [SAMPLE_PASSWORD])).name, 'North.csv');
+});
+
+test('a mailbox lets anyone lock, and only its owner open', async () => {
+  const [mine, other] = await Promise.all([makeMailbox('North Mission', WORDS), makeMailbox('North Mission', WORDS)]), to = await readMailbox(mine.open), bytes = new TextEncoder().encode('Hope Church,41');
+  const file = await sealReport('Hope.csv', bytes, to, 99), again = await sealReport('Hope.csv', bytes, to, 99);
+  assert.doesNotMatch(file + mine.open + mine.key, /Hope|"secret"/); assert.notEqual(file, again);
+  const [key, wrong] = await Promise.all([openMailbox(mine.key, WORDS), openMailbox(other.key, WORDS)]);
+  assert.deepEqual(await openReport(file, ['a password', wrong, key]), { name: 'Hope.csv', bytes, when: 99 });
+  assert.equal(await openReport(file, [WORDS, wrong]), null);
+  assert.equal(key.secret.extractable, false);
+  await assert.rejects(openMailbox(mine.key, 'a wrong password here'), /password is wrong/);
+  const parts = JSON.parse(file), flip = parts.data[9] === 'A' ? 'B' : 'A';
+  assert.equal(await openReport(JSON.stringify({ ...parts, data: parts.data.slice(0, 9) + flip + parts.data.slice(10) }), [key]), null, 'a changed file does not open');
+  await assert.rejects(openReport(JSON.stringify({ ...parts, from: 'AAAA' }), [key]), /damaged/);
+});
+test('a swapped mailbox has other words, and a key or a stranger is refused', async () => {
+  const [mine, other] = await Promise.all([makeMailbox('North', WORDS), makeMailbox('North', WORDS)]), [a, b] = await Promise.all([readMailbox(mine.open), readMailbox(other.open)]);
+  assert.match(await mailboxWords(a), /^([a-z]{6} ){3}[a-z]{6}$/); assert.equal(await mailboxWords(a), await mailboxWords(await readMailbox(mine.open)));
+  assert.notEqual(await mailboxWords(a), await mailboxWords(b)); assert.notEqual(await mailboxWords(a), await mailboxWords({ ...a, name: 'South' }));
+  await assert.rejects(readMailbox(mine.key), /mailbox.json/); await assert.rejects(readMailbox('{"format":"open-knots-mailbox","schemaVersion":1,"name":"x","key":"AAAA"}'), /not a mailbox/); await assert.rejects(readMailbox('hello'), /not a mailbox/);
+  await assert.rejects(openMailbox(await lock('{"format":"other"}', WORDS), WORDS), /not the key/);
+});
+
+test('a mailbox name cannot imitate the app, and a long name inside a file is refused at once', async () => {
+  const { readMailbox, makeMailbox, mailboxName, lockReport, openReport } = await import('../web/lock.mjs');
+  const real = JSON.parse((await makeMailbox('Cavite Mission (Office)', 'a long enough password')).open);
+  for (const name of ['Cavite” can open it. Its four words are “bado', 'A\nB', 'A\u202eB', 'x'.repeat(81), '“']) { assert.equal(mailboxName(name), false); await assert.rejects(readMailbox(JSON.stringify({ ...real, name })), /not a mailbox/); }
+  assert.equal((await readMailbox(JSON.stringify(real))).name, 'Cavite Mission (Office)');
+  await assert.rejects(openReport(await lockReport('.locked'.repeat(50000) + '.csv', new Uint8Array(1), 'a long enough password'), ['a long enough password']), /does not hold/);
 });

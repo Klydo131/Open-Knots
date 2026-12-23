@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { makeTable } from '../web/table.mjs';
 import { buildHistory, valueOf, members, breakdown, reporting, comparison, movesOf, changesBetween, periodOf, periods, stepsIn, topOrgs, measuresOf,
-  approvedTable, historyTable, membersTable, sampleFiles, bandsOf, changeOf, latestChange, gapsIn, changeTable, TEMPLATE } from '../web/history.mjs';
+  approvedTable, historyTable, membersTable, sampleFiles, bandsOf, changeOf, latestChange, gapsIn, changeTable, correctionsOf, TEMPLATE } from '../web/history.mjs';
 import { createState, ingest, HEADER } from '../web/model.mjs';
 
 const file = (name, when, columns, ...rows) => ({ name, when, tables: [{ name: 'Sheet', columns, rows }] });
@@ -59,14 +60,15 @@ test('one small count hides a second one, so it cannot be worked out from the to
   assert.equal(historyTable(h, 'a', 'baptism', 'quarter').rows[0][1], 'Hidden');
 });
 test('unclear sheets, rows and measures are named and never guessed', () => {
-  const h = buildHistory([file('a.csv', 1, ['Period', 'Organization', 'Parent', 'Baptisms', 'Tithe'], ['2026 Q1', 'A', 'A', 5, 9], ['spring', 'A', 'U', 5, 9], ['2026 Q1', '', 'U', 5, 9], ['2026 Q1', 'B', 'U', 'many', 9], ['2026 Q1', 'C', 'U', -4, 9]),
+  const h = buildHistory([file('a.csv', 1, ['Period', 'Organization', 'Parent', 'Baptisms', 'Rainfall'], ['2026 Q1', 'A', 'A', 5, 9], ['spring', 'A', 'U', 5, 9], ['2026 Q1', '', 'U', 5, 9], ['2026 Q1', 'B', 'U', 'many', 9], ['2026 Q1', 'C', 'U', -4, 9]),
     file('b.csv', 1, ['Name', 'Total'], ['x', 1])]);
   const said = h.issues.map(i => i.text).join('\n');
-  for (const part of [/Tithe/, /cannot belong to itself/, /Row 3: write the period/, /Row 4: the organization is empty/, /“many” is not a whole number/, /“-4”/, /Period and an Organization column/]) assert.match(said, part);
+  assert.doesNotMatch(said, /many|-4/);
+  for (const part of [/Rainfall/, /cannot belong to itself/, /Row 3: write the period/, /Row 4: the organization is empty/, /Row 5: the figure for Baptisms is not a whole number/, /Row 6: the figure/, /Period and an Organization column/]) assert.match(said, part);
   assert.deepEqual(measuresOf(h, 'a'), ['baptism']);
-  const told = buildHistory([file('m.csv', 1, ['Measure', 'Kind', 'Meaning'], ['Tithe', 'adds up', 'Tithe received'], ['Attendance', 'count at a date', ''], ['Odd', 'average', ''], ['Baptism', 'level', '']),
-    file('a.csv', 1, ['Period', 'Organization', 'Tithe', 'Attendance'], ['2026 Q1', 'A', 9.5, 40], ['2026 Q2', 'A', 1.5, 50])]);
-  assert.equal(valueOf(told, 'a', 'tithe', '2026').value, 11);
+  const told = buildHistory([file('m.csv', 1, ['Measure', 'Kind', 'Meaning'], ['Rainfall', 'adds up', 'Rain that fell'], ['Attendance', 'count at a date', ''], ['Odd', 'average', ''], ['Baptism', 'level', '']),
+    file('a.csv', 1, ['Period', 'Organization', 'Rainfall', 'Attendance'], ['2026 Q1', 'A', 9.5, 40], ['2026 Q2', 'A', 1.5, 50])]);
+  assert.equal(valueOf(told, 'a', 'rainfall', '2026').value, 11);
   assert.equal(valueOf(told, 'a', 'attendance', '2026').value, 50);
   assert.equal(told.issues.length, 2);
   assert.equal(told.measures.baptism.kind, 'flow');
@@ -228,4 +230,72 @@ test('the sample shows a correction that no longer fits the membership', () => {
   const h = buildHistory(sampleFiles()), id = 'coastal_union_mission', change = latestChange(h, id, periods(h, 'quarter'));
   assert.deepEqual([change.from, change.to, change.full, change.absent], ['2025 Q3', '2026 Q2', true, []]);
   assert.deepEqual(gapsIn(h, id, change).map(x => [x.name, x.period, x.gap]), [['East Conference', '2026 Q1', 11]]);
+});
+
+test('an amended or suspended report does not close an organization', () => {
+  const S = ['Period', 'Organization', 'Parent', 'Status', 'Baptisms'];
+  for (const [word, complete] of [['Amended', false], ['Suspended', false], ['Ended', true], ['Closed in May', true]]) {
+    const h = buildHistory([file('a', 1, S, ['2026 Q2', 'North', 'Union', word, 5], ['2026 Q2', 'East', 'Union', '', 50], ['2026 Q3', 'East', 'Union', '', 60])]);
+    assert.equal(valueOf(h, 'union', 'baptism', '2026 Q3').complete, complete, word);
+  }
+});
+
+test('a dash is not a code, a parent or an organization', () => {
+  const h = buildHistory([file('a', 1, ['Period', 'Organization', 'Code', 'Parent', 'Baptisms'], ['2026 Q3', 'North', '-', 'Union', 70], ['2026 Q3', 'East', '-', 'Union', 70], ['2026 Q3', 'West', '-', 'Union', 80], ['2026 Q3', 'Union', '-', '-', null])]);
+  assert.equal(valueOf(h, 'union', 'baptism', '2026 Q3').value, 220);
+  assert.deepEqual(topOrgs(h), ['union']);
+});
+
+test('the year and the quarter or month may stand in columns of their own', () => {
+  const read = (heads, ...cells) => [...buildHistory([file('a', 1, [...heads, 'Organization', 'Baptisms'], [...cells, 'North', 120])]).orgs.get('north')?.figures.get('baptism').keys() ?? []].join();
+  for (const part of ['Q3', 3, '3', 'q3', 'Quarter 3', '2026 Q3']) assert.equal(read(['Year', 'Quarter'], 2026, part), '2026 Q3', part);
+  assert.equal(read(['Quarter', 'Year'], 'Q3', '2026'), '2026 Q3');
+  for (const part of ['July', 'Jul', 7, '7', '07', '2026-07']) assert.equal(read(['Year', 'Month'], 2026, part), '2026-07', part);
+  assert.equal(read(['Year'], 2026), '2026');
+  assert.equal(read(['Year', 'Quarter'], 2026, null), '2026');
+  assert.equal(read(['Quarter'], '2026 Q3'), '2026 Q3');
+  const odd = buildHistory([file('a', 1, ['Year', 'Quarter', 'Organization', 'Baptisms'], [2026, 'Q7', 'North', 120])]);
+  assert.match(odd.issues[0].text, /write the period/);
+});
+
+test('a report date that does not exist is pointed out and the time of the file is used', () => {
+  for (const day of ['2026-13-06', '2026-02-31']) {
+    const h = buildHistory([file('old', 1, [...HEAD, 'Reported'], ['2026 Q1', 'A', 'U', 900, 100, null]), file('new', 2, [...HEAD, 'Reported'], ['2026 Q1', 'A', 'U', 900, 110, day])]);
+    assert.equal(valueOf(h, 'a', 'baptism', '2026 Q1').value, 110);
+    assert.match(h.issues[0].text, /is not used as a report date/);
+  }
+});
+
+test('the column called Organization is used even after one called Name', () => {
+  const h = buildHistory([file('a', 1, ['Name', 'Period', 'Organization', 'Baptisms'], ['Secretary', '2026 Q1', 'North', 12])]);
+  assert.deepEqual([...h.orgs.keys()], ['north']);
+});
+
+test('only the two known kinds of measure are accepted', () => {
+  const h = buildHistory([file('m', 1, ['Measure', 'Kind', 'Meaning'], ['Tithe', 'constructor', ''])]);
+  assert.match(h.issues[0].text, /must be/);
+  assert.equal(Object.hasOwn(h.measures, 'tithe'), false);
+});
+
+test('corrected figures never tell a small count that was there before', () => {
+  const rows = north => [['2026 Q1', 'North', 'Union', 900, north], ['2026 Q1', 'East', 'Union', 900, 20], ['2026 Q1', 'West', 'Union', 900, 77], ['2026 Q1', 'Union', null, 2700, north + 97]];
+  const of = (before, after) => correctionsOf(buildHistory([file('old', 1, HEAD, ...rows(before)), file('new', 2, HEAD, ...rows(after))]), 'union').map(c => [c.org, c.was, c.now]);
+  assert.deepEqual(of(3, 10), [['north', null, 10], ['union', null, 107]]);
+  assert.deepEqual(of(8, 10), [['north', 8, 10], ['union', 105, 107]]);
+});
+
+test('the headings of the Annual Statistical Report are read, and corrected records are not people who joined or left', () => {
+  const columns = ['Period', 'Conference or Mission', 'Churches', 'Companies', 'Church Attendance Average', 'Church Membership at Beginning of Year', 'Baptisms', 'Former Members’ Baptisms', 'Professions of Faith', 'Letters Received', 'Adjustments',
+    'Letters Granted', 'Deaths', 'Dropped', 'Missing', 'Adjustments', 'Church Membership at End of Year', 'Sabbath School Attendance Average'];
+  const report = makeTable('Report', [columns, ['2025', 'North', 12, 3, 900, 1900, 100, '. . .', 10, 20, '. . .', 10, 10, 5, 5, '...', 2000, 700], ['2026', 'North', 12, 3, 950, 2000, 120, 8, 14, 30, 400, 25, 20, 30, 35, 350, 2112, 720]]);
+  const h = buildHistory([{ name: 'report.xlsx', when: 1, tables: [report] }]), change = changeOf(h, 'north', '2026');
+  assert.deepEqual(h.issues, []);
+  assert.equal(change.gap, 0);
+  assert.deepEqual([change.added.at(-1).value, change.subtracted.at(-1).value], [400, 350]);
+  assert.deepEqual([valueOf(h, 'north', 'church_attendance', '2026').value, valueOf(h, 'north', 'sabbath_school_attendance', '2026').value], [950, 720]);
+  assert.equal(valueOf(h, 'north', 'adjustment_added', '2025'), null);
+  // A CSV keeps the two equal headings, an Excel file gets “Adjustments 2”.
+  assert.equal(changeOf(buildHistory([{ name: 'report.csv', when: 1, tables: [{ name: 'Report', columns, rows: report.rows }] }]), 'north', '2026').gap, 0);
+  // One column named Adjustments could be either, so it is not guessed.
+  assert.match(buildHistory([{ name: 'a.csv', when: 1, tables: [makeTable('A', [['Period', 'Organization', 'Adjustments'], ['2026', 'North', 5]])] }]).issues[0].text, /Not read: Adjustments/);
 });

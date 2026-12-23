@@ -5,6 +5,8 @@ import { officeLocations } from './directory-map.mjs';
 import { reviewPanel } from './review.mjs';
 import { builder, receiveFiles, restoreBuilder } from './builder.mjs';
 import { board } from './board.mjs';
+import { church } from './church.mjs';
+import { territory } from './territory.mjs';
 import { approvedTable } from './history.mjs';
 import { toCsv } from './table.mjs';
 import { launch } from './journey.mjs';
@@ -16,7 +18,10 @@ import {
   exportSession, importSession,
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
-import { MAX_LOCKED_BYTES, MIN_PASSWORD, lock, lockedParts, unlock } from './lock.mjs';
+import { ask, handOver, newPassword, passwordBox, showBox } from './ask.mjs';
+import { learn } from './learn.mjs';
+import { feedback, sawPage, tellUs, watchSteps } from './feedback.mjs';
+import { MAX_LOCKED_BYTES, lock, lockedParts, unlock } from './lock.mjs';
 import { mappedOffices, officeMap } from './directory-map.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -112,7 +117,7 @@ const readable = (error, encoding) => error instanceof TypeError ? encoding : er
 function status(message, error = false) {
   notice.hidden = !message;
   notice.className = error ? 'error' : '';
-  notice.textContent = message;
+  notice.replaceChildren(message, ...(message ? [Object.assign(action('×', () => status('')), { ariaLabel: 'Close message' })] : []));
 }
 
 function navigate(next) {
@@ -124,12 +129,15 @@ function navigate(next) {
   const canceled = Boolean(activeImport);
   activeImport = null;
   view = next;
+  sawPage(next);
   status(canceled ? 'Import canceled. Return to Import data to select the file again.' : '');
   render();
   page.querySelector('h1')?.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
+watchSteps();
+$('#feedback').addEventListener('click', () => tellUs({ element, action, text, toolbar, select, check, status, download, navigate }, view));
 for (const button of navigation) {
   button.addEventListener('click', () => navigate(button.dataset.view));
 }
@@ -442,26 +450,20 @@ function sessionBackup() {
   input.type = 'file';
   input.id = 'session-file';
   input.accept = '.json,application/json';
-  const secret = (caption, complete) => {
-    const box = element('input', 'action');
-    Object.assign(box, { type: 'password', autocomplete: complete, spellcheck: false });
-    return [box, element('label', 'field', caption, box)];
-  };
-  const [first, firstField] = secret('Password for a new backup', 'new-password');
-  const [again, againField] = secret('The same password again', 'new-password');
-  const [opening, openingField] = secret('Password of this backup', 'off');
+  const secret = newPassword({ element, text }), opening = passwordBox(element, 'off');
+  const openingField = element('div', 'field', element('label', 'field', 'Password of this backup', opening), showBox(element, opening));
   openingField.hidden = true;
   const file = () => 'open-knots-session-' + new Date().toISOString().slice(0, 10);
   const save = action('Download locked backup', async () => {
-    if (first.value !== again.value) return status('The two passwords are not the same.', true);
     save.disabled = true;
-    status('Locking the backup…');
     try {
-      const text = exportSession(state), locked = await lock(text, first.value);
+      const password = secret.password();
+      status('Locking the backup…');
+      const text = exportSession(state), locked = await lock(text, password);
       // Opened once before it is handed over, because a backup that does not open is worse than none.
-      if (await unlock(lockedParts(locked), first.value) !== text) throw new Error('The backup could not be locked. Try again.');
+      if (await unlock(lockedParts(locked), password) !== text) throw new Error('The backup could not be locked. Try again.');
       downloadText(file() + '-locked.json', locked, 'application/json');
-      first.value = again.value = '';
+      secret.clear();
       status('Locked backup downloaded. Keep the password somewhere safe and apart from the file. Nobody can recover it.');
     } catch (error) {
       status(readable(error, 'The backup could not be locked. Try again.'), true);
@@ -516,8 +518,7 @@ function sessionBackup() {
   const box = card(element('h2', '', 'Keep this session'),
     text('Reloading the page clears the workspace. Download a backup to continue later, then restore it here. Nothing is stored in the browser.'),
     text('A backup contains every imported row, so lock it. Use synthetic data only.', 'callout'),
-    element('div', 'pair', firstField, againField),
-    text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. If you forget the password, the backup cannot be opened by anyone.', 'hint'),
+    secret.boxes,
     toolbar(save, plain), element('h3', '', 'Continue from a backup'), label, input, openingField, toolbar(restore));
   box.classList.add('keep');
   return box;
@@ -666,7 +667,7 @@ function reconciliation() {
       ? 'Submit each local field’s summary before approving.' : 'Compare the received field summaries with your union’s reporting roster.'),
     ...(unionTotals.length ? [table(['Quarter total', 'Count'], unionTotals.map(row =>
       [name(row.metric), format.format(row.value)]))] : []),
-    ...(approved ? [element('div', 'help', share, action('Create slides', () => { Object.assign(editing, { union, level: 'union', entity: union, period: quarterId.split('|')[1], index: 0 }); navigate('studio'); })) ] : [coverage, approve]));
+    ...(approved ? [element('div', 'help', toolbar(share, action('Create slides', () => { Object.assign(editing, { union, level: 'union', entity: union, period: quarterId.split('|')[1], index: 0 }); navigate('studio'); }))) ] : [coverage, approve]));
   approvalCard.classList.add('approval-card');
   return [
     heading(title, 'Check each church week, then submit the field summaries for quarter approval.',
@@ -893,14 +894,16 @@ function library() {
   }, true);
   save.disabled = !rows.length || state.library.length >= 20;
   const history = approvedTable(state, union);
-  const share = action('Download for the Union board', () => downloadText((mode === 'demo' ? 'DEMO-' : '') + union + '-history.csv', toCsv(history), 'text/csv'));
+  const share = action('Download for the Union board', () => {
+    handOver({ element, action, text, select, toolbar, download, status }, 'Download for the Union board', (mode === 'demo' ? 'DEMO-' : '') + union + '-history.csv', history, 'This file holds approved totals, small counts included.');
+  });
   share.disabled = !history.rows.length;
   return [
     heading('Library & history', 'Keep approved snapshots and inspect the checks performed in this session.', filter),
     card(element('h2', '', 'Approved snapshots'),
       text('Snapshots retain the approved totals as they were at capture time. Download a copy before closing the tab.'),
       element('div', 'help', toolbar(save, share)),
-      text('The Union board file holds approved totals for each mission or conference, for the shared folder. Church figures are not in it. Small counts are, so the totals stay right.', 'hint'),
+      text('The Union board file holds approved totals for each mission or conference, for the shared folder. Church figures are not in it. Small counts are, so the totals stay right. Lock it before you share it.', 'hint'),
       ...(state.library.length >= 20 ? [text('The session library has reached its limit of 20 snapshots.')] : []),
       ...(snapshots.length ? [table(['Saved at', 'Union', 'Totals', 'File'], snapshots.map(snapshot => [
         snapshot.created, display(snapshot.union), String(snapshot.rows.length), action('Download JSON', () =>
@@ -1318,6 +1321,10 @@ function render() {
   page.replaceChildren(...({ studio,
     builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures }),
     board: () => board({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'board' }),
+    church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
+    territory: () => territory({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'territory' }),
+    feedback: () => feedback({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'feedback' }),
+    learn: () => learn({ element, action, text, toolbar, card, render, navigate }),
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
   page.querySelector('h1').tabIndex = -1;

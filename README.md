@@ -4,6 +4,8 @@ A local reporting prototype for reconciling organization submissions, reviewing 
 
 This is release candidate 1.0.0-rc.1, with the quarterly presentation Studio. Use synthetic records only, and keep the MIT and third-party notices with any copy.
 
+New here? Read [the guide](docs/guide.md): install it, learn it, and make an app like it with AI or by hand. Inside the app, **Learn** has short lessons on the real buttons.
+
 ## First five minutes
 
 Use a supported, patched Node runtime. From this folder run `node --test` and `node server.mjs`, then open http://127.0.0.1:4876. The offline HTML edition works independently and omits shared review and live directory calls.
@@ -28,8 +30,8 @@ The web and single-file editions carry a rule that stops the page from sending d
 
 Builder turns tables, words, pictures and video into a presentation.
 
-1. **Data:** open an Excel or CSV file, paste from a spreadsheet, use the figures approved in Studio, or type. Sort, filter, total by group, swap rows and columns, and move or rename columns.
-2. **Slides:** start from a layout, then add text, pictures, MP4 video, charts and tables. Drag to place things, with guides for the margins and center, or use the arrow keys or the exact measurements.
+1. **Data:** open an Excel or CSV file, paste from a spreadsheet, use the figures approved in Studio, or type. Sort, filter, total by group, swap rows and columns, and move or rename columns. A column written as 25%, ₱1,200 or +12 becomes figures, and the sign moves into the column's name. If one value does not fit, the column stays as it was written.
+2. **Slides:** start from a layout, then add text, pictures, MP4 video, charts, tables and drawings. Press anything to see the tools for it, and press words again to type where they stand. Words that no longer fit get smaller. Drag to place things, with guides for the margins and center, or use the arrow keys or the exact measurements.
 3. **Share:** the notes on each choice say what does not carry over.
 
 | Export | Opens in | Limits |
@@ -40,6 +42,20 @@ Builder turns tables, words, pictures and video into a presentation.
 | PDF | Any device | Video becomes a picture |
 
 Exports were checked in LibreOffice, and the Excel files against the Office file format rules. They have not been opened in Microsoft Office, Power BI, Google or Apple apps yet.
+
+**Make slides from this table**, in **Data**, writes a first presentation: a title, the figure that stands out, one chart for each column, dots to count and a last slide for you to finish. Each headline says only what the figures prove, or just names what is shown. **Headline** offers more of these for any chart, and **Highlight** brings one bar forward. **Try a layout** puts the same words and figures in other places. **Design** changes the colors and the drawing of every slide at once.
+
+**Dashboard**, under **New slide**, puts up to three figures and two charts from one table on a slide. While presenting, press a bar to light up that row in every chart and figure on the slide, and press it again to go back. H does the same from the keyboard. A figure shows the total of its column. It shows the latest period when the rows are periods, and the highest value when the column's name says it is a percentage, average, rate or ratio, because those cannot be added up. Check that the name of the column says so.
+
+**Things that move.** Choose **Chart, Type, Things that move**. Each row of the table becomes a person, a boat, a bus, a bird, a dot or your own picture, and it goes along a road as far as its figure is toward its goal. The goal can be a column, so every church walks to its own. Use a road for each, a hill, a river, or **Draw it with your finger**. A chart holds up to 8 rows, because people cannot follow many moving things. The figure and the goal are always written beside each one, because a place on a winding road is hard to read exactly.
+
+**Live figures.** While you present, **Live figures** lets you type a new figure or press + and −, and the slide moves to it. **Follow the connected file** brings in changes from a connected CSV or Excel file (Chrome and Edge) until you pause it. With **Presenter view** open, these controls are on your own screen. Nothing is sent anywhere: the file is read from your computer. PowerPoint and Excel get the last position as shapes that can be edited, without the movement along the road.
+
+**Movement.** Everything on a slide shows at once unless you decide otherwise. When the next slide has the same chart, words or picture, they move to their new place. **Animate** makes something wait for a click, brings a chart in one row at a time, or shows it plain first and lights up the highlight on the next click. **Design, Movement in the show** turns movement off, and the show has none on a computer that is set to reduce motion. PowerPoint gets the clicks and a short fade between slides. A chart that comes in row by row here comes in whole there.
+
+**Keys you may know.** Ctrl+C, X and V copy, cut and paste things on the slide, and paste pictures or words from other programs. Ctrl+D duplicates, Ctrl+M adds a slide, Ctrl+B and Ctrl+I change words, Ctrl+Z and Ctrl+Y undo and redo. In the installed app, F5 presents from the start and Shift+F5 from the open slide. In a browser tab, F5 loads the page again, so use Ctrl+Shift+F5 and Ctrl+F5. On a Mac, use Command instead of Ctrl.
+
+Sample words that you did not replace look faint while you edit. They are left out when you present, and out of PowerPoint, Excel and PDF files. A saved project keeps them. In PowerPoint and Excel, dots and drawings are ordinary shapes, so they do not follow the figures there.
 
 ### Saving
 
@@ -65,7 +81,31 @@ Videos can have captions from a .vtt or .srt file. They show when you present he
 
 Builder saves each change in this browser within a second and brings it back after a shutdown. In Chrome or Edge, **Keep a cloud copy** also writes the project to a file you choose. Put it in your Google Drive, OneDrive, Dropbox or iCloud folder and that service uploads it; Open Knots itself sends nothing. **Open cloud copy** gets it back on any computer. If the file changed somewhere else, Open Knots asks before replacing it. A cloud copy is locked with a password unless you untick it, and **File, Save locked project** makes a locked file by hand. The cloud service then sees only the file's name and size. This browser remembers the key of the cloud copy, not the password, so it can keep saving; the copy in the browser itself is not locked. Older versions that the service kept from before stay readable there until you delete them. In Firefox and Safari, use **File, Save locked project** and store the file yourself. Clearing browser data removes the copy in the browser. Builder asks the browser not to clear it when the disk gets full, and tells you if the browser says no.
 
+A photo or video you add loses the place, the date and the phone's name that were written inside it, so they do not travel with your slides. A GIF is kept as it is. A camera that records its route as a separate track inside the video, such as a dashcam or drone, still keeps that track. What was added with an older version is not changed: add it again. An Excel file holds each whole table, also the columns that no slide shows.
+
+On a web address, every page of the same address can read what this browser saved. Do not publish pages you do not trust beside Open Knots, or use the installed app. **The same is true of the single file.** In Chrome and Edge, any other HTML file that you open on the computer can read what the single file keeps, even from another folder. Use it to try things and for slides. For a church's real figures, use the installed app, or save a locked file and press **Clear everything**.
+
 Studio does not save imported reports this way. Figures you choose to copy into Builder are saved with the project.
+
+## My church
+
+For one local church. It asks for totals and has no place for a member's name. An empty box means "not counted" and is never read as zero.
+
+- **Each quarter:** members, names in ACMS, attendance, visitors and care groups. The church board also puts every member in one of five groups: worship with us often, sometimes, attend another Adventist church, we do not know where they live now, and we know where they are but they no longer come. The page says what the figures show, how long the visits would take, and makes slides for the church board or for the whole church. The slides for the whole church leave out giving, ACMS and the groups.
+- **Each month:** the treasurer types each Sabbath's totals from the receipts. The page adds them, compares them with the deposit slip and finds receipt numbers that are missing or used twice. **Print to sign** makes one page for the treasurer, the elder and the pastor. How offerings are shared follows the mission's own plan, so it is not worked out.
+- **Send it on:** two files for the mission's Union board. The five groups, visits and plans stay at the church. The town stands behind the church's name, because many churches share a name.
+
+## Territory
+
+A map of the 298 cities and towns in the 14 provinces of the Southern Luzon Philippine Union Mission, for a church, a mission or the union. It works offline.
+
+1. A church opens its town and types its churches, companies and care groups, or ticks **We asked, and know of no group here**. It can also tick the barangays.
+2. It sends a locked file to its mission. The mission opens all the files at once. Barangays are put together, the higher count is shown when two files differ, and each difference is listed for someone to settle.
+3. The mission sends one line for each town to the union, without barangay names.
+
+A town that has not answered is never counted as empty. The largest towns without a known group are listed with their population. **Make slides** draws the map and the list. The sample uses real towns with made-up answers, and every slide of it says so.
+
+Names and codes of places come from the Philippine Standard Geographic Code through [psgc.gitlab.io](https://psgc.gitlab.io/api/), with no license stated there. Population (census of 1 July 2024) and coordinates come from Wikidata, which is CC0. The province sums were compared with the official totals for Bicol, Batangas and Marinduque and agree. `tools/places.py` builds the list again when places change.
 
 ## Union board
 
@@ -81,7 +121,9 @@ The Union board brings the figures of many missions and conferences together, ke
 | Period | `2019`, `2026 Q3` or `2026-07` |
 | Organization, Level, Parent | Who reports, what it is, and what it belonged to in that period |
 | Code, Status, Reported | Optional. A short code, which keeps two organizations with one name apart. Approved, Draft or Closed. The report date as 2026-10-06 |
-| Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Deaths, Dropped, Missing, Churches, Companies |
+| Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Adjustments added, Adjustments subtracted, Deaths, Dropped, Missing, Church attendance, Sabbath School attendance, Churches, Companies |
+
+The headings of the General Conference's Annual Statistical Report are read too, such as Letters Received, Church Membership at End of Year and its two columns named Adjustments. Add a Period column. Adjustments are corrected records, so **Added and subtracted** shows them apart from people who joined or left. The membership at the beginning of the year is not read, because it is the count at the end of the period before.
 
 There are three pictures:
 
@@ -93,15 +135,32 @@ There are three pictures:
 
 The rules behind the figures:
 
+- **Each figure is waited for by itself.** A church that sent its remittance can still owe its membership. **Copy a reminder** writes a message for the group chat.
 - **Empty is not zero.** Without every report the board says so, for example "3 of 4 reported".
 - **Baptisms add up over a year. Membership does not:** its last count is used.
 - **A later report replaces an earlier one.** The earlier figure stays in the list of corrected figures.
 - **The parent can change.** When fields move to a new union, each period counts under the union of that time. Years before a union began are drawn lighter and labeled.
 - **A field that splits, merges or closes** needs one last row with the status Closed. Until then the board waits for its report.
-- **Unknown columns are named, not guessed.** To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning, where the kind is `adds up` or `count at a date`.
-- **Counts of 1 to 4 are hidden** in every view and table, with others until they cannot be worked out from the totals, the years or the membership. The more small counts a report has, the more is hidden. People who can open the folder still see them.
+- **Unknown columns are named, not guessed.** The board asks whether a new column adds up or is a count at a date, and remembers the answer on this device. Ratios and percentages are refused, because they cannot be added. To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning, where the kind is `adds up` or `count at a date`.
+- **Counts of 1 to 4 are hidden** in every view and table (a small difference between members and names in ACMS is shown, because both totals are), with others until they cannot be worked out from the totals, the years or the membership. The more small counts a report has, the more is hidden. People who can open the folder still see them in reports that are not locked.
+
+**Reported members and names in ACMS.** When reports have both figures, the board shows the difference for each quarter, how fast it is closing, and four ways to close it.
+
+**From one level to the next.** **Send the totals** makes a file of an organization's own totals for the level above. The organizations in it are not named, and a total that still waits for someone is marked Draft. So a church reports to its mission, and the union receives only the mission's totals. This file holds the real small counts, so lock it.
+
+**Mailbox.** A mission with 200 churches cannot manage 200 passwords. Under **Mailbox for locked files**, the office makes a mailbox and gives its file to every church. The file is not secret: it can only lock. A church chooses it once, and from then on its files are locked for that office with no password. The office opens all of them with the one password of its mailbox. Before the first file, call the office and type the four words they read to you. The app says whether they match, so nobody can swap the mailbox on the way. Keep the `KEEP-…` file and its password safe, because without both nobody can open what was sent. A mailbox shows who can read a file, not who sent it.
+
+**Locked reports.** **Lock a report** turns an Excel or CSV file into a `.locked.json` file for the shared folder, and **Download for the Union board** locks its file unless you untick it. A new password needs 15 characters or more, and **Make one for me** writes one. The board asks for the password and opens every report that it fits. It keeps typed passwords only until the page closes, so it asks again after a restart. Each mission can have its own password. Each locked file takes a moment to open, so send one file with many periods instead of many files.
 
 The board only reads the folder. It remembers which folder it was, not the figures. **Library & history, Download for the Union board** turns approved quarters into a file for the folder.
+
+## Feedback
+
+Press **Tell us** at the top of any page when something is hard, wrong or good. Choose how easy it was and write a few words. The form shows the whole note before you keep it.
+
+**Nothing is sent by the app.** Your notes wait under **More → Feedback** on your device. You can copy one into a message, share or download them all, or open one as a public post on GitHub. A note never takes names or figures by itself: buttons are named only from a fixed list, and a fault is recorded by its place in the code, not by its message.
+
+The person who gathers feedback opens the files on the same page. The notes are joined, the same note counts once, and the page where most people struggled comes first.
 
 ## Story mode
 
@@ -109,7 +168,7 @@ The board only reads the folder. It remembers which folder it was, not the figur
 
 ## Presenting
 
-Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, the name of the next slide and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
+Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. In a Builder show, a slide number and Enter goes to that slide. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, what comes next and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
 
 ## Review service boundaries
 
@@ -141,7 +200,7 @@ The overview banner is an original composition rendered locally with [Shaders 4.
 
 ## Keep a session
 
-Reloading the page clears the workspace. On **Import data**, type a password twice and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. **Download without a password** writes every imported row in plain text.
+Reloading the page clears the workspace. On **Import data**, type a password of 15 characters or more twice, or press **Make one for me**, and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. **Download without a password** writes every imported row in plain text.
 
 ## Data contract
 

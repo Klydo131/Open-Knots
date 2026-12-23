@@ -329,7 +329,7 @@ body:has(.editor) .page-title{margin-bottom:20px;align-items:center}
 .presenter-view h1 { font-size:22px; margin:0 0 6px; }
 .presenter-view [data-p="time"] { color:#9fe8d6; font-variant-numeric:tabular-nums; margin:0 0 18px; }
 .presenter-view [data-p="notes"] { font-size:24px; line-height:1.45; white-space:pre-wrap; max-width:60ch; }
-.presenter-view [data-p="next"] { color:#c9d4ec; border-top:1px solid #33405e; padding-top:12px; margin-top:24px; }
+.presenter-view :is(p[data-p="next"],[data-p="label"]) { color:#c9d4ec; border-top:1px solid #33405e; padding-top:12px; margin-top:24px; }
 
 /* Builder. Solid panels and transform-only motion keep it quick on older laptops. */
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
@@ -403,6 +403,7 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .grip { position:absolute; right:-10px; bottom:-10px; width:20px; height:20px; background:#fff; border:3px solid #2f7de0; border-radius:50%; cursor:nwse-resize; }
 .grip::before { content:''; position:absolute; inset:-15px; }
 .writing { display:block; width:100%; margin:0; padding:0; border:0; outline:0; background:transparent; color:inherit; font:inherit; text-align:inherit; line-height:inherit; resize:none; overflow:hidden; user-select:text; cursor:text; caret-color:currentColor; }
+.click-badge { position:absolute; left:-11px; top:-11px; min-width:22px; height:22px; padding:0 5px; border-radius:11px; background:#2b45e0; color:#fff; border:2px solid #fff; font:700 12px/18px "Instrument Sans",system-ui,sans-serif; text-align:center; text-shadow:none; -webkit-text-stroke:0; pointer-events:none; }
 .stage .sample { opacity:.6; }
 .stage-wrap { position:relative; }
 .quick { position:absolute; z-index:15; top:0; left:0; display:flex; gap:2px; padding:5px; width:max-content; max-width:100%; background:#fff; border:1px solid var(--line); border-radius:13px; box-shadow:0 2px 5px #14142b1f,0 12px 32px #14142b38; }
@@ -446,6 +447,9 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .swatches .action[aria-pressed=true] { border-color:#2b45e0; box-shadow:0 0 0 1px #2b45e0; }
 .chip { display:block; border-radius:6px; overflow:hidden; border:1px solid #14142b20; }
 .chip svg { display:block; width:100%; height:auto; }
+.inked { display:flex; align-items:center; gap:6px; padding:11px 12px; }
+.inked b { flex:1; text-align:left; font:700 20px/1 Arial,sans-serif; }
+.inked i { width:18px; height:18px; border-radius:50%; }
 .inks { display:flex; gap:8px; padding:4px 0; }
 .inks .action { width:32px; min-height:32px; border-radius:50%; padding:0; border:1px solid #14142b59; }
 .inks .action[aria-pressed=true] { box-shadow:0 0 0 2px #fff,0 0 0 4px #2b45e0; }
@@ -539,13 +543,12 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .review { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; background:#fff3dc; color:#5c3a00; }
 .slides-strip .to-check .thumb { box-shadow:0 0 0 3px #d98a00; }
 .slides-strip .to-check .number::after { content:'!'; display:block; color:#8a4b00; font-weight:800; }
-/* In a show the drawing runs across the slide once. */
-@media(prefers-reduced-motion:no-preference) {
-  .projection-slide .piece.wide { animation:run-across .9s cubic-bezier(.2,.7,.2,1) both; }
-  .projection-slide .piece.tall { animation:run-down .9s cubic-bezier(.2,.7,.2,1) both; }
-}
-@keyframes run-across { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
-@keyframes run-down { from { clip-path:inset(0 0 100% 0); } to { clip-path:inset(0); } }
+/* The show. Movement is made in show.mjs, so it stops when someone moves on. */
+.projection-slide { position:relative; overflow:hidden; cursor:default; }
+.projection-slide .gone { position:absolute; inset:0; background:none!important; pointer-events:none; }
+.projection-slide [data-row] { cursor:pointer; }
+[data-wait] { visibility:hidden; }
+.next-slide { max-width:420px; border-radius:8px; overflow:hidden; }
 @media(prefers-reduced-motion:reduce) { .slides-strip .thumb,.builder-panel { transition:none; } }
 @media print {
   .print-deck .canvas-slide { height:7.49in; aspect-ratio:auto; break-inside:avoid; print-color-adjust:exact; -webkit-print-color-adjust:exact; }

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { parseDelimited, makeTable, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move } from '../web/table.mjs';
-import { MAX_ITEMS, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
+import { MAX_ITEMS, figureOf, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
 import { sampleProject, headlines, arrangements, deckFrom, finished, freeSpot, settled, sizeFor, isSample, tall, LAYOUTS } from '../web/layouts.mjs';
+import { clicks } from '../web/show.mjs';
 import { makeWorkbook, makePowerPoint, sheetNames } from '../web/office.mjs';
 import { makeDeck } from '../web/story.mjs';
 
@@ -59,7 +60,7 @@ test('a project file is restored, and unsafe or damaged files are refused', () =
   assert.deepEqual(again.tables, project.tables);
   assert.equal(again.slides[2].items[1].mark, 'Riverside');
   assert.deepEqual(again.slides[0].items[0], { ...project.slides[0].items[0], id: again.slides[0].items[0].id });
-  assert.equal(again.look, 'cord');
+  assert.equal(again.look, 'plain');
   const change = edit => { const data = JSON.parse(saved); edit(data); return () => openProject(JSON.stringify(data)); };
   assert.throws(() => openProject('{}'), /not an Open Knots/);
   assert.throws(change(d => { d.media.i1 = { type: 'image/svg+xml', data: 'AAAA', w: 1, h: 1 }; }));
@@ -70,7 +71,7 @@ test('a project file is restored, and unsafe or damaged files are refused', () =
   assert.throws(change(d => { d.slides[0].items[0].kind = 'constructor'; }));
   // Files from before the drawings have no look and no highlighted bar.
   const old = openProject(JSON.stringify({ ...JSON.parse(saved), look: undefined, theme: 'Aurora', slides: [{ notes: '', items: [dataItem('chart', project.tables[0])] }] }));
-  assert.equal(old.look, 'cord');
+  assert.equal(old.look, 'plain');
   assert.equal(chartData(old, old.slides[0].items[0]).mark, -1);
 });
 test('the Excel file holds a named table, live charts and slide words', async () => {
@@ -268,9 +269,10 @@ test('another layout keeps every word, figure and picture, inside the slide', ()
 });
 test('drawings, counted dots and a highlighted bar reach PowerPoint and Excel', async () => {
   const project = sampleProject();
-  for (const kind of ['weave', 'gathering']) project.slides.push({ notes: '', items: LAYOUTS.Quote(null, kind) });
+  for (const kind of ['tiles', 'gathering', 'cord']) project.slides.push({ notes: '', items: LAYOUTS.Quote(null, kind) });
   const zip = await JSZip.loadAsync(await makePowerPoint(project, 'nodebuffer')), one = await zip.file('ppt/slides/slide1.xml').async('string');
-  assert.match(one, /<p:grpSp>.*name="Open Knots cord accent bg".*<a:cubicBezTo>/s);
+  assert.match(one, /<p:grpSp>.*name="Open Knots plain accent bg"/s);
+  assert.match(await zip.file('ppt/slides/slide' + project.slides.length + '.xml').async('string'), /name="Open Knots cord accent second".*<a:cubicBezTo>/s);
   assert.doesNotMatch(one, /drawn-\d/);
   const chart = await zip.file(/^ppt\/charts\/chart\d+\.xml$/)[0].async('string');
   assert.equal(chart.match(/<c:dPt>/g).length, 4);
@@ -318,4 +320,35 @@ test('new words can be read on a color block, and long words get smaller until t
   const size = sizeFor([long, under], long);
   assert.ok(size < 40 && size >= 12 && tall(long.text, size, long.w, true) <= 3);
   assert.equal(sizeFor([long, { ...under, x: 9 }], long) > size, true);
+});
+test('a dashboard figure is never a wrong total', () => {
+  const seen = (rows, more = {}) => { const table = makeTable('T', rows); return figureOf(chartData({ tables: [table] }, { ...dataItem('chart', table), kind: 'number', ...more })); };
+  assert.deepEqual(seen([['Church', 'Members'], ['Hope', 10], ['Grace', 5]]), { value: 15, note: 'Total of 2 rows' });
+  assert.deepEqual(seen([['Church', 'Members'], ['Hope', 10], ['Grace', null], ['Hill', 5]]), { value: 15, note: 'Total of 2 of 3 rows' });
+  assert.deepEqual(seen([['Church', 'Members'], ['Hope', 10], ['Grace', 5]], { mark: 'Grace' }), { value: 5, note: 'Grace' });
+  assert.deepEqual(seen([['Church', 'Attendance %'], ['Hope', 70], ['Grace', 80]]), { value: 80, note: 'Highest: Grace' });
+  assert.deepEqual(seen([['Quarter', 'Members'], ['2025 Q1', 100], ['2025 Q2', 104]]), { value: 104, note: '2025 Q2' });
+  // A long table is drawn in part and still added up whole.
+  assert.equal(seen([['Church', 'Members'], ...Array.from({ length: 60 }, (_, i) => ['C' + i, 1])]).value, 60);
+});
+test('clicks bring things on in order, survive saving and reach PowerPoint', async () => {
+  const project = sampleProject(), slide = project.slides[2], chart = slide.items.find(x => x.type === 'chart'), words = slide.items.filter(x => x.type === 'text');
+  Object.assign(chart, { step: 1, build: 'each' }); words[1].step = 2;
+  assert.deepEqual(clicks(project, slide).map(c => c.row ?? 'words'), [0, 1, 2, 3, 'words']);
+  const again = openProject(saveProject({ ...project, motion: 'still' }));
+  assert.equal(again.motion, 'still');
+  assert.deepEqual(clicks(again, again.slides[2]).length, 5);
+  chart.build = 'light';
+  assert.deepEqual(clicks(project, slide).map(c => c.light ?? false), [true, false]);
+  assert.equal(clicks(project, { items: [{ ...chart, mark: undefined }] }).length, 0);
+  chart.build = 'odd'; words[1].step = -4;
+  const cleaned = openProject(saveProject(project)).slides[2].items;
+  assert.deepEqual(cleaned.map(x => [x.step, x.build]).filter(x => x[0] || x[1]), [[1, undefined]]);
+  delete chart.build; words[1].step = 2;
+  const read = async p => (await JSZip.loadAsync(await makePowerPoint(p, 'nodebuffer'))).file('ppt/slides/slide3.xml').async('string'), page = await read(project);
+  const aims = [...page.matchAll(/filter="fade".*?spid="(\d+)"/g)].map(x => x[1]);
+  assert.equal(aims.length, 2);
+  assert.match(page, new RegExp('<p:graphicFrame>\\s*<p:nvGraphicFramePr>\\s*<p:cNvPr id="' + aims[0] + '"'));
+  assert.match(page, new RegExp('<p:sp><p:nvSpPr><p:cNvPr id="' + aims[1] + '"(?:(?!</p:sp>).)*' + words[1].text.slice(0, 12), 's'));
+  assert.doesNotMatch(await read({ ...project, motion: 'still' }), /<p:transition/);
 });

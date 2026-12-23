@@ -420,10 +420,10 @@ export function board(ui) {
       card(element('h2', '', 'What is happening'),
         ...(waiting.length ? [text('Not in yet for ' + periodName(at.last) + ': ' + waiting.map(x => x.name).join(', ') + '.'), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text('Every report for ' + periodName(at.last) + ' is in.')] : []),
         ...(news.length ? [element('ul', 'board-news', ...news.slice(0, 8).map(item => element('li', '', element('time', '', clock.format(item.time)), ' ' + item.text + '.')))] : [text(source.kind === 'folder' ? 'New and changed reports are listed here while this board is open.' : 'Changes are listed here when a report arrives.', 'hint')]),
-        ...movesOf(h, at.org).map(move => text(periodName(move.period) + ': ' + move.text))),
-      card(element('h2', '', 'On the big screen'), text('Choose what the screen goes through.'),
-        ...measures.map(m => { const box = check(h.measures[m].label, on => { at.shown = measures.filter(x => x === m ? on : at.shown.includes(x)); if (!at.shown.length) { at.shown = [m]; box.querySelector('input').checked = true; } remember(); }); box.querySelector('input').checked = at.shown.includes(m); return box; }))),
-    card(...corrections(), ...problems(), meaning()), hover,
+        ...movesOf(h, at.org).map(move => text(periodName(move.period) + ': ' + move.text)))),
+    card(element('details', 'tool', element('summary', '', 'What the big screen goes through'),
+        ...measures.map(m => { const box = check(h.measures[m].label, on => { at.shown = measures.filter(x => x === m ? on : at.shown.includes(x)); if (!at.shown.length) { at.shown = [m]; box.querySelector('input').checked = true; } remember(); }); box.querySelector('input').checked = at.shown.includes(m); return box; })),
+      ...corrections(), ...problems(), meaning()), hover,
   ];
   paint();
   const drawn = [at.org, at.measure, at.step].join('|');

@@ -1,6 +1,7 @@
 import { cut, makeTable, uniqueName } from './table.mjs';
 import { themes } from './slides.mjs';
 import { ARTS, SIGNATURES, artPaths, peopleParts } from './art.mjs';
+import { periodOf } from './history.mjs';
 
 // The Builder's project: tables, slides and media. Slide positions are inches on a 13.333 x 7.5 slide.
 export const WIDTH = 13.333, HEIGHT = 7.5;
@@ -11,7 +12,9 @@ export const CHART_ROWS = 40, SLIDE_ROWS = 12, PEOPLE_ROWS = 12, MAX_SERIES = 3,
 // Arial and Times New Roman have same-width stand-ins on Linux, so lines break in the same places.
 export const FONTS = ['Arial', 'Times New Roman'];
 export const EFFECTS = { none: 'Plain', glow: 'Glow', outline: 'Outline', box: 'Filled box' };
-export const CHARTS = { column: 'Columns', bar: 'Bars', line: 'Line', bridge: 'Start to end', people: 'Dots to count' };
+export const CHARTS = { column: 'Columns', bar: 'Bars', line: 'Line', bridge: 'Start to end', people: 'Dots to count', number: 'One figure' };
+// How a chart can come in. The first two hold for everything on a slide.
+export const BUILDS = { '': 'On the next click', each: 'One at a time, click by click', light: 'First plain, then the highlight' };
 export const COLORS = { ink: 'Main', accent: 'Accent', second: 'Second', bg: 'Background' };
 export const TEXT_STYLES = {
   Headline: { text: 'Your headline', size: 40, bold: true, w: 11.9, h: 1 },
@@ -30,6 +33,8 @@ export const LOOKS = {
 // Chart colours checked for colour blindness and contrast against each background.
 const SERIES = { Palm: ['#4293f0', '#f26c0d', '#b385e0'], Marigold: ['#1059c6', '#a51f12', '#812bab'], Lagoon: ['#1f6fd0', '#c8451b', '#0a8f6a'],
   Dawn: ['#3193c4', '#d6785c', '#2bab8b'], Paper: ['#257de0', '#f47230', '#00b894'] };
+// One column of figures wears a color of the slide. Several columns need colors that stay apart for everyone.
+export const chartColors = (colors, data) => data.series.length === 1 ? [colors.second] : colors.series;
 export function palette(theme) {
   const [bg, accent, second, ink] = LOOKS[theme], part = (color, i) => parseInt(color.slice(i, i + 2), 16);
   // Bars around a highlighted one stand back, between the background and the main color.
@@ -120,7 +125,7 @@ export function bridge(values) {
 export function chartData(project, item) {
   const table = project.tables.find(t => t.name === item.table);
   const label = table?.columns.indexOf(item.label) ?? -1;
-  const picked = (item.values ?? []).filter(name => table?.columns.includes(name)).slice(0, ['bridge', 'people'].includes(item.kind) ? 1 : MAX_SERIES);
+  const picked = (item.values ?? []).filter(name => table?.columns.includes(name)).slice(0, ['bridge', 'people', 'number'].includes(item.kind) ? 1 : MAX_SERIES);
   if (label < 0 || !picked.length || !table.rows.length) return null;
   const rows = table.rows.slice(0, CHART_ROWS);
   const more = table.rows.length > rows.length ? ' (first ' + rows.length + ' of ' + table.rows.length + ' rows)' : '';
@@ -132,9 +137,9 @@ export function chartData(project, item) {
   if (steps === null || (steps && more)) return null;
   if (item.kind === 'people' && (table.rows.length > PEOPLE_ROWS || series[0].values.some(v => v !== null && (v < 0 || !Number.isInteger(v))))) return null;
   // One row can be brought forward. A line or several columns have no single thing to bring forward.
-  const labels = rows.map(row => String(row[label] ?? '')), mark = item.mark && series.length === 1 && ['column', 'bar', 'people'].includes(item.kind) ? labels.indexOf(item.mark) : -1;
+  const labels = rows.map(row => String(row[label] ?? '')), mark = item.mark && series.length === 1 && ['column', 'bar', 'people', 'number'].includes(item.kind) ? labels.indexOf(item.mark) : -1;
   return { table, labelAt: label, labels, mark, series, ...(steps && { bridge: steps }),
-    title: (item.title || picked.join(' and ')) + more + (steps?.floor ? ' (scale starts at ' + show(steps.floor) + ')' : '') +
+    title: (item.title || picked.join(' and ')) + (item.kind === 'number' ? '' : more) + (steps?.floor ? ' (scale starts at ' + show(steps.floor) + ')' : '') +
       (steps?.gap ? ' (last figure is off by ' + show(Math.abs(steps.gap)) + ')' : '') };
 }
 export const show = value => typeof value === 'number' ? value.toLocaleString('en', { maximumFractionDigits: 2 }) : String(value ?? '');
@@ -145,17 +150,34 @@ export function slideTable(project, item) {
   if (table.rows.length > rows.length) rows.push(table.columns.map((_, i) => i ? '' : '+ ' + (table.rows.length - rows.length) + ' more rows'));
   return { columns: table.columns, rows, right: table.columns.map((_, i) => table.rows.some(row => typeof row[i] === 'number')) };
 }
+// The one figure a tile shows: the highlighted row, the latest period, the highest of a column of rates, or the total of the whole table.
+export function figureOf(data) {
+  const { labels, mark, table, series: [{ name, at, values }] } = data;
+  if (mark >= 0) return { value: values[mark], note: labels[mark] };
+  if (labels.length > 1 && labels.every(periodOf)) return { value: values.at(-1), note: labels.at(-1) };
+  const all = table.rows.map(row => row[at]), known = all.filter(v => typeof v === 'number');
+  if (!known.length) return { value: null, note: '' };
+  if (labels.length === 1) return { value: values[0], note: labels[0] };
+  if (/%|percent|average|mean|rate\b|ratio|\bper\b/i.test(name)) { const top = Math.max(...known); return { value: top, note: 'Highest: ' + show(table.rows[all.indexOf(top)][data.labelAt]) }; }
+  return { value: Number(known.reduce((sum, v) => sum + v, 0).toPrecision(15)), note: 'Total of ' + known.length + (known.length < all.length ? ' of ' + all.length : '') + ' rows' };
+}
 // What a drawing consists of, in inches from its own corner: shapes with a color, and words. The screen, PowerPoint and Excel all draw this list.
 export function drawing(project, item) {
   const colors = palette(project.theme);
   if (item.type === 'art') return { paths: artPaths(item).map(p => ({ ...p, color: colors[p.color] })), texts: [] };
-  const data = chartData(project, item), { rows, name, band, size, each, foot } = peopleParts(data, item.w, item.h), middle = r => r.y + band / 2 - size / 120;
+  const data = chartData(project, item);
+  if (item.kind === 'number') {
+    const { value, note } = figureOf(data), words = value === null ? 'no figure' : show(value), small = Math.min(18, Math.max(11, item.h * 9)), size = Math.min(200, Math.max(14, Math.min((item.h - small / 28) * 60, item.w * 72 / words.length / .58)));
+    const line = (text, y, size, bold, more) => ({ text: cut(text, Math.max(3, Math.floor(item.w * 72 / size / .56))), x: 0, y, w: item.w, size, bold, align: 'left', ...more });
+    return { paths: [], texts: [line(data.title, 0, small, true), line(words, small / 58, size, true, { color: colors.accent }), line(note, small / 58 + size / 62, small, false)] };
+  }
+  const { rows, name, band, size, each, foot } = peopleParts(data, item.w, item.h), middle = r => r.y + band / 2 - size / 120;
   const paths = [], texts = [{ text: data.title, x: 0, y: .04, w: item.w, size: 18, bold: true, align: 'center' }];
   rows.forEach((r, i) => {
     const on = i === data.mark;
-    if (r.d.length) paths.push({ color: data.mark < 0 || on ? colors.accent : colors.mute, d: r.d });
+    if (r.d.length) paths.push({ color: data.mark < 0 || on ? colors.accent : colors.mute, d: r.d, row: i });
     texts.push({ text: cut(r.label, Math.max(3, Math.floor(name * 72 / size / .56))), x: 0, y: middle(r), w: name, size, bold: on, align: 'left' },
-      { text: r.value === null ? 'no figure' : show(r.value), x: r.end, y: middle(r), w: size * .055, size, bold: on, align: 'left' });
+      { text: r.value === null ? 'no figure' : show(r.value), x: r.end, y: middle(r), w: size * .055, size, bold: on, align: 'left', row: i });
   });
   texts.push({ text: 'Each dot stands for ' + show(each), x: 0, y: foot + .1, w: item.w, size: 12, bold: false, align: 'left' });
   return { paths, texts };
@@ -164,6 +186,7 @@ export function describe(project, item) {
   if (item.type === 'text') return item.text;
   if (item.type === 'chart') {
     const data = chartData(project, item);
+    if (data && item.kind === 'number') { const { value, note } = figureOf(data); return data.title + ': ' + (value === null ? 'no figure' : show(value)) + (note ? '. ' + note : ''); }
     return data ? data.title + '. ' + data.labels.map((label, i) => label + ': ' +
       data.series.map(s => (data.series.length > 1 ? s.name + ' ' : '') + (s.values[i] ?? 'no figure')).join(', ')).join('; ') + (data.mark < 0 ? '' : '. Highlighted: ' + data.labels[data.mark]) : 'Chart without data';
   }
@@ -243,7 +266,8 @@ export function openProject(input) {
     if (!Array.isArray(slide?.items) || slide.items.length > MAX_ITEMS) bad();
     return { notes: text(slide.notes), ...(slide.check === true && { check: true }), items: slide.items.map(item => {
       const base = { id: newId(), type: item?.type, x: size(item?.x, -WIDTH, WIDTH), y: size(item.y, -HEIGHT, HEIGHT),
-        w: size(item.w, .02, WIDTH * 2), h: size(item.h, .02, HEIGHT * 2) };
+        w: size(item.w, .02, WIDTH * 2), h: size(item.h, .02, HEIGHT * 2),
+        ...(Number.isInteger(item?.step) && item.step > 0 && item.step <= MAX_ITEMS && { step: item.step, ...(item.type === 'chart' && item.build && Object.hasOwn(BUILDS, item.build) && { build: item.build }) }) };
       if (item.type === 'text') return { ...base, text: text(item.text), size: size(item.size, 8, 200), bold: item.bold === true,
         italic: item.italic === true, font: FONTS.includes(item.font) ? item.font : FONTS[0], color: pick(item.color, COLORS, 'ink'),
         effect: pick(item.effect, EFFECTS, 'none'), align: ['left', 'center', 'right'].includes(item.align) ? item.align : 'left' };
@@ -257,5 +281,5 @@ export function openProject(input) {
       return bad();
     }) };
   });
-  return { title: text(data.title, 80), theme: data.theme, look: SIGNATURES.includes(data.look) ? data.look : SIGNATURES[0], tables, slides, media };
+  return { title: text(data.title, 80), theme: data.theme, look: SIGNATURES.includes(data.look) ? data.look : SIGNATURES[0], ...(data.motion === 'still' && { motion: 'still' }), tables, slides, media };
 }

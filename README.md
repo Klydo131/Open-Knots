@@ -45,6 +45,12 @@ Exports were checked in LibreOffice, and the Excel files against the Office file
 
 **Make slides from this table**, in **Data**, writes a first presentation: a title, the figure that stands out, one chart for each column, dots to count and a last slide for you to finish. Each headline says only what the figures prove, or just names what is shown. **Headline** offers more of these for any chart, and **Highlight** brings one bar forward. **Try a layout** puts the same words and figures in other places. **Design** changes the colors and the drawing of every slide at once.
 
+**Dashboard**, under **New slide**, puts up to three figures and two charts from one table on a slide. While presenting, press a bar to light up that row in every chart and figure on the slide, and press it again to go back. H does the same from the keyboard. A figure shows the total of its column. It shows the latest period when the rows are periods, and the highest value when the column's name says it is a percentage, average, rate or ratio, because those cannot be added up. Check that the name of the column says so.
+
+**Movement.** Everything on a slide shows at once unless you decide otherwise. When the next slide has the same chart, words or picture, they move to their new place. **Animate** makes something wait for a click, brings a chart in one row at a time, or shows it plain first and lights up the highlight on the next click. **Design, Movement in the show** turns movement off, and the show has none on a computer that is set to reduce motion. PowerPoint gets the clicks and a short fade between slides. A chart that comes in row by row here comes in whole there.
+
+**Keys you may know.** Ctrl+C, X and V copy, cut and paste things on the slide, and paste pictures or words from other programs. Ctrl+D duplicates, Ctrl+M adds a slide, Ctrl+B and Ctrl+I change words, Ctrl+Z and Ctrl+Y undo and redo. In the installed app, F5 presents from the start and Shift+F5 from the open slide. In a browser tab, F5 loads the page again, so use Ctrl+Shift+F5 and Ctrl+F5. On a Mac, use Command instead of Ctrl.
+
 Sample words that you did not replace look faint while you edit. They are left out when you present, and out of PowerPoint, Excel and PDF files. A saved project keeps them. In PowerPoint and Excel, dots and drawings are ordinary shapes, so they do not follow the figures there.
 
 ### Saving
@@ -117,7 +123,7 @@ The board only reads the folder. It remembers which folder it was, not the figur
 
 ## Presenting
 
-Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, the name of the next slide and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
+Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. In a Builder show, a slide number and Enter goes to that slide. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, what comes next and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
 
 ## Review service boundaries
 

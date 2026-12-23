@@ -1,26 +1,12 @@
-// The drawn part of a slide: a threefold cord, a woven mat, a gathering of people, and people counted as dots.
+// The drawn part of a slide, and people counted as dots.
 // Everything is made of a few lines, curves and circles in inches, so the screen, PowerPoint and Excel draw the same shapes and Office can edit them.
-export const ARTS = { cord: 'Cord', weave: 'Weave', gathering: 'Gathering', block: 'Color block' };
-// The ones that can run through a whole presentation.
-export const SIGNATURES = ['cord', 'weave', 'gathering'];
+export const ARTS = { plain: 'Plain', tiles: 'Tiles', gathering: 'People', cord: 'Cord', block: 'Color block' };
+// The ones that can run through a whole presentation. The first is used unless someone chooses another.
+export const SIGNATURES = ['plain', 'tiles', 'gathering', 'cord'];
 
 const line = points => [['M', ...points[0]], ...points.slice(1).map(p => ['L', ...p]), ['Z']];
 const circle = (x, y, r, k = r * .5523) => [['M', x + r, y], ['C', x + r, y + k, x + k, y + r, x, y + r], ['C', x - k, y + r, x - r, y + k, x - r, y],
   ['C', x - r, y - k, x - k, y - r, x, y - r], ['C', x + k, y - r, x + r, y - k, x + r, y], ['Z']];
-// Keeps the part of a shape that lies inside the box, one side at a time.
-function inside(points, w, h) {
-  for (const [axis, edge, sign] of [[0, 0, 1], [0, w, -1], [1, 0, 1], [1, h, -1]]) {
-    const deep = p => (p[axis] - edge) * sign, next = [];
-    points.forEach((p, i) => {
-      const q = points[(i + 1) % points.length], a = deep(p), b = deep(q);
-      if (a >= 0) next.push(p);
-      if (a * b < 0) next.push([0, 1].map(k => p[k] + (q[k] - p[k]) * a / (a - b)));
-    });
-    points = next;
-  }
-  return points;
-}
-
 // Three strands plaited over and under each other. A short piece of the upper strand is drawn again over a gap at every crossing.
 function cord(w, h, [first, second, third]) {
   const long = Math.max(w, h), wide = Math.min(w, h), thick = wide * .2, high = (wide - thick) / 2, turn = long / Math.max(1, Math.round(long / wide / 2.3)), k = 2 * Math.PI / turn;
@@ -44,16 +30,19 @@ function cord(w, h, [first, second, third]) {
   return [...colors.map((color, i) => ({ color, line: thick, d: run(i, 0, long) })), { color: 'ground', line: thick * 1.6, d: gaps }, ...colors.map((color, i) => ({ color, line: thick, d: over[i] }))].filter(p => p.d.length);
 }
 
-// Strips woven at a slant, as in a sleeping mat. Every third strip has the third color.
-function weave(w, h, colors) {
-  const size = Math.min(1.15, Math.max(.35, Math.min(w, h) / 3.2)), band = size * .74, gap = size * .05, reach = size + (size - band) - 2 * gap, found = [[], [], []];
-  const turn = ([x, y]) => [w / 2 + (x - y) * Math.SQRT1_2, h / 2 + (x + y) * Math.SQRT1_2], most = Math.ceil((w + h) / size);
-  for (let r = -most; r <= most; r++) for (let c = -most; c <= most; c++) {
-    const across = (r + c) % 2 === 0, [long, wide] = across ? [reach / 2, band / 2] : [band / 2, reach / 2], x = c * size, y = r * size;
-    const cut = inside([[x - long, y - wide], [x + long, y - wide], [x + long, y + wide], [x - long, y + wide]].map(turn), w, h);
-    if (cut.length > 2) found[across ? (r % 3 === 0 ? 2 : 0) : 1].push(...line(cut));
+const rect = (x, y, w, h) => line([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]);
+// One quiet field of color: a panel at the side, or a band along the edge.
+const plain = (w, h, [first]) => [{ color: first, d: w > h ? rect(0, h * .72, w, h * .28) : first === 'bg' ? rect(w * .44, 0, w * .12, h) : rect(0, 0, w, h) }];
+
+// Quarter circles set in a grid. Turns and colors follow a fixed rule, so a drawing never changes by itself.
+function tiles(w, h, colors) {
+  const size = w > h ? h : w / Math.max(1, Math.round(w / 1.5)), across = Math.max(1, Math.round(w / size)), down = Math.max(1, Math.round(h / size)), a = w / across, b = h / down, k = 1 - .5523, large = [[], [], []], small = [[], [], []];
+  for (let r = 0; r < down; r++) for (let c = 0; c < across; c++) {
+    const n = (r * 5 + c * 3 + r * c) % 7, [right, low] = [[0, 0], [1, 0], [1, 1], [0, 1]][(r + c * 2 + n) % 4], x = (c + right) * a, y = (r + low) * b;
+    const quarter = q => { const u = (right ? -a : a) * q, v = (low ? -b : b) * q; return [['M', x, y], ['L', x + u, y], ['C', x + u, y + v * (1 - k), x + u * (1 - k), y + v, x, y + v], ['Z']]; };
+    large[n % 3].push(...quarter(1)); small[(n + 1) % 3].push(...quarter(.5));
   }
-  return colors.map((color, i) => ({ color, d: found[i] })).filter(p => p.d.length);
+  return [large, small].flatMap(set => colors.map((color, i) => ({ color, d: set[i] }))).filter(p => p.d.length);
 }
 
 // Rows of people around one place, below the middle of the bottom edge. In a wide strip that place lies deeper, so the rows bend gently.
@@ -75,9 +64,9 @@ function gathering(w, h, colors) {
 // "ground" is the color behind the drawing. A strand in that color would vanish, so on a block the slide's own background comes first.
 export function artPaths(item) {
   const { w, h, color = 'accent', ground = 'bg' } = item;
-  if (item.kind === 'block') return [{ color, d: line([[0, 0], [w, 0], [w, h], [0, h]]) }];
+  if (item.kind === 'block') return [{ color, d: rect(0, 0, w, h) }];
   const colors = [...new Set([...(ground === 'bg' ? [color] : ['bg', 'ink']), 'accent', 'second', 'ink'])].filter(c => c !== ground).slice(0, 3);
-  return { cord, weave, gathering }[item.kind](w, h, colors).map(p => p.color === 'ground' ? { ...p, color: ground } : p);
+  return { plain, tiles, gathering, cord }[item.kind](w, h, colors).map(p => p.color === 'ground' ? { ...p, color: ground } : p);
 }
 
 // People as dots, one line for each label. A dot stands for the same number everywhere, and a smaller last dot is the rest.

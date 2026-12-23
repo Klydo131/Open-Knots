@@ -68,15 +68,22 @@ export function headlines(data) {
   return found;
 }
 
+const panel = look => [block('second', 0, 0, 4.4, HEIGHT), ...(look === 'plain' ? [] : [artItem(look, { x: .55, y: 0, w: 3.3, h: HEIGHT }, 'accent', 'second')])];
 // A layout that needs figures is offered only when there is a table with some.
 const withFigures = make => (table, look) => table && dataItem('chart', table).values.length ? make(table, look) : null;
 export const LAYOUTS = {
   Title: (_, look) => [side(look), strong('Your title,\nin a few words', .7, 2.6, 7.8, 2.6, 66), words('Church, date or speaker', .7, 6.2, 7.8, .5, 22, { color: 'accent' })],
   Statement: (_, look) => [block('accent', 0, 0, WIDTH, HEIGHT), foot(look, 'accent'), strong('One clear idea your audience should remember.', .7, 1, 11, 4, 66, { color: 'bg' })],
   'Big number': (_, look) => [foot(look), strong('000', .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('Say in one line what this number means.', .7, 4.1, 11.9, 1.4, 36)],
-  Quote: (_, look) => [block('second', 0, 0, 4.4, HEIGHT), artItem(look, { x: .55, y: 0, w: 3.3, h: HEIGHT }, 'accent', 'second'), textItem('Quote', { text: '“Add a quotation here.”', x: 5.2, y: 1.6, w: 7.4, h: 3.6, size: 44 }), words('Name of the speaker', 5.2, 5.8, 7.4, .6, 22, { color: 'accent' })],
+  Quote: (_, look) => [...panel(look), textItem('Quote', { text: '“Add a quotation here.”', x: 5.2, y: 1.6, w: 7.4, h: 3.6, size: 44 }), words('Name of the speaker', 5.2, 5.8, 7.4, .6, 22, { color: 'accent' })],
   Chart: withFigures(table => { const [item, line] = told(table, { x: .7, y: 2.1, w: 8.4, h: 4.8 }); return [heading(line || item.values[0]), item, words('Say why it matters in one or two sentences.', 9.6, 2.7, 3, 3.4, 22)]; }),
   'Words and chart': withFigures(table => { const [item] = told(table, { x: 5.4, y: .7, w: 7.2, h: 6.1 }); return [block('accent', 0, 0, 4.7, HEIGHT), strong('What changed', .7, .8, 3.5, 2.4, 44, { color: 'bg' }), words('Explain the change in one or two sentences.', .7, 3.6, 3.5, 3.2, 22, { color: 'bg' }), item]; }),
+  Dashboard: withFigures(table => {
+    const from = dataItem('chart', table), numeric = table.columns.filter((name, i) => name !== from.label && table.rows.some(row => typeof row[i] === 'number')).slice(0, 3), n = numeric.length, w = (11.9 - (n - 1) * .4) / n;
+    const charts = numeric.slice(0, 2), wide = (11.9 - (charts.length - 1) * .4) / charts.length;
+    return [heading(table.name), ...numeric.map((name, i) => ({ ...dataItem('chart', table, { x: .7 + i * (w + .4), y: 1.75, w, h: 1.55 }), kind: 'number', values: [name] })),
+      ...charts.map((name, i) => ({ ...dataItem('chart', table, { x: .7 + i * (wide + .4), y: 3.6, w: wide, h: 3.5 }), values: [name], ...(timed(table) && { kind: 'line' }) }))];
+  }),
   'Counted dots': withFigures(table => { const item = { ...dataItem('chart', table, { x: .7, y: 1.9, w: 11.9, h: 5 }), kind: 'people' }, data = chartData({ tables: [table] }, item); return data && [heading(headlines(data).at(-1) ?? data.series[0].name), item]; }),
   'Then and now': withFigures(table => {
     if (!timed(table)) return null;
@@ -143,7 +150,7 @@ const WITH = {
 const WITHOUT = {
   'Drawing at the side': { back: look => [side(look)], title: [.7, 1.1, 7.8, 4, 72], words: [.7, 5.3, 7.8, 1.6, 24] },
   'Full color': { back: look => [block('accent', 0, 0, WIDTH, HEIGHT), foot(look, 'accent')], on: 'bg', title: [.7, .8, 11, 3.2, 72], words: [.7, 4.2, 10, 1.5, 26] },
-  'Color panel': { back: look => [block('second', 0, 0, 4.4, HEIGHT), artItem(look, { x: .55, y: 0, w: 3.3, h: HEIGHT }, 'accent', 'second')], title: [5.2, 1, 7.4, 3.4, 60], words: [5.2, 4.7, 7.4, 2.1, 24] },
+  'Color panel': { back: look => [...panel(look)], title: [5.2, 1, 7.4, 3.4, 60], words: [5.2, 4.7, 7.4, 2.1, 24] },
   'Color below': { back: () => [block('accent', 0, 5, WIDTH, 2.5)], title: [.7, .8, 11.9, 3.8, 80], words: [.7, 5.4, 11.9, 1.7, 34], wordsOn: 'bg' },
 };
 const pinned = new Set(['image', 'video']);
@@ -167,7 +174,7 @@ export function arrangements(project, slide) {
       const media = project.media[item.media], scale = Math.min(room.w / media.w, room.h / media.h), mw = media.w * scale, mh = media.h * scale;
       return { ...item, id: newId(), x: room.x + (room.w - mw) / 2, y: room.y + (room.h - mh) / 2, w: mw, h: mh };
     });
-    found.push({ name, items: [...(plan.back?.(project.look ?? 'cord') ?? []), ...seen, ...head, ...others] });
+    found.push({ name, items: [...(plan.back?.(project.look ?? 'plain') ?? []), ...seen, ...head, ...others] });
   }
   return found;
 }
@@ -175,9 +182,9 @@ export function arrangements(project, slide) {
 export function sampleProject() {
   const table = makeTable('Sample attendance', [['Church', 'Sabbath School', 'Worship service'], ['Hope', 64, 118], ['Grace', 41, 86], ['Riverside', 77, 143], ['Hillview', 35, 62]]);
   const chart = place => ({ ...dataItem('chart', table, place), values: ['Worship service'] });
-  return { title: 'Sample presentation', theme: 'Palm', look: 'cord', tables: [table], media: {}, slides: [
-    { notes: '', items: [side('cord'), textItem('Label', { text: 'FICTIONAL DATA', y: .7 }), strong('Many churches, one story', .7, 2.3, 7.8, 3.3, 72), words('Replace this sample with your own words, pictures and figures.', .7, 5.9, 7.2, 1, 22)] },
-    { notes: '', items: [foot('cord'), strong('409', .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('people came to worship in four churches', .7, 4.1, 11.9, .9, 36)] },
+  return { title: 'Sample presentation', theme: 'Palm', look: 'plain', tables: [table], media: {}, slides: [
+    { notes: '', items: [side('plain'), textItem('Label', { text: 'FICTIONAL DATA', y: .7 }), strong('Many churches, one story', .7, 2.3, 7.8, 3.3, 72), words('Replace this sample with your own words, pictures and figures.', .7, 5.9, 7.2, 1, 22)] },
+    { notes: '', items: [foot('plain'), strong('409', .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('people came to worship in four churches', .7, 4.1, 11.9, .9, 36)] },
     { notes: '', items: [strong('Riverside welcomes the most people', .7, .6, 11.9, .9, 44), { ...chart({ x: .7, y: 1.9, w: 8.4, h: 5 }), mark: 'Riverside' }, words('143 came to the worship service. That is 25 more than in Hope.', 9.6, 2.6, 3, 3, 24)] },
     { notes: '', items: [strong('Every dot is a person', .7, .6, 11.9, .9, 44), { ...chart({ x: .7, y: 1.7, w: 11.9, h: 5.3 }), kind: 'people' }] },
     { notes: '', items: [strong('Who will welcome them next Sabbath?', .7, 1, 11.9, 3, 80), block('accent', 0, 5, WIDTH, 2.5), strong('Ask one friend to stand at the door with you.', .7, 5.75, 11.9, 1, 40, { color: 'bg' })] },

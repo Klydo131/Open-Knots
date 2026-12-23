@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { makeTable } from '../web/table.mjs';
 import { buildHistory, valueOf, members, breakdown, reporting, comparison, movesOf, changesBetween, periodOf, periods, stepsIn, topOrgs, measuresOf,
   approvedTable, historyTable, membersTable, sampleFiles, bandsOf, changeOf, latestChange, gapsIn, changeTable, correctionsOf, TEMPLATE } from '../web/history.mjs';
 import { createState, ingest, HEADER } from '../web/model.mjs';
@@ -281,4 +282,20 @@ test('corrected figures never tell a small count that was there before', () => {
   const of = (before, after) => correctionsOf(buildHistory([file('old', 1, HEAD, ...rows(before)), file('new', 2, HEAD, ...rows(after))]), 'union').map(c => [c.org, c.was, c.now]);
   assert.deepEqual(of(3, 10), [['north', null, 10], ['union', null, 107]]);
   assert.deepEqual(of(8, 10), [['north', 8, 10], ['union', 105, 107]]);
+});
+
+test('the headings of the Annual Statistical Report are read, and corrected records are not people who joined or left', () => {
+  const columns = ['Period', 'Conference or Mission', 'Churches', 'Companies', 'Church Attendance Average', 'Church Membership at Beginning of Year', 'Baptisms', 'Former Members’ Baptisms', 'Professions of Faith', 'Letters Received', 'Adjustments',
+    'Letters Granted', 'Deaths', 'Dropped', 'Missing', 'Adjustments', 'Church Membership at End of Year', 'Sabbath School Attendance Average'];
+  const report = makeTable('Report', [columns, ['2025', 'North', 12, 3, 900, 1900, 100, '. . .', 10, 20, '. . .', 10, 10, 5, 5, '...', 2000, 700], ['2026', 'North', 12, 3, 950, 2000, 120, 8, 14, 30, 400, 25, 20, 30, 35, 350, 2112, 720]]);
+  const h = buildHistory([{ name: 'report.xlsx', when: 1, tables: [report] }]), change = changeOf(h, 'north', '2026');
+  assert.deepEqual(h.issues, []);
+  assert.equal(change.gap, 0);
+  assert.deepEqual([change.added.at(-1).value, change.subtracted.at(-1).value], [400, 350]);
+  assert.deepEqual([valueOf(h, 'north', 'church_attendance', '2026').value, valueOf(h, 'north', 'sabbath_school_attendance', '2026').value], [950, 720]);
+  assert.equal(valueOf(h, 'north', 'adjustment_added', '2025'), null);
+  // A CSV keeps the two equal headings, an Excel file gets “Adjustments 2”.
+  assert.equal(changeOf(buildHistory([{ name: 'report.csv', when: 1, tables: [{ name: 'Report', columns, rows: report.rows }] }]), 'north', '2026').gap, 0);
+  // One column named Adjustments could be either, so it is not guessed.
+  assert.match(buildHistory([{ name: 'a.csv', when: 1, tables: [makeTable('A', [['Period', 'Organization', 'Adjustments'], ['2026', 'North', 5]])] }]).issues[0].text, /Not read: Adjustments/);
 });

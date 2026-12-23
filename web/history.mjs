@@ -10,13 +10,22 @@ export const MEASURES = {
   baptism: { label: 'Baptisms', kind: 'flow', meaning: METRICS.baptism[1] },
   dropped: { label: 'Dropped', kind: 'flow', meaning: 'Members removed by church action or at their own request.' },
   missing: { label: 'Missing', kind: 'flow', meaning: 'Members recorded as missing.' },
+  adjustment_added: { label: 'Adjustments added', kind: 'flow', meaning: 'Members put back on the books when records were corrected. They did not join in this period.' },
+  adjustment_subtracted: { label: 'Adjustments subtracted', kind: 'flow', meaning: 'Members taken off the books when records were corrected. They may have left long before.' },
+  church_attendance: { label: 'Church attendance', kind: 'level', meaning: 'Average attendance at church in the period.' },
+  sabbath_school_attendance: { label: 'Sabbath School attendance', kind: 'level', meaning: 'Average attendance at Sabbath School in the period.' },
   churches: { label: 'Churches', kind: 'level', things: true, meaning: 'Organized churches at the end of the period.' },
   companies: { label: 'Companies', kind: 'level', things: true, meaning: 'Companies at the end of the period.' },
 };
 const KINDS = { flow: 'flow', 'adds up': 'flow', level: 'level', 'count at a date': 'level' };
 const WORDS = { members: 'membership', baptisms: 'baptism', baptized: 'baptism', professions: 'profession_of_faith', pof: 'profession_of_faith',
-  letters_in: 'transfer_in', letters_out: 'transfer_out' };
-const HEADS = { period: 'period', quarter: 'quarter', year: 'year', month: 'month', organization: 'organization', organisation: 'organization', name: 'organization',
+  letters_in: 'transfer_in', letters_out: 'transfer_out',
+  // The headings of the General Conference's Annual Statistical Report.
+  church_membership_at_end_of_year: 'membership', membership_at_end_of_year: 'membership', former_members_baptisms: 'former_member_baptism', letters_received: 'transfer_in', letters_granted: 'transfer_out',
+  adjustments_added: 'adjustment_added', adjustments_subtracted: 'adjustment_subtracted', adjustments_removed: 'adjustment_subtracted', church_attendance_average: 'church_attendance', sabbath_school_attendance_average: 'sabbath_school_attendance' };
+// The count at the beginning is the count at the end of the period before, so it is not read twice.
+const OPENING = new Set(['church_membership_at_beginning_of_year', 'membership_at_beginning_of_year']);
+const HEADS = { period: 'period', quarter: 'quarter', year: 'year', month: 'month', organization: 'organization', organisation: 'organization', name: 'organization', conference_or_mission: 'organization',
   code: 'code', level: 'level', type: 'level', parent: 'parent', belongs_to: 'parent', under: 'parent', status: 'status', reported: 'reported', date_reported: 'reported' };
 export const MAX_FACTS = 300_000, MAX_FILE = 20e6;
 
@@ -57,7 +66,9 @@ export function buildHistory(files) {
   const issue = (file, text) => { if (h.issues.length < 200) h.issues.push({ file, text }); };
   const sheets = [];
   for (const file of files) for (const t of file.tables) {
-    const heads = t.columns.map(key), where = file.name + (file.tables.length > 1 ? ', ' + t.name : '');
+    const names = t.columns.map(key), where = file.name + (file.tables.length > 1 ? ', ' + t.name : '');
+    // That report has two columns named Adjustments: first the added ones, then the subtracted ones. One alone could be either.
+    const pair = names.flatMap((name, i) => /^adjustments(_2)?$/.test(name) ? [i] : []), heads = pair.length === 2 ? names.with(pair[0], 'adjustments_added').with(pair[1], 'adjustments_subtracted') : names;
     if (heads.includes('measure') && heads.includes('kind')) {
       const at = name => heads.indexOf(name);
       for (const row of t.rows) {
@@ -77,7 +88,7 @@ export function buildHistory(files) {
     // "Organization" itself comes before "Name", wherever the two columns stand.
     heads.forEach((head, i) => { if (Object.hasOwn(HEADS, head)) { if (HEADS[head] === head && heads.indexOf(head) === i) at[head] = i; else at[HEADS[head]] ??= i; } else if (named.has(head)) columns.push([named.get(head), i]); });
     if ((at.period ?? at.year ?? at.quarter ?? at.month) === undefined || at.organization === undefined) { issue(where, 'Not read. A sheet needs a Period and an Organization column.'); continue; }
-    const strange = t.columns.filter((_, i) => heads[i] && !Object.hasOwn(HEADS, heads[i]) && !named.has(heads[i]));
+    const strange = t.columns.filter((_, i) => heads[i] && !Object.hasOwn(HEADS, heads[i]) && !named.has(heads[i]) && !OPENING.has(heads[i]));
     if (strange.length) issue(where, 'Not read: ' + strange.join(', ') + '. Describe new measures in a file with the columns Measure, Kind and Meaning.');
     t.rows.forEach((row, n) => {
       const cell = name => at[name] === undefined ? null : row[at[name]] ?? null, name = String(cell('organization') ?? '').trim(), // A dash in an empty cell is not a code or a parent.
@@ -114,7 +125,8 @@ export function buildHistory(files) {
       p.until = Math.max(p.until, till);
     } else issue(row.file, 'Row ' + row.line + ': an organization cannot belong to itself.'); }
     for (const [measure, raw] of row.figures) {
-      if (raw === null) continue;
+      // Dots stand for “nothing reported” in the church's own tables.
+      if (raw === null || /^[.…\s]+$/.test(raw)) continue;
       const value = cellValue(raw), known = Object.hasOwn(MEASURES, measure);
       if (/^\d{1,3}(\.\d{3})+$/.test(raw) && typeof raw === 'string') { issue(row.file, 'Row ' + row.line + ': “' + raw + '” can be read two ways. Write it without the dot.'); continue; }
       if (typeof value !== 'number' || (known && (value < 0 || !Number.isInteger(value)))) {
@@ -425,7 +437,7 @@ export function comparison(h, id, measure, period) {
   return gap ? say(Math.abs(gap)) + (gap > 0 ? ' more than ' : ' fewer than ') + when : 'The same as ' + when;
 }
 // How the membership went from one count to the next, in the order of the church's own report form: the count before, what was added, what was subtracted, the count now.
-export const ADDED = ['baptism', 'former_member_baptism', 'profession_of_faith', 'transfer_in'], SUBTRACTED = ['transfer_out', 'death', 'dropped', 'missing', 'membership_removed'];
+export const ADDED = ['baptism', 'former_member_baptism', 'profession_of_faith', 'transfer_in', 'adjustment_added'], SUBTRACTED = ['transfer_out', 'death', 'dropped', 'missing', 'adjustment_subtracted', 'membership_removed'];
 // Who is counted, down to the organizations that report their own membership. Two counts can be compared only when this is the same.
 const counted = (h, id, p, deep = 0) => h.orgs.get(id).figures.get('membership')?.has(p) && deep ? id : id + '(' + (deep > 9 ? '' : members(h, id, p).ids.map(kid => counted(h, kid, p, deep + 1)).sort().join()) + ')';
 export function changeOf(h, id, period, months = 12) {
@@ -448,7 +460,7 @@ function explain(h, id, period, months) {
   // Removals are the same people as dropped and missing, told in one figure.
   const apart = subtracted.some(x => ['dropped', 'missing'].includes(x.measure) && x.reported);
   subtracted = subtracted.filter(x => x.measure !== (apart ? 'membership_removed' : ''));
-  const all = [...added, ...subtracted], absent = all.filter(x => !x.reported && !(x.measure === 'membership_removed' || x.measure === 'former_member_baptism')).map(x => x.label), there = all.filter(x => x.reported);
+  const all = [...added, ...subtracted], absent = all.filter(x => !x.reported && !['membership_removed', 'former_member_baptism', 'adjustment_added', 'adjustment_subtracted'].includes(x.measure)).map(x => x.label), there = all.filter(x => x.reported);
   if (!there.length) return null;
   // The two counts are shown, so one hidden figure alone could be worked out. The next smallest is hidden with it.
   if (there.filter(x => x.hidden && x.value).length === 1) { const next = there.filter(x => !x.hidden && x.value).sort((a, b) => a.value - b.value)[0]; if (next) next.hidden = true; }
@@ -536,8 +548,8 @@ export function approvedTable(state, union) {
     rows: [...lines].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([, line]) => [...line.head, ...used.map(m => line.sums[m] ?? null)]) };
 }
 
-export const TEMPLATE = { name: 'Union history', columns: ['Period', 'Organization', 'Level', 'Parent', 'Status', 'Reported', 'Membership', 'Baptisms', 'Professions of faith', 'Transfers in', 'Transfers out', 'Deaths', 'Dropped', 'Missing', 'Churches', 'Companies'],
-  rows: [['2026 Q3', 'Example Mission', 'Mission', 'Example Union Mission', 'Draft', '2026-10-08', 12000, 140, 22, 60, 55, 18, 9, 12, 96, 40]] };
+export const TEMPLATE = { name: 'Union history', columns: ['Period', 'Organization', 'Level', 'Parent', 'Status', 'Reported', 'Membership', 'Baptisms', 'Professions of faith', 'Transfers in', 'Adjustments added', 'Transfers out', 'Deaths', 'Dropped', 'Missing', 'Adjustments subtracted', 'Churches', 'Companies'],
+  rows: [['2026 Q3', 'Example Mission', 'Mission', 'Example Union Mission', 'Draft', '2026-10-08', 12000, 140, 22, 60, 15, 55, 18, 9, 12, 25, 96, 40]] };
 
 // Fictional figures. The union begins in 2025, when four fields leave an older union, as really happens.
 export function sampleFiles(withLast = false) {

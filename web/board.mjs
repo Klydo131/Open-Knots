@@ -240,7 +240,7 @@ function crossing() {
   const list = periods(history, at.step), change = measuresOf(history, at.org).includes('membership') ? latestChange(history, at.org, list.slice(0, list.indexOf(at.period) + 1)) : null;
   if (!change) return null;
   const { added, subtracted, net, opening, closing, start, from, to, absent, full, secret, gap, draft } = change, sure = side => side.every(x => x.full && x.value !== null);
-  const joined = added.filter(x => x.measure !== 'transfer_in'), lost = subtracted.filter(x => ['dropped', 'missing'].includes(x.measure)), many = joined.reduce((sum, x) => sum + x.value, 0);
+  const joined = added.filter(x => joining(x.measure) && x.measure !== 'transfer_in'), lost = subtracted.filter(x => ['dropped', 'missing'].includes(x.measure)), many = joined.reduce((sum, x) => sum + x.value, 0);
   return { change, kind: 'crossing', series: change, rows: [...added, ...subtracted].map(x => ({ name: x.label, value: x.value, hidden: x.value === null })), key: 'change|' + at.org, name: history.orgs.get(at.org).name,
     label: 'Added and subtracted', period: from === to ? periodName(to) : periodName(from) + ' to ' + periodName(to), value: net, words: (net > 0 ? '+' : net < 0 ? '−' : '') + say(Math.abs(net)), reports: [], events: [],
     compare: 'From ' + say(opening) + ' to ' + say(closing) + ' members',

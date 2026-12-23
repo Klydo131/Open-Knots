@@ -93,7 +93,9 @@ The Union board brings the figures of many missions and conferences together, ke
 | Period | `2019`, `2026 Q3` or `2026-07` |
 | Organization, Level, Parent | Who reports, what it is, and what it belonged to in that period |
 | Code, Status, Reported | Optional. A short code, which keeps two organizations with one name apart. Approved, Draft or Closed. The report date as 2026-10-06 |
-| Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Deaths, Dropped, Missing, Churches, Companies |
+| Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Adjustments added, Adjustments subtracted, Deaths, Dropped, Missing, Church attendance, Sabbath School attendance, Churches, Companies |
+
+The headings of the General Conference's Annual Statistical Report are read too, such as Letters Received, Church Membership at End of Year and its two columns named Adjustments. Add a Period column. Adjustments are corrected records, so **Added and subtracted** shows them apart from people who joined or left. The membership at the beginning of the year is not read, because it is the count at the end of the period before.
 
 There are three pictures:
 

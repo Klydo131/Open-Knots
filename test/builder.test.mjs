@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { parseDelimited, makeTable, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move } from '../web/table.mjs';
+import { parseDelimited, makeTable, figured, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move } from '../web/table.mjs';
 import { MAX_ITEMS, figureOf, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
 import { sampleProject, headlines, arrangements, deckFrom, finished, freeSpot, settled, sizeFor, isSample, tall, LAYOUTS } from '../web/layouts.mjs';
 import { clicks } from '../web/show.mjs';
@@ -351,4 +351,18 @@ test('clicks bring things on in order, survive saving and reach PowerPoint', asy
   assert.match(page, new RegExp('<p:graphicFrame>\\s*<p:nvGraphicFramePr>\\s*<p:cNvPr id="' + aims[0] + '"'));
   assert.match(page, new RegExp('<p:sp><p:nvSpPr><p:cNvPr id="' + aims[1] + '"(?:(?!</p:sp>).)*' + words[1].text.slice(0, 12), 's'));
   assert.doesNotMatch(await read({ ...project, motion: 'still' }), /<p:transition/);
+});
+test('percentages and amounts become figures, and a mixed column stays as written', () => {
+  const read = (...values) => { const t = figured(makeTable('T', [['Church', 'Rate'], ...values.map((v, i) => ['C' + i, v])])); return [t.columns[1], ...t.rows.map(row => row[1])]; };
+  assert.deepEqual(read('25%', '7.5 %', null, '-3%'), ['Rate (%)', 25, 7.5, null, -3]);
+  assert.deepEqual(read('₱1,200', 'PHP 80.50', '-₱5'), ['Rate (₱)', 1200, 80.5, -5]);
+  assert.deepEqual(read('+12', '−4', '0'), ['Rate', 12, -4, 0]);
+  // Two currencies, a missing sign, a word, telephone numbers and codes are not one column of figures.
+  for (const odd of [['₱5', '$5'], ['25%', '30'], ['25%', 'about 30%'], ['+639170000000', '+639170000001'], ['007', '25%'], ['1,2%', '3%'], ['₱5%', '₱6%']]) assert.deepEqual(read(...odd).slice(1).map(String), odd, odd.join());
+  assert.equal(figured(makeTable('T', [['A', 'Share %'], ['x', '5%']])).columns[1], 'Share %');
+});
+test('nothing claims a total for a column of percentages', () => {
+  const table = figured(makeTable('Rates', [['Church', 'Attendance'], ['Hope', '70%'], ['Grace', '80%']]));
+  assert.ok(!headlines(chartData({ tables: [table] }, dataItem('chart', table))).some(line => line.includes('total')));
+  assert.ok(!deckFrom({ look: 'plain' }, table).flatMap(s => s.items).some(x => x.kind === 'people'));
 });

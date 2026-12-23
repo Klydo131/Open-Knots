@@ -1,4 +1,4 @@
-import { parseDelimited, makeTable, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move, cellValue, uniqueName,
+import { parseDelimited, makeTable, figured, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move, cellValue, uniqueName,
   FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS, MAX_CELL } from './table.mjs';
 import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES, MAX_ITEMS,
   palette, onBox, drawing, BUILDS, chartColors, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
@@ -583,7 +583,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   // A workbook does not keep empty rows, so they are not a difference.
   const same = (a, b) => { const [x, y] = [a, b].map(t => JSON.stringify([t.columns, t.rows.filter(row => row.some(v => v !== null))])); return x === y; };
   async function pullWorkbook() {
-    const target = out.xlsx, file = await target.handle.getFile(), tables = await readWorkbook(await file.arrayBuffer());
+    const target = out.xlsx, file = await target.handle.getFile(), tables = await readWorkbook(await file.arrayBuffer(), true);
     const names = sheetNames(project.tables);
     let next = project, count = 0;
     for (const [i, t] of project.tables.entries()) {
@@ -795,7 +795,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       review();
     })), found, keep.box);
     paste.oninput = () => {
-      try { tables = paste.value.trim() ? [makeTable('New figures', parseDelimited(paste.value))] : []; at = 0; form.say(''); } catch (error) { tables = []; form.say(error.message); }
+      try { tables = paste.value.trim() ? [figured(makeTable('New figures', parseDelimited(paste.value)))] : []; at = 0; form.say(''); } catch (error) { tables = []; form.say(error.message); }
       review();
     };
     review();
@@ -812,8 +812,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   }
   async function readTables(file) {
     if (file.size > 10e6) throw new Error('Data files can be up to 10 MB.');
-    if (!/\.(csv|tsv|txt)$/i.test(file.name)) return readWorkbook(await file.arrayBuffer());
-    return [makeTable(file.name.replace(/\.[^.]+$/, ''), parseDelimited(await utf8(file, 'Save this file as “CSV UTF-8” and open it again.')))];
+    if (!/\.(csv|tsv|txt)$/i.test(file.name)) { const tables = await readWorkbook(await file.arrayBuffer()); return Object.assign(tables.map(figured), { notes: tables.notes }); }
+    return [figured(makeTable(file.name.replace(/\.[^.]+$/, ''), parseDelimited(await utf8(file, 'Save this file as “CSV UTF-8” and open it again.'))))];
   }
   async function utf8(file, advice) {
     try { return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); } catch { throw new Error(advice); }
@@ -830,7 +830,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const sources = card(element('h2', '', 'Add a table'),
       text('Use synthetic or already public figures. Files stay on this device.', 'callout'),
       field('Paste cells', paste),
-      toolbar(button('Add pasted table', () => { addTables([makeTable('Pasted table', parseDelimited(paste.value))]); redraw(); }, true),
+      toolbar(button('Add pasted table', () => { addTables([figured(makeTable('Pasted table', parseDelimited(paste.value)))]); redraw(); }, true),
         pickFile('Open CSV or Excel', '.csv,.tsv,.txt,.xlsx', async file => {
           const tables = await readTables(file);
           addTables(tables); redraw(); status(tables.notes ?? '');
@@ -890,8 +890,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         const input = named(element('input', typeof value === 'number' ? 'right' : ''), t.columns[i] + ', row ' + (r + 1));
         input.value = value ?? ''; input.maxLength = MAX_CELL;
         input.onchange = () => {
-          setTable({ ...table(), rows: table().rows.map((old, j) => j === r ? old.with(i, cellValue(input.value)) : old) });
-          input.className = typeof cellValue(input.value) === 'number' ? 'right' : '';
+          // 25% typed under a column of percentages is one more figure there.
+          const typed = cellValue(t.columns[i].includes('%') ? input.value.replace(/^\s*(-?[\d.,]+)\s*%\s*$/, '$1') : input.value);
+          setTable({ ...table(), rows: table().rows.map((old, j) => j === r ? old.with(i, typed) : old) });
+          input.value = typed ?? '';
+          input.className = typeof typed === 'number' ? 'right' : '';
           changed();
         };
         line.append(element('td', '', input));

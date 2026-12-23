@@ -30,7 +30,7 @@ The web and single-file editions carry a rule that stops the page from sending d
 
 Builder turns tables, words, pictures and video into a presentation.
 
-1. **Data:** open an Excel or CSV file, paste from a spreadsheet, use the figures approved in Studio, or type. Sort, filter, total by group, swap rows and columns, and move or rename columns.
+1. **Data:** open an Excel or CSV file, paste from a spreadsheet, use the figures approved in Studio, or type. Sort, filter, total by group, swap rows and columns, and move or rename columns. A column written as 25%, ₱1,200 or +12 becomes figures, and the sign moves into the column's name. If one value does not fit, the column stays as it was written.
 2. **Slides:** start from a layout, then add text, pictures, MP4 video, charts, tables and drawings. Press anything to see the tools for it, and press words again to type where they stand. Words that no longer fit get smaller. Drag to place things, with guides for the margins and center, or use the arrow keys or the exact measurements.
 3. **Share:** the notes on each choice say what does not carry over.
 

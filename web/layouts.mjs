@@ -1,6 +1,6 @@
 // Ready compositions for a slide, other arrangements of a slide that is already filled, and sentences worked out from its figures.
 import { makeTable } from './table.mjs';
-import { WIDTH, HEIGHT, CHART_ROWS, PEOPLE_ROWS, TEXT_STYLES, artItem, chartData, dataItem, newId, show, textItem } from './project.mjs';
+import { WIDTH, HEIGHT, CHART_ROWS, PEOPLE_ROWS, TEXT_STYLES, adds, artItem, chartData, dataItem, newId, show, textItem } from './project.mjs';
 import { periodOf } from './history.mjs';
 
 // The width of a line in ems, close enough to Arial to know where it breaks.
@@ -64,7 +64,7 @@ export function headlines(data) {
   const sorted = [...known].sort((a, b) => b[1] - a[1]), found = [], ahead = Math.round((sorted[0][1] - sorted[1][1]) * 1e6) / 1e6;
   if (ahead) found.push(sorted[0][0] + ' is highest in ' + name + ' with ' + show(sorted[0][1]), sorted[0][0] + ' is ' + show(ahead) + ' ahead of ' + sorted[1][0]);
   if (sorted.at(-1)[1] !== sorted[0][1]) found.push(name + ': from ' + show(sorted.at(-1)[1]) + ' in ' + sorted.at(-1)[0] + ' to ' + show(sorted[0][1]) + ' in ' + sorted[0][0]);
-  if (known.length === values.length && values.every(v => Number.isInteger(v) && v >= 0)) found.push(name + ': ' + show(values.reduce((sum, v) => sum + v, 0)) + ' in total');
+  if (adds(name) && known.length === values.length && values.every(v => Number.isInteger(v) && v >= 0)) found.push(name + ': ' + show(values.reduce((sum, v) => sum + v, 0)) + ' in total');
   return found;
 }
 
@@ -135,7 +135,7 @@ export function deckFrom(project, table) {
   for (const name of numeric) slides.push(LAYOUTS[timed(table) ? 'Then and now' : 'Chart'](view(name), look) ?? LAYOUTS.Chart(view(name), look));
   // Many names, or long ones, are easier to read beside lying bars.
   for (const item of slides.flat()) if (item.kind === 'column' && (table.rows.length > 8 || Math.max(...table.rows.map(row => show(row[table.columns.indexOf(columns)]).length)) > 14)) item.kind = 'bar';
-  if (!timed(table) && table.rows.length > 1 && table.rows.length <= PEOPLE_ROWS) slides.push(LAYOUTS['Counted dots'](first, look));
+  if (!timed(table) && adds(numeric[0]) && !/[₱$€£]/.test(numeric[0]) && table.rows.length > 1 && table.rows.length <= PEOPLE_ROWS) slides.push(LAYOUTS['Counted dots'](first, look));
   slides.push(LAYOUTS['Next step'](null, look));
   return slides.filter(Boolean).map(items => ({ notes: '', items }));
 }

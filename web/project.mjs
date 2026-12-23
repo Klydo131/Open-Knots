@@ -150,6 +150,8 @@ export function slideTable(project, item) {
   if (table.rows.length > rows.length) rows.push(table.columns.map((_, i) => i ? '' : '+ ' + (table.rows.length - rows.length) + ' more rows'));
   return { columns: table.columns, rows, right: table.columns.map((_, i) => table.rows.some(row => typeof row[i] === 'number')) };
 }
+// Percentages and averages cannot be added up. Only the name of the column tells which it holds.
+export const adds = name => !/%|percent|average|mean|rate\b|ratio|\bper\b/i.test(name);
 // The one figure a tile shows: the highlighted row, the latest period, the highest of a column of rates, or the total of the whole table.
 export function figureOf(data) {
   const { labels, mark, table, series: [{ name, at, values }] } = data;
@@ -158,7 +160,7 @@ export function figureOf(data) {
   const all = table.rows.map(row => row[at]), known = all.filter(v => typeof v === 'number');
   if (!known.length) return { value: null, note: '' };
   if (labels.length === 1) return { value: values[0], note: labels[0] };
-  if (/%|percent|average|mean|rate\b|ratio|\bper\b/i.test(name)) { const top = Math.max(...known); return { value: top, note: 'Highest: ' + show(table.rows[all.indexOf(top)][data.labelAt]) }; }
+  if (!adds(name)) { const top = Math.max(...known); return { value: top, note: 'Highest: ' + show(table.rows[all.indexOf(top)][data.labelAt]) }; }
   return { value: Number(known.reduce((sum, v) => sum + v, 0).toPrecision(15)), note: 'Total of ' + known.length + (known.length < all.length ? ' of ' + all.length : '') + ' rows' };
 }
 // What a drawing consists of, in inches from its own corner: shapes with a color, and words. The screen, PowerPoint and Excel all draw this list.

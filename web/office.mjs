@@ -354,7 +354,8 @@ async function openPackage(bytes, limit, wrong) {
 }
 
 // Reads the values in an .xlsx file, including the last saved result of each formula.
-export async function readWorkbook(bytes) {
+// "plain" gives a percentage as Excel stores it, 0.25, for a file this app wrote itself.
+export async function readWorkbook(bytes, plain) {
   const { read } = await openPackage(bytes, 150e6, 'Open an .xlsx file. Save older .xls or .ods files as .xlsx first.');
   // Phonetic guides (rPh) sit beside the real text and are left out.
   const words = node => all(node, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('').replace(/_x([0-9A-Fa-f]{4})_/g, (_, code) => String.fromCharCode(parseInt(code, 16)));
@@ -366,6 +367,7 @@ export async function readWorkbook(bytes) {
   const custom = new Map(all(styles, 'numFmt').map(f => [f.getAttribute('numFmtId'), f.getAttribute('formatCode')]));
   const dates = all(all(styles, 'cellXfs')[0], 'xf').map(xf => {
     const id = xf.getAttribute('numFmtId');
+    if (id === '9' || id === '10' || /%/.test((custom.get(id) ?? '').replace(/"[^"]*"|\\./g, ''))) return 'percent';
     return (id >= 14 && id <= 17) || id === '22' ? 'date' : (id >= 18 && id <= 21) || (id >= 45 && id <= 47) ? 'time' : clockwork(custom.get(id) ?? '');
   });
   const shift = ['1', 'true'].includes(all(book, 'workbookPr')[0]?.getAttribute('date1904')) ? 1462 : 0;
@@ -390,6 +392,7 @@ export async function readWorkbook(bytes) {
           const shown = dates[c.getAttribute('s')];
           if (shown === 'date' && value + shift >= 61) value = toDate(value + shift);
           else if (shown === 'time' && value >= 0) value = toTime(value);
+          else if (shown === 'percent' && !plain) value = Number((value * 100).toPrecision(12)) + '%';
         }
         if (value === null || value === '') continue;
         if (at >= MAX_COLUMNS) throw new Error('A table can have up to ' + MAX_COLUMNS + ' columns.');

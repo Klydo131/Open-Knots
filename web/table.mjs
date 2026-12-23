@@ -36,6 +36,30 @@ export function makeTable(name, grid, exact = false) {
   return { name, columns, rows: lines.slice(1).map(line => columns.map((_, i) => line[i] ?? null)) };
 }
 
+// A column written as 25%, ₱1,200 or +12 holds figures. The sign moves into the column's name, so 25% is 25 and never 0.25.
+// One value that does not fit leaves the whole column as it was written, because half a column would give a wrong chart.
+export function figured(table) {
+  const columns = [...table.columns], rows = table.rows.map(row => [...row]);
+  columns.forEach((name, i) => {
+    const seen = rows.map(row => row[i]).filter(value => value !== null);
+    if (!seen.some(value => typeof value === 'string')) return;
+    const signs = new Set(), read = seen.map(value => {
+      const [, minus = '', mark = '', sign = '', figure, percent = ''] = /^([-−]?)(?:(₱|PHP|\$|€|£)\s?)?([+\-−]?)(\d[\d,]*(?:\.\d+)?)\s?(%?)$/i.exec(String(value)) ?? [];
+      const number = figure && !(minus && sign) && !(mark && percent) ? cellValue(figure) : null;
+      // A long number after a plus is a telephone number.
+      if (typeof number !== 'number' || (sign === '+' && figure.replace(/\D/g, '').length > 9)) return null;
+      if (mark || percent || number) signs.add(/^php$/i.test(mark) ? '₱' : mark || percent);
+      return minus || /[-−]/.test(sign) ? -number : number;
+    });
+    if (read.includes(null) || signs.size > 1) return;
+    const sign = [...signs][0];
+    if (sign && !name.includes(sign)) columns[i] = uniqueName(name + ' (' + sign + ')', columns.toSpliced(i, 1), name);
+    let at = 0;
+    for (const row of rows) if (row[i] !== null) row[i] = read[at++];
+  });
+  return { ...table, columns, rows };
+}
+
 // Reads text copied from a spreadsheet (tabs) or a CSV file (commas or semicolons), with quoted cells.
 export function parseDelimited(input) {
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');

@@ -54,7 +54,7 @@ Open **Learn** at the top of the app. It has five short lessons on the real app.
 | Tell the story of a quarter | Go through one measure in four steps |
 | Keep your work safe | Lock files with a password |
 
-To send a report to a union: open **Union board**, choose **Lock a report**, pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
+To send a report to a union: open **Union board**, choose **Lock a report** (under **More** when the board shows figures), pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
 
 ### Tell us how it went
 

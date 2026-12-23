@@ -32,7 +32,7 @@ Open Knots opens on **Home**. Four sample churches walk toward a chapel on a hil
 
 The sky follows the clock of your device: morning, day, sunset or night. Press the sun to change it.
 
-Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Each tool keeps the colors and living things of its day. Palms grow in Territory as towns are answered, people arrive in My church as you fill in the page, a bird joins for each lesson you finish, and a star comes out on the Union board for each period. The movement is short, happens when you arrive, and is off when your device asks for less motion.
+Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Each tool keeps the colors and living things of its day. Palms grow in Territory as towns are answered, people arrive in My church as you fill in the page, and a bird joins for each lesson you finish. The movement is short, happens when you arrive, and is off when your device asks for less motion.
 
 Then come six slides to begin from, and the lessons. When a presentation is saved on this device, Home shows its first slide and a button to continue. **Open a file** takes Excel, CSV, PowerPoint or a saved project, and a file can also be dropped on the page. The name Open Knots always leads back here. **Review** is now under **More**.
 
@@ -134,6 +134,8 @@ The Union board brings the figures of many missions and conferences together, ke
 | Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Adjustments added, Adjustments subtracted, Deaths, Dropped, Missing, Church attendance, Sabbath School attendance, Churches, Companies |
 
 The headings of the General Conference's Annual Statistical Report are read too, such as Letters Received, Church Membership at End of Year and its two columns named Adjustments. Add a Period column. Adjustments are corrected records, so **Added and subtracted** shows them apart from people who joined or left. The membership at the beginning of the year is not read, because it is the count at the end of the period before.
+
+The board reads from top to bottom. One row holds the organization, the measure and the period. Five figures follow, each with its last three years; press one to open it below. A figure that still waits for reports shows the last full one beside it, so a part is never mistaken for a fall. Then comes the picture of the open figure beside the list of who has reported. **More** connects a folder, opens files, locks a report and sends the totals to the next office.
 
 There are three pictures:
 

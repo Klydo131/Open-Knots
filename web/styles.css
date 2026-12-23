@@ -657,7 +657,7 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 .field.fresh .crowd-value { animation:beat 1s ease-in-out 6; }
 
 .board-time { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:14px; align-items:center; }
-.board-time input { width:100%; min-height:44px; accent-color:var(--mark); }
+.board-time input { width:100%; min-height:44px; accent-color:var(--mark,#2b45e0); }
 .board-period { min-width:5.4em; font-variant-numeric:tabular-nums; }
 .board-screen .action { background:#fff; color:var(--ink); border-color:#14142b40; }
 .board-screen .action:hover { background:var(--ink); color:#fff; }
@@ -1062,3 +1062,45 @@ body[data-day="1"] .band::after { display:none; }
 body:not([data-tool=learn],[data-tool=territory],[data-tool=board],[data-tool=church]) .day-verse small { display:none; }
 body:not([data-tool=learn],[data-tool=territory],[data-tool=board],[data-tool=church]) .band .earned { opacity:1; }
 @media(max-width:760px) { .band::after { display:none; } }
+
+/* The Union board as one page of figures: a heading, one row of controls, five figures, then the picture beside the reports. */
+body[data-day] .page-title.led { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px 24px; min-height:0; margin:-10px 0 18px; padding:0 0 18px; }
+.page-title.led h1 { font-size:clamp(1.7rem,3vw,2.4rem); }
+.page-title.led .board-source { margin-top:8px; color:#ffffffe0; } .page-title.led .board-checked { color:inherit; }
+.board-eyebrow { margin-bottom:4px; font-size:14px; font-weight:650; color:#ffd34d; }
+body:has(.page-title.led) .band :is(.scene,.day-verse) { display:none; }
+.board-more { position:relative; } .board-more .menu-list { right:0; left:auto; min-width:250px; color:var(--ink); }
+.board-more .menu-list .action { width:100%; justify-content:flex-start; border-color:transparent; }
+.page-title.led + .toolbar { margin-bottom:14px; }
+.board-bar { display:flex; flex-wrap:wrap; align-items:end; gap:12px 18px; }
+.board-bar > .field { flex:0 1 200px; }
+.board-bar .board-time { flex:1 1 340px; }
+.board-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
+.board-tile { display:grid; grid-template-rows:auto auto auto 1fr; gap:3px; min-width:0; padding:14px 16px 12px; border:1px solid var(--line); border-radius:14px; background:#fff; color:var(--ink); text-align:left; transition:border-color .16s,box-shadow .16s; }
+.board-tile > span:first-child { font-size:14px; font-weight:650; color:var(--muted); }
+.board-tile strong { font:750 clamp(1.5rem,2.3vw,2rem)/1.1 "Bricolage Grotesque","Instrument Sans",sans-serif; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+.board-tile strong.none { font-size:1.15rem; line-height:1.9; letter-spacing:0; }
+.board-tile small { font-size:13px; line-height:1.35; color:var(--muted); }
+.board-tile:hover { border-color:#8b8fc7; }
+.board-tile[aria-pressed=true] { border-color:#2b45e0; box-shadow:inset 0 0 0 1px #2b45e0; }
+.board-spark { align-self:end; margin-top:8px; } .board-spark svg { display:block; width:100%; height:34px; } .board-spark * { vector-effect:non-scaling-stroke; }
+.board-spark rect { fill:#c3c8e6; } .board-spark path { fill:none; stroke:#8a93cf; stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
+.board-spark rect.partly { fill:#fff; stroke:#8a93cf; stroke-dasharray:3 2; }
+.board-tile[aria-pressed=true] .board-spark rect:not(.partly) { fill:#2b45e0; } .board-tile[aria-pressed=true] .board-spark path { stroke:#2b45e0; }
+.board-main { grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); }
+.board-grid .board-panel { --edge:22px; display:grid; grid-template-rows:minmax(0,1fr) auto; }
+.board-main .board-owner { display:none; }
+.board-main .board-number { font-size:calc(clamp(2.8rem,5vw,4.4rem)*var(--fit,1)); }
+.board-name { display:grid; gap:5px; } .board-name i { height:5px; border-radius:3px; background:var(--mark); transition:width .5s; }
+.board-name .action { justify-self:start; }
+.board-main .board-ring { height:100% !important; min-height:clamp(340px,31vw,460px); }
+.board-panel > .board-note { margin:8px 0 0; }
+.board-panel.board-change { display:block; margin-bottom:16px; --edge:22px; }
+.board-change .board-owner { display:none; } .board-change .board-label { font:750 1.35rem/1.2 "Bricolage Grotesque","Instrument Sans",sans-serif; color:var(--ink); } .board-change .board-number { font-size:2.6rem; }
+.board-change .board-ring { height:330px; }
+.board-change .stream.subtracted { fill:#f5b39d; } .board-change .stream.rest { fill:#1c2766; }
+.board-stack { display:grid; gap:16px; align-content:stretch; min-width:0; } .board-stack .card { height:100%; }
+.board-sums { display:grid; } .board-sums[hidden] { display:none; }
+@media(max-width:1000px) { .board-tiles { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); } .board-main { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:760px) { body[data-day] .page-title.led { margin-top:0; } .board-bar > .field { flex:1 1 130px; } .board-main :is(th,td) { padding:9px 5px; font-size:13px; } .board-more .menu-list { left:0; right:auto; } }
+@media(max-width:540px) { .board-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } .board-tile:last-child:nth-child(odd) { grid-column:1/-1; } }

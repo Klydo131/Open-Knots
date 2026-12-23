@@ -1,7 +1,7 @@
 // The Union board: reads a folder of reports, shows the history of a union, and plays it on a big screen.
 // The folder is only read. Nothing is copied into the browser except which folder it was.
 import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, movesOf, changesBetween, periods, periodName, shift, span,
-  stepsIn, topOrgs, parentOf, hasMembers, measuresOf, correctionsOf, say, historyTable, membersTable, sampleFiles, latestChange, gapsIn, changeTable, recordsOf, recordsTable, totalsTable } from './history.mjs';
+  stepsIn, topOrgs, parentOf, hasMembers, measuresOf, correctionsOf, say, historyTable, membersTable, sampleFiles, latestChange, gapsIn, changeTable, recordsOf, recordsTable, tileMeasures, totalsTable } from './history.mjs';
 import { parseDelimited, toCsv } from './table.mjs';
 import { readWorkbook } from './office.mjs';
 import { readKey, writeKey } from './store.mjs';
@@ -208,6 +208,20 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
   return { node, floor: level && floor > 0 ? floor : 0, before: points.some(point => point.before && point.value !== null), partly: points.some(point => point.value !== null && !point.full), hidden: points.some(point => point.hidden) };
 }
 
+// The last three years of one figure, small. A missing or hidden count leaves a gap.
+function spark(measure, list) {
+  const w = 160, h = 34, some = list.slice(0, list.indexOf(at.period) + 1).slice(-Math.ceil(36 / STEPS[at.step])).map(p => shown(history, at.org, measure, p)), values = some.map(x => x?.value ?? null), known = values.filter(v => v !== null), node = svg('svg', { viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  if (known.length < 2) return node;
+  const flow = history.measures[measure].kind === 'flow', high = Math.max(...known), low = flow ? Math.min(0, ...known) : Math.min(...known), slot = w / some.length, y = v => 4 + (h - 8) * (high === low ? .5 : (high - v) / (high - low));
+  let path = '', open = false;
+  values.forEach((v, i) => {
+    if (v === null) { open = false; return; }
+    if (flow) node.append(svg('rect', { class: some[i].complete ? '' : 'partly', x: i * slot + 1, width: Math.max(1, slot - 2), y: Math.min(y(v), y(0) - 1), height: Math.max(1, Math.abs(y(0) - y(v))), rx: 1.5 }));
+    else { path += (open ? 'L' : 'M') + (i * slot + slot / 2).toFixed(1) + ' ' + y(v).toFixed(1); open = true; }
+  });
+  if (!flow) node.append(svg('path', { d: path }));
+  return node;
+}
 // What the headline number is, in words.
 function facts() {
   const { total, before, adds } = breakdown(history, at.org, at.measure, at.period), notes = [];
@@ -342,7 +356,7 @@ export function board(ui) {
   if (source?.kind === 'folder' && source.state === 'paused') return [top(), card(element('h2', '', 'Your folder is waiting'),
     text('The browser asks again before it reads “' + source.name + '”. Choose “Allow on every visit” if it offers that.'),
     toolbar(button('Resume', async () => { if (await source.handle.requestPermission({ mode: 'read' }) === 'granted') { await look(); keepLooking(); redraw(); } }, true), ...choose.slice(0, -2).map(node => { node.className = 'action'; node.textContent = 'Connect another folder'; return node; }), button('Forget this folder', async () => { begin(null); await remember(); redraw(); })))];
-  if (!history?.facts) queueMicrotask(() => { if (onPage()) grown(0); });
+  if (!history?.facts) queueMicrotask(() => { if (onPage()) grown(1); });
   if (!history?.facts) return [top(), card(element('h2', '', source ? 'No figures yet' : 'Start with one shared folder'),
     element('ol', 'board-steps',
       element('li', '', 'Make one folder in Google Drive, OneDrive or Dropbox that syncs to this computer. Give every mission or conference its own folder inside it.'),
@@ -356,11 +370,11 @@ export function board(ui) {
   const h = history, measures = measuresOf(h, at.org), list = periods(h, at.step), org = h.orgs.get(at.org), up = parentOf(h, at.org), roots = tops();
   const go = id => { at.org = id; settle(); remember(); redraw(); };
   const setPeriod = p => { at.period = p; paint(); };
-  const chart = element('div', 'board-chart'), under = element('div'), fields = element('div', 'found'), hover = element('div', 'board-tip');
+  const chart = element('div', 'board-chart'), under = element('div'), fields = element('div', 'found'), sums = element('div', 'board-sums'), hover = element('div', 'board-tip');
   const narrow = innerWidth < 640, ring = hasMembers(h, at.org);
   hover.hidden = true; hover.setAttribute('aria-hidden', 'true');
   const tip = (event, lines) => { hover.hidden = !lines; if (!lines) return; hover.replaceChildren(...lines.filter(Boolean).map((line, i) => element(i === 1 ? 'strong' : 'span', '', line))); hover.style.left = Math.min(innerWidth - hover.offsetWidth - 8, event.clientX + 14) + 'px'; hover.style.top = Math.max(8, event.clientY - hover.offsetHeight - 12) + 'px'; };
-  const world = makeWorld(element, { onPick: go, tip }), doors = makeWorld(element, { tip }), changed = element('div', 'board-change');
+  const world = makeWorld(element, { onPick: go, tip }), doors = makeWorld(element, { tip }), changed = element('section', 'board-screen board-panel board-change');
   const slider = element('input');
   Object.assign(slider, { type: 'range', min: 0, max: list.length - 1, step: 1 });
   slider.setAttribute('aria-label', 'Period');
@@ -379,9 +393,21 @@ export function board(ui) {
     }, 700);
   });
   let every = false;
+  const tiles = tileMeasures(measures, at.measure).map(m => {
+    const value = element('strong'), about = element('small'), line = element('span', 'board-spark'), node = button('', () => { at.measure = m; redraw(); });
+    node.className = 'board-tile'; node.setAttribute('aria-pressed', String(m === at.measure));
+    node.replaceChildren(element('span', '', h.measures[m].label), value, about, line);
+    return { node, draw() {
+      // While reports are missing, the last full figure stands beside the new one.
+      const x = shown(h, at.org, m, at.period), before = list.slice(0, list.indexOf(at.period)).findLast(p => { const y = shown(h, at.org, m, p); return y?.complete && !y.hidden; });
+      value.textContent = !x ? 'No report' : x.hidden ? 'Hidden' : say(x.value); value.className = x && !x.hidden ? '' : 'none';
+      about.textContent = (x && comparison(h, at.org, m, at.period)) || (before && x && !x.complete ? 'Not all in yet. ' + periodName(before) + ': ' + say(shown(h, at.org, m, before).value) : '\u00a0');
+      line.replaceChildren(spark(m, list));
+    } };
+  });
   function paint() {
-    if (onPage()) queueMicrotask(() => grown((list.indexOf(at.period) + 1) / list.length)); // One more star for each period, also while history plays.
-    const i = list.indexOf(at.period), drawing = trend(narrow ? 350 : 700, narrow ? 260 : 300, { onPick: setPeriod, tip });
+    for (const tile of tiles) tile.draw();
+    const i = list.indexOf(at.period), drawing = trend(narrow ? 350 : 640, narrow ? 260 : 400, { onPick: setPeriod, tip });
     slider.value = i; slider.setAttribute('aria-valuetext', periodName(at.period)); shownPeriod.textContent = periodName(at.period);
     world.show({ ...picture(), ...(playing && { pace: 650 }) });
     showChange();
@@ -390,18 +416,20 @@ export function board(ui) {
     if (!ring) return;
     const then = shift(at.period, -12), view = breakdown(h, at.org, at.measure, at.period), old = new Map(breakdown(h, at.org, at.measure, then).rows.map(row => [row.id, row])), states = new Map(reporting(h, at.org, at.period, at.measure).map(x => [x.id, x.state]));
     // Those still waited for come first, and a long list opens when it is asked for.
-    const late = new Set([...states].filter(([, s]) => s === 'waiting').map(([id]) => id)), rows = view.rows.length > 20 ? [...view.rows.filter(r => late.has(r.id)), ...view.rows.filter(r => !late.has(r.id))] : view.rows, some = every || rows.length <= 20 ? rows : rows.slice(0, 15);
+    const late = new Set([...states].filter(([, s]) => s === 'waiting').map(([id]) => id)), rows = view.rows.length > 8 ? [...view.rows.filter(r => late.has(r.id)), ...view.rows.filter(r => !late.has(r.id))] : view.rows, some = every || rows.length <= 8 ? rows : rows.slice(0, 8), high = Math.max(0, ...view.rows.map(row => row.value ?? 0));
+    const named = row => { const bar = element('i'); bar.style.width = (high && row.value > 0 ? row.value / high * 100 : 0) + '%'; return element('div', 'board-name', hasMembers(h, row.id) ? button(row.name, () => go(row.id)) : element('span', '', row.name), bar); };
     fields.replaceChildren(rows.length ? table(['Organization', periodName(at.period), periodName(then), 'Report'], some.map(row => [
-      hasMembers(h, row.id) ? button(row.name, () => go(row.id)) : row.name, shownValue(row), old.has(row.id) ? shownValue(old.get(row.id)).replace('Not in yet', 'No report') : 'No report',
-      { reported: 'In', draft: 'In, draft', partly: 'Partly in', waiting: 'Not in yet' }[states.get(row.id)]]), true) : text('No organization belonged here in ' + periodName(at.period) + '.'), ...(some.length < rows.length ? [button('Show all ' + rows.length, () => { every = true; paint(); })] : []));
+      named(row), shownValue(row), old.has(row.id) ? shownValue(old.get(row.id)).replace('Not in yet', 'No report') : 'No report',
+      { reported: 'In', draft: 'In, draft', partly: 'Partly in', waiting: 'Not in yet' }[states.get(row.id)]])) : text('No organization belonged here in ' + periodName(at.period) + '.'), ...(some.length < rows.length ? [button('Show all ' + rows.length, () => { every = true; paint(); })] : []));
   }
   function showChange() {
     const view = crossing();
-    changed.replaceChildren(...(view ? [element('section', 'board-screen board-panel', doors.node)] : []));
+    changed.replaceChildren(view ? doors.node : text('There is no full year to compare here yet.'));
+    sums.hidden = !view;
     if (!view) return;
     doors.show(view);
     const gaps = gapsIn(h, at.org, view.change), some = gaps.slice(0, 8);
-    changed.append(card(element('h2', '', 'Do the figures add up?'),
+    sums.replaceChildren(card(element('h2', '', 'Do the figures add up?'),
       text(!view.change.full || view.change.secret ? 'This cannot be checked for the whole year yet. The notes in the picture say why.' : gaps.length ? 'Members before, plus added, less subtracted, should give members now. Ask about these:' : 'Yes. Members before, plus added, less subtracted, gives members now for every report.'),
       ...(some.length ? [element('ul', 'board-news', ...some.map(x => element('li', '', x.name + ', ' + periodName(x.period) + ': ' + say(Math.abs(x.gap)) + (x.gap > 0 ? ' more' : ' fewer') + ' than the reports explain.' + (x.absent.length ? ' Not reported: ' + x.absent.join(', ') + '.' : ''))))] : []),
       ...(gaps.length > 8 ? [text('And ' + (gaps.length - 8) + ' more.', 'hint')] : []),
@@ -439,31 +467,38 @@ export function board(ui) {
       source.state === 'gone' ? (source.error || 'The folder “' + source.name + '” cannot be reached.') + ' The last figures stay on screen.' : 'Live from “' + source.name + '”, ' + files.size + (files.size === 1 ? ' file. ' : ' files. '),
     element('span', 'board-checked', source.kind === 'folder' ? ' ' + checkedText() : ''));
   const faults = [...files.values()].filter(file => file.error).length + h.issues.length;
-  const page = [
-    top(button('Show on screen', () => showScreen(ui), true),
-      button('Use in Builder', () => { takeTables([historyTable(h, at.org, at.measure, at.step), ...(ring ? [membersTable(h, at.org, at.shown, at.period)] : []), ...(crossing() ? [changeTable(h, at.org, crossing().change)] : [])]); ui.navigate('builder'); })),
-    ...(ring ? [element('div', 'board-line', text('Next level up:', 'hint'), button('Send the totals of ' + org.name, () => {
+  const crossed = measures.includes('membership'), more = element('details', 'menu board-more', element('summary', 'action', 'More'), element('div', 'menu-list',
+    ...(ring ? [button('Send the totals of ' + org.name, () => {
       const to = Object.assign(element('input', 'action'), { value: up ? h.orgs.get(up).name : '', autocomplete: 'off', maxLength: 120 }), name = org.name.replace(/[^\p{L}\p{N} -]/gu, '').trim().replace(/\s+/g, '-');
       handOver(ui, 'Send the totals of ' + org.name, (source.kind === 'sample' ? 'SAMPLE ' : '') + name + '-totals.csv', () => totalsTable(h, at.org, at.step, to.value.trim()),
         'Totals by ' + at.step + ' only. The organizations in it are not named. A total that still waits for someone is marked Draft. Small counts are included, so the next totals stay right.', () => { if (!to.value.trim()) throw new Error('Type which organization these totals go to.'); }, element('label', 'field', 'Goes to', to));
-    }))] : []),
-    element('div', 'board-line', line, ...(faults ? [button(faults + (faults === 1 ? ' thing needs' : ' things need') + ' attention', () => { const list = document.querySelector('.board-issues'); list.open = true; list.scrollIntoView({ block: 'center' }); list.firstChild.focus(); })] : []), toolbar(...(source.kind === 'sample' && !source.done ? [button('Add the last sample report', () => sample(true)), button('Try a locked report', lockedSample)] : []), ...choose.map(node => { node.classList.remove('primary'); return node; }))),
+    })] : []),
+    ...choose.map(node => { node.classList.remove('primary'); return node; }), lockTool, reportFile));
+  const past = card(element('h2', '', h.measures[at.measure].label + ' over the years'), chart, under);
+  const happening = card(element('h2', '', 'What is happening'),
+        ...(news.length ? [element('ul', 'board-news', ...news.slice(0, 8).map(item => element('li', '', element('time', '', clock.format(item.time)), ' ' + item.text + '.')))] : [text(source.kind === 'folder' ? 'New and changed reports are listed here while this board is open.' : 'Changes are listed here when a report arrives.', 'hint')]),
+    ...(source.kind === 'sample' && !source.done ? [toolbar(button('Add the last sample report', () => sample(true)), button('Try a locked report', lockedSample))] : []),
+    ...movesOf(h, at.org).map(move => text(periodName(move.period) + ': ' + move.text)));
+  happening.classList.add('board-happening');
+  const page = [
+    element('div', 'page-title led', element('div', '', element('p', 'board-eyebrow', 'Union board'), element('h1', '', org.name), line),
+      toolbar(button('Use in Builder', () => { takeTables([historyTable(h, at.org, at.measure, at.step), ...(ring ? [membersTable(h, at.org, at.shown, at.period)] : []), ...(crossing() ? [changeTable(h, at.org, crossing().change)] : [])]); ui.navigate('builder'); }), more, button('Show on screen', () => showScreen(ui), true))),
+    ...(faults ? [toolbar(button(faults + (faults === 1 ? ' thing needs' : ' things need') + ' attention', () => { const list = document.querySelector('.board-issues'); list.open = true; list.scrollIntoView({ block: 'center' }); list.firstChild.focus(); }))] : []),
     ...lockedOnes(), ...asking(),
-    element('div', 'scopebar',
+    element('div', 'scopebar board-bar',
       ...(roots.length > 1 && !up ? [select('Organization', roots.map(id => [id, h.orgs.get(id).name]), at.org, go)] : []),
       ...(up ? [element('div', 'field', 'Inside ' + h.orgs.get(up).name, button('Back to ' + h.orgs.get(up).name, () => go(up)))] : []),
       select('Measure', measures.map(m => [m, h.measures[m].label]), at.measure, value => { at.measure = value; redraw(); }),
-      select('Show by', stepsIn(h).map(s => [s, { year: 'Year', quarter: 'Quarter', month: 'Month' }[s]]), at.step, value => { at.step = value; at.period = ''; settle(); redraw(); })),
-    element('section', 'board-screen board-panel', world.node, element('div', 'board-time', slider, shownPeriod, play)),
-    ...(ring ? [text((joining(at.measure) ? 'Paler crowd: no report yet.' : 'Thickness follows the figure, from zero. Dashed: no report yet, drawn at its last figure. Paler: before ' + org.name + ' began.') + (members(h, at.org, at.period).ids.some(id => hasMembers(h, id)) ? ' Choose one that has organizations under it to look inside.' : ''), 'hint board-key')] : []), changed,
-    element('div', 'board-grid' + (ring ? '' : ' alone'),
-      card(element('h2', '', 'History'), chart, under),
-      ...(ring ? [card(element('h2', '', 'Side by side'), fields, text('Counts of 1 to 4 are hidden, with others so they cannot be worked out from the totals, the years or the membership.', 'hint'))] : [])),
-    element('div', 'board-grid',
-      card(element('h2', '', 'What is happening'),
-        ...(waiting.length ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': ' + waiting.length + ' not all in yet. ' + waiting.slice(0, 12).map(x => x.name).join('; ') + (waiting.length > 12 ? '; and ' + (waiting.length - 12) + ' more' : '') + '.'), button('Copy a reminder', async () => { await navigator.clipboard.writeText('Peace to you. We are still waiting for this figure: ' + h.measures[at.measure].label + ', ' + periodName(at.last) + '\n\n' + waiting.map(x => '- ' + x.name).join('\n') + '\nThank you for your faithful service.'); status('Reminder copied. Paste it in your group chat.'); }), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': every report is in.')] : []),
-        ...(news.length ? [element('ul', 'board-news', ...news.slice(0, 8).map(item => element('li', '', element('time', '', clock.format(item.time)), ' ' + item.text + '.')))] : [text(source.kind === 'folder' ? 'New and changed reports are listed here while this board is open.' : 'Changes are listed here when a report arrives.', 'hint')]),
-        ...movesOf(h, at.org).map(move => text(periodName(move.period) + ': ' + move.text)))),
+      select('Show by', stepsIn(h).map(s => [s, { year: 'Year', quarter: 'Quarter', month: 'Month' }[s]]), at.step, value => { at.step = value; at.period = ''; settle(); redraw(); }),
+      element('div', 'board-time', slider, shownPeriod, play)),
+    element('div', 'board-tiles', ...tiles.map(tile => tile.node)),
+    element('div', 'board-grid board-main',
+      element('section', 'board-screen board-panel', world.node, ...(ring ? [text((joining(at.measure) ? 'Paler crowd: no report yet.' : 'Thickness follows the figure, from zero. Dashed: no report yet, drawn at its last figure. Paler: before ' + org.name + ' began.') + (members(h, at.org, at.period).ids.some(id => hasMembers(h, id)) ? ' Choose one that has organizations under it to look inside.' : ''), 'board-note')] : [])),
+      ...(ring ? [card(element('h2', '', 'Who has reported'), fields,
+        ...(waiting.length ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + '. Still waiting for ' + waiting.slice(0, 12).map(x => x.name).join('; ') + (waiting.length > 12 ? '; and ' + (waiting.length - 12) + ' more' : '') + '.'), button('Copy a reminder', async () => { await navigator.clipboard.writeText('Peace to you. We are still waiting for this figure: ' + h.measures[at.measure].label + ', ' + periodName(at.last) + '\n\n' + waiting.map(x => '- ' + x.name).join('\n') + '\nThank you for your faithful service.'); status('Reminder copied. Paste it in your group chat.'); }), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': every report is in.')] : []),
+        text('Counts of 1 to 4 are hidden, with others so they cannot be worked out from the totals, the years or the membership.', 'hint'))] : [past])),
+    element('div', 'board-grid' + (ring ? '' : ' alone'), ...(ring ? [past] : []), element('div', 'board-stack', happening, sums)),
+    ...(crossed ? [changed] : []),
     ...(records ? [recordsCard()] : []),
     card(mailboxTool(ui, reopen), element('details', 'tool', element('summary', '', 'What the big screen goes through'),
         ...measures.map(m => { const box = check(h.measures[m].label, on => { at.shown = measures.filter(x => x === m ? on : at.shown.includes(x)); if (!at.shown.length) { at.shown = [m]; box.querySelector('input').checked = true; } remember(); }); box.querySelector('input').checked = at.shown.includes(m); return box; })),
@@ -488,7 +523,7 @@ export function board(ui) {
     return element('details', 'tool', element('summary', '', 'What each measure means'), table(['Measure', 'Over time', 'Meaning'], Object.entries(history.measures).filter(([m]) => measures.includes(m) || !Object.hasOwn(MEASURES, m)).map(([, m]) => [m.label, m.kind === 'flow' ? 'Adds up' : 'Count at a date', m.meaning]), true),
       text('To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning. Write “adds up” or “count at a date” as the kind. Averages and percentages cannot be added together, so leave them out.', 'hint'),
       ...own.map(([name]) => element('div', 'ask-line', element('strong', '', name), button('Change how it is counted', async () => { own = own.filter(x => x[0] !== name); rebuild(); await remember(); redraw(); }))),
-      toolbar(button('Download the template', template), lockTool, reportFile));
+      toolbar(button('Download the template', template)));
   }
 }
 

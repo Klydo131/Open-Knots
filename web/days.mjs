@@ -5,7 +5,7 @@ export const DAYS = {
   1: { name: 'Light', words: 'Let there be light.', from: 'Genesis 1:3' },
   2: { name: 'Waters', words: 'Let it divide the waters from the waters.', from: 'Genesis 1:6' },
   3: { name: 'Land', words: 'Let the dry land appear.', from: 'Genesis 1:9', grows: 'Palms grow as towns are answered.' },
-  4: { name: 'Lights', words: 'For signs, and for seasons, and for days, and years.', from: 'Genesis 1:14', grows: 'A star comes out for each period.' },
+  4: { name: 'Lights', words: 'For signs, and for seasons, and for days, and years.', from: 'Genesis 1:14' },
   5: { name: 'Birds', words: 'Fowl that may fly above the earth.', from: 'Genesis 1:20', grows: 'A bird joins for each lesson you finish.' },
   6: { name: 'People', words: 'God created man in his own image.', from: 'Genesis 1:27', grows: 'People arrive as you fill in the page.' },
   7: { name: 'Sabbath', words: 'And God blessed the seventh day, and sanctified it.', from: 'Genesis 2:3' },

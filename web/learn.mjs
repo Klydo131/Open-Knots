@@ -29,7 +29,7 @@ export const LESSONS = [
     { at: named('Play history'), say: 'Press this to watch the years go by.', click: true },
     { at: named('Try a locked report'), say: 'A careful mission locks its report before sending it. Press this to receive one.', click: true, maybe: true },
     { at: find('.board-locked'), say: 'Nobody can read it without the password. The sample’s password is written here. Type it and press Open it.', until: () => !document.querySelector('.board-locked'), maybe: true },
-    { at: find('.board-news'), say: 'Reports that just came in are listed here.', maybe: true },
+    { at: find('.board-happening'), say: 'Reports that just came in are listed here.', maybe: true },
     { at: named('Show on screen'), say: 'Press this to fill the whole screen, for a meeting or a wall display. Close brings you back.', click: true },
   ] },
   { id: 'church', title: 'Count your church for a quarter', about: 'Type totals, see what they say and make slides for the church board.', minutes: 3, steps: [

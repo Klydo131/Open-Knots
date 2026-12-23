@@ -457,6 +457,13 @@ export const measuresOf = (h, id) => {
   return Object.keys(h.measures).filter(m => seen.has(m));
 };
 
+// The figures leaders ask for first. The one that is open is always among them.
+const FIRST = ['membership', 'churches', 'baptism', 'profession_of_faith', 'church_attendance', 'tithes'];
+export function tileMeasures(measures, open) {
+  const list = [...new Set([...FIRST.filter(m => measures.includes(m)), ...measures])].slice(0, 5);
+  return list.includes(open) ? list : [...list.slice(0, 4), open];
+}
+
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 export const say = value => number.format(value);
 // A year earlier is a fairer comparison than the quarter before, because church years have seasons.

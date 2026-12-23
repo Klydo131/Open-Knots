@@ -94,7 +94,7 @@ export async function makePowerPoint({ media, ...rest }, outputType = 'blob') {
           align: item.align, valign: box ? 'middle' : 'top', margin: 0, color: box ? hex(onBox(colors, item)) : color,
           ...(box && { fill: { color } }), ...(item.effect === 'glow' && { glow: { size: 12, opacity: .5, color } }),
           ...(item.effect === 'outline' && { color: hex(colors.bg), outline: { size: 1.5, color } }) });
-      } else if (item.type === 'art' || (['people', 'number', 'road'].includes(item.kind) && chartData(project, item))) {
+      } else if (item.type === 'art' || (['people', 'number', 'road', 'depth'].includes(item.kind) && chartData(project, item))) {
         page.addShape('rect', { ...place, objectName: 'drawn-' + drawn.length });
         drawn.push(drawnXml('p', project, item, item, ++shapes * 1000, altText));
         // A person's own pictures on a road stand on top as ordinary pictures.
@@ -160,7 +160,7 @@ function drawnXml(kind, project, item, at, first, alt) {
     `<${kind}:grpSpPr><a:xfrm><a:off x="${e(at.x)}" y="${e(at.y)}"/><a:ext cx="${e(item.w)}" cy="${e(item.h)}"/><a:chOff x="0" y="0"/><a:chExt cx="${e(item.w)}" cy="${e(item.h)}"/></a:xfrm></${kind}:grpSpPr>` +
     paths.map(p => shape(0, 0, item.w, item.h, `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${e(item.w)}" h="${e(item.h)}"${p.line ? ' fill="none"' : ''}>${p.d.map(([c, ...n]) => step[c](n)).join('')}</a:path></a:pathLst></a:custGeom>` +
       (p.line ? `<a:noFill/><a:ln w="${e(p.line)}" cap="flat">${solid(p.color)}<a:round/></a:ln>` : solid(p.color) + '<a:ln><a:noFill/></a:ln>'))).join('') +
-    texts.map(t => shape(t.x, t.y, t.w, t.size / 60, '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>', `<${kind}:txBody><a:bodyPr wrap="${t.align === 'center' ? 'square' : 'none'}" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"/><a:lstStyle/><a:p><a:pPr algn="${t.align === 'center' ? 'ctr' : 'l'}"/><a:r><a:rPr lang="en-US" sz="${Math.round(t.size * 100)}" b="${+t.bold}">${solid(t.color ?? ink)}<a:latin typeface="Arial"/></a:rPr><a:t>${xml(t.text)}</a:t></a:r></a:p></${kind}:txBody>`)).join('') + `</${kind}:grpSp>`;
+    texts.map(t => shape(t.x, t.y, t.w, t.size / 60, '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>', `<${kind}:txBody><a:bodyPr wrap="${t.align === 'left' ? 'none' : 'square'}" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"/><a:lstStyle/><a:p><a:pPr algn="${t.align === 'center' ? 'ctr' : t.align === 'right' ? 'r' : 'l'}"/><a:r><a:rPr lang="en-US" sz="${Math.round(t.size * 100)}" b="${+t.bold}">${solid(t.color ?? ink)}<a:latin typeface="Arial"/></a:rPr><a:t>${xml(t.text)}</a:t></a:r></a:p></${kind}:txBody>`)).join('') + `</${kind}:grpSp>`;
 }
 const letters = i => (i > 25 ? letters(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + i % 26);
 const EMU = 914400, COLUMN = 609600, ROW = 190500;
@@ -307,7 +307,7 @@ export async function makeWorkbook(project, outputType = 'blob') {
     for (const item of slide.items) {
       const media = project.media[item.media];
       if (item.type === 'text') words(item, item.text);
-      else if (item.type === 'art' || (['people', 'number', 'road'].includes(item.kind) && chartData(project, item))) {
+      else if (item.type === 'art' || (['people', 'number', 'road', 'depth'].includes(item.kind) && chartData(project, item))) {
         anchor(item, drawnXml('xdr', project, item, { x: 0, y: 0 }, (shapes.length + 1) * 1000, describe(project, item).slice(0, 1000)));
         for (const p of item.kind === 'road' ? drawing(project, item).pictures : []) photo({ type: 'image', alt: chartData(project, item).labels[p.row], x: item.x + p.x, y: item.y + p.y, w: p.w, h: p.h }, p.media);
       }

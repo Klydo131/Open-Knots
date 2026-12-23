@@ -28,11 +28,13 @@ The web and single-file editions carry a rule that stops the page from sending d
 
 ## Home
 
-Open Knots opens on **Home**. Four sample churches walk toward a chapel on a hill. Drag one along the road or change its number, and when it reaches its goal a window of the chapel lights up. **Draw your own road** takes a line from your finger or mouse, and **Put this on a slide** carries the road and the figures into Builder.
+Open Knots opens on **Home**, with its sign: seven threads for the days of the week, and the seventh is gold. **Gather** shows them far apart, as reports from many places. **Connect** ties them into one open knot, which from the side is also the old Christian sign of the fish. **Present** lets them rise as land. Drag to turn them.
 
-The sky follows the clock of your device: morning, day, sunset or night. Press the sun to change it.
+Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Every tool lays the same seven threads in its own way: arcs, waves, hills, orbits, stems and a braid. The points on them light up as towns are answered, as you fill in the page, or as you finish lessons. The threads stand still when your device asks for less motion, or when you choose Still in **Comfort**.
 
-Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Each tool keeps the colors and living things of its day. Palms grow in Territory as towns are answered, people arrive in My church as you fill in the page, and a bird joins for each lesson you finish. The movement is short, happens when you arrive, and is off when your device asks for less motion.
+**See the shape, then read the figures** is a picture you can turn. In 3D the figures stand up like land. In 2D the same picture lies down as a table with every figure. **Put this on a slide** carries it into Builder.
+
+[docs/brand.md](docs/brand.md) says how the sign, the colors and the letters are used.
 
 Then come six slides to begin from, and the lessons. When a presentation is saved on this device, Home shows its first slide and a button to continue. **Open a file** takes Excel, CSV, PowerPoint or a saved project, and a file can also be dropped on the page. The name Open Knots always leads back here. **Review** is now under **More**.
 
@@ -61,7 +63,9 @@ Exports were checked in LibreOffice, and the Excel files against the Office file
 
 **Dashboard**, under **New slide**, puts up to three figures and two charts from one table on a slide. While presenting, press a bar to light up that row in every chart and figure on the slide, and press it again to go back. H does the same from the keyboard. A figure shows the total of its column. It shows the latest period when the rows are periods, and the highest value when the column's name says it is a percentage, average, rate or ratio, because those cannot be added up. Check that the name of the column says so.
 
-**Things that move.** Choose **Chart, Type, Things that move**. Each row of the table becomes a person, a boat, a bus, a bird, a dot or your own picture, and it goes along a road as far as its figure is toward its goal. The goal can be a column, so every church walks to its own. Use a road for each, a hill, a river, or **Draw it with your finger**. A chart holds up to 8 rows, because people cannot follow many moving things. The figure and the goal are always written beside each one, because a place on a winding road is hard to read exactly.
+**3D and 2D.** Choose **Chart, Type, 3D and 2D**, or the layout of that name. Up to three columns of a table become rows of columns that can be turned. **3D shape** shows where figures rise and fall. **2D figures** lays the same picture flat and prints each figure, because heights in 3D are harder to compare exactly. There is no perspective, so equal figures are equally tall wherever they stand. A missing figure is an empty place, and figures below zero are refused. In the show, drag the picture or use the arrow keys on it. PowerPoint and Excel get shapes that can be edited, seen from the side you chose, but they cannot be turned there, and Open Knots does not read them back as a chart.
+
+**Things that move.** Choose **Chart, Type, Things that move**. Each row of the table becomes a dot, a person, a boat, a bus, a bird or your own picture, and it goes along a road as far as its figure is toward its goal. The goal can be a column, so every church walks to its own. Use a road for each, a hill, a river, or **Draw it with your finger**. A chart holds up to 8 rows, because people cannot follow many moving things. The figure and the goal are always written beside each one, because a place on a winding road is hard to read exactly.
 
 **Live figures.** While you present, **Live figures** lets you type a new figure or press + and −, and the slide moves to it. **Follow the connected file** brings in changes from a connected CSV or Excel file (Chrome and Edge) until you pause it. With **Presenter view** open, these controls are on your own screen. Nothing is sent anywhere: the file is read from your computer. PowerPoint and Excel get the last position as shapes that can be edited, without the movement along the road.
 
@@ -146,11 +150,12 @@ The headings of the General Conference's Annual Statistical Report are read too,
 
 The board reads from top to bottom. One row holds the organization, the measure and the period. Five figures follow, each with its last three years; press one to open it below. A figure that still waits for reports shows the last full one beside it, so a part is never mistaken for a fall. Then comes the picture of the open figure beside the list of who has reported. **More** connects a folder, opens files, locks a report and sends the totals to the next office.
 
-There are three pictures:
+There are four pictures:
 
 - **Ribbons** show the history of a measure. Each field is one band, as thick as its figure from zero. A dashed outline is a report that is not in yet, drawn at the last figure for up to a year. When there are many fields, the largest have a band each and the rest share one.
-- **Gathering** shows people who join, such as baptisms. The newest are in white, and everyone before them is in color. One figure stands for a round number of people, written beside the picture. Hidden counts are left out of the crowd.
+- **Gathering** shows people who join, such as baptisms. Strong color is this period, pale is everyone before. One dot stands for a round number of people, written beside the picture. Hidden counts are left out of the crowd.
 - **Added and subtracted** shows how the membership went from one count to the next over a year, in the order of the church's own report form: baptisms, professions of faith and transfers in on one side, transfers out, deaths, dropped and missing on the other. What is left is the growth.
+- **3D and 2D** shows every field over the last twelve periods. Turn it to see the shape, or lay it flat to read the figures. On the big screen it starts in 3D and lies down by itself after a few seconds. Hidden counts are marked and never get a height.
 
 **Do the figures add up?** Members before, plus added, less subtracted, should give members now. The board checks this for each field and period, and lists the ones to ask about. It never corrects a figure by itself.
 

@@ -118,7 +118,7 @@ export function change(project, screen, next) {
       for (const [key, x] of marksOf(piece)) {
         const from = was.marks.get(key), to = x.getBoundingClientRect();
         if (!from) { grow(x); continue; }
-        if (from.far !== undefined && from.far !== x.dataset.far) { ride(x, Number(from.far)); continue; }
+        if (from.far !== undefined && x.dataset.far !== undefined && from.far !== x.dataset.far) { ride(x, Number(from.far)); continue; }
         // The colors change together with the places.
         const fill = from.fill && from.fill !== 'none' && getComputedStyle(x).fill !== from.fill ? [{ fill: from.fill }, { fill: x.getAttribute('fill') }] : [{}, {}];
         x.style.transformBox = 'fill-box'; x.style.transformOrigin = '0 0';

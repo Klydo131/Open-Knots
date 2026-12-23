@@ -1,4 +1,4 @@
-import { fileNamed, madeWith } from './comfort.mjs';
+import { calm, fileNamed, madeWith } from './comfort.mjs';
 import { headingRow, parseDelimited, makeTable, figured, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move, cellValue, uniqueName,
   FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS, MAX_CELL } from './table.mjs';
 import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES, MAX_ITEMS,
@@ -10,6 +10,7 @@ import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, settl
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
 import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
+import { angles, flat, turnable, SHAPE } from './depth.mjs';
 import { clicks, present as startShow, preview } from './show.mjs';
 import { ask as askOver, newPassword as passwordBoxes, passwordBox, showBox } from './ask.mjs';
 import { keyFor, lockWith, lockedParts, sameSalt, unlockWith } from './lock.mjs';
@@ -293,11 +294,15 @@ function wrap(text, room) {
   }
   return lines.map(line => line.length > room ? line.slice(0, Math.max(1, room - 1)) + '…' : line).slice(0, 3);
 }
+// New things on a road start as plain dots. A presentation that was saved with another thing keeps it.
+const asKind = (it, kind) => ({ kind, ...(kind === 'road' && it.kind !== 'road' && !it.thing && { thing: 'dot' }) });
 function bridgeSvg(item, data, colors, svg, add, label) {
   const w = item.w * 72, h = item.h * 72, { bars, floor, marks } = data.bridge, band = (w - 16) / bars.length;
   const names = data.labels.map(name => wrap(name, Math.max(3, Math.floor(band / 6.3)))), deep = Math.max(...names.map(lines => lines.length)) + 1;
   const box = { y: 40, h: h - 50 - deep * 14 }, high = Math.max(...bars.flatMap(bar => [bar.from, bar.to]));
-  label(wrap(data.title, Math.floor(w / 9))[0], w / 2, 22, 18, 'middle', 700);
+  // The words in brackets say what is not exact, so a long title gets two smaller lines before it is shortened.
+  const title = wrap(data.title, Math.floor(w / 9)), two = wrap(data.title, Math.floor(w / 6.8));
+  title.length === 1 ? label(title[0], w / 2, 22, 18, 'middle', 700) : two.slice(0, 2).forEach((line, i) => label(line, w / 2, 14 + i * 16, 13, 'middle', 700));
   if (box.h < 20) return svg;
   const spot = value => box.y + box.h - (Math.max(value, floor) - floor) / (high - floor || 1) * box.h;
   bars.forEach((bar, i) => {
@@ -315,26 +320,30 @@ function drawnSvg(item, deck) {
   const { paths, texts, pictures = [], roads } = drawing(deck, item), moves = x => ({ ...(x.row !== undefined && { 'data-row': x.row }), ...(x.far !== undefined && { 'data-far': x.far }), ...(x.way !== undefined && { 'data-way': x.way }) }), svg = svgNode('svg', { viewBox: `0 0 ${item.w * 72} ${item.h * 72}` }), ink = palette(deck.theme).ink;
   svg.append(...paths.map(p => svgNode('path', { d: toSvg(p.d), ...moves(p), ...(p.line ? { fill: 'none', stroke: p.color, 'stroke-width': p.line * 72 } : { fill: p.color }) })),
     ...pictures.map(p => svgNode('image', { href: mediaUrl(p.media), x: p.x * 72, y: p.y * 72, width: p.w * 72, height: p.h * 72, ...moves(p) })),
-    ...texts.map(t => svgNode('text', { x: (t.x + (t.align === 'center' ? t.w / 2 : 0)) * 72, y: t.y * 72 + t.size * .92, 'font-size': t.size, 'font-weight': t.bold ? 700 : 400, 'font-family': 'Arial, sans-serif', 'text-anchor': t.align === 'center' ? 'middle' : 'start', fill: t.color ?? ink, ...(t.color && { 'data-count': '' }), ...moves(t) }, t.text)));
+    ...texts.map(t => svgNode('text', { x: (t.x + (t.align === 'center' ? t.w / 2 : t.align === 'right' ? t.w : 0)) * 72, y: t.y * 72 + t.size * .92, 'font-size': t.size, 'font-weight': t.bold ? 700 : 400, 'font-family': 'Arial, sans-serif', 'text-anchor': { center: 'middle', right: 'end' }[t.align] ?? 'start', fill: t.color ?? ink, ...(t.color && { 'data-count': '' }), ...moves(t) }, t.text)));
   if (roads) svg.roads = roads; // The show moves things along these.
   return svg;
 }
 // Drawn in points, so text matches the size used in the exported files.
-function chartSvg(item, data, colors) {
+// Figures stand beside their marks. When they would lie over each other, the chart gets a scale instead.
+function chartSvg(item, data, colors, scaled = false) {
   const w = item.w * 72, h = item.h * 72, svg = svgNode('svg', { viewBox: `0 0 ${w} ${h}` });
   const add = (tag, attributes, text) => { const node = svgNode(tag, attributes, text); svg.append(node); return node; };
   const label = (text, x, y, size, anchor = 'middle', weight = 400) => add('text', { x, y, 'font-size': size, 'text-anchor': anchor, 'font-weight': weight, 'font-family': 'Arial, sans-serif', fill: colors.ink }, text);
   if (data.bridge) return bridgeSvg(item, data, colors, svg, add, label);
-  if (['people', 'number', 'road'].includes(item.kind)) return drawnSvg(item, project);
-  const lit = i => data.mark < 0 || i === data.mark, count = data.labels.length, across = item.kind === 'bar', line = item.kind === 'line', valued = count * data.series.length <= 12;
+  if (['people', 'number', 'road', 'depth'].includes(item.kind)) return drawnSvg(item, project);
+  const lit = i => data.mark < 0 || i === data.mark, count = data.labels.length, across = item.kind === 'bar', line = item.kind === 'line', valued = !scaled && count * data.series.length <= 12, placed = [];
   const all = data.series.flatMap(s => s.values).filter(v => v !== null);
   const rough = Math.max(0, ...all) - Math.min(0, ...all) || 1, power = 10 ** Math.floor(Math.log10(rough / 4));
   const gap = [1, 2, 5, 10].find(n => n * power * 4 >= rough) * power;
-  const low = Math.floor(Math.min(0, ...all) / gap) * gap, high = Math.ceil((Math.max(0, ...all) + (valued ? rough * .06 : 0)) / gap) * gap || gap;
+  const low = Math.floor((Math.min(0, ...all) - (valued && across && Math.min(...all) < 0 ? rough * 1.4 * Math.max(48, 10 + 8 * show(Math.min(...all)).length) / w : 0)) / gap) * gap, high = Math.ceil((Math.max(0, ...all) + (valued ? rough * .06 : 0)) / gap) * gap || gap;
   const legend = data.series.length > 1, cut = (text, room) => text.length > room ? text.slice(0, Math.max(1, room - 1)) + '…' : text;
-  const left = across ? Math.min(w * .3, 14 + 7.5 * Math.max(...data.labels.map(l => l.length))) : valued ? 8 : 48;
-  const box = { x: left, y: 40, w: w - left - (across && valued ? 48 : 12), h: h - 40 - (legend ? 54 : 30) };
+  const wide = Math.max(...(valued ? all : [low, high]).map(v => show(v).length), 1);
+  const left = across ? Math.min(w * .3, 14 + 7.5 * Math.max(...data.labels.map(l => l.length))) : valued ? 8 : Math.max(48, 14 + 7 * wide);
+  const box = { x: left, y: 40, w: w - left - (across ? valued ? Math.max(48, 10 + 8 * wide) : Math.max(12, 3.6 * wide) : 12), h: h - 40 - (legend ? 54 : 30) };
+  let crowded = false;
   if (box.w < 20 || box.h < 20) return svg;
+  const box0 = box.y + box.h + 6; // Below this stand the names.
   const spot = value => across ? box.x + (value - low) / (high - low) * box.w : box.y + box.h - (value - low) / (high - low) * box.h;
   label(cut(data.title, Math.floor(w / 9)), w / 2, 22, 18, 'middle', 700);
   if (!valued) for (let v = low; v <= high + gap / 2; v += gap) {
@@ -347,7 +356,7 @@ function chartSvg(item, data, colors) {
     if (i % every) return;
     const middle = (i + .5) * band;
     const strong = i === data.mark ? 700 : 400;
-    across ? label(cut(text, Math.floor((left - 8) / 7.5)), box.x - 8, box.y + middle + 5, 14, 'end', strong) : label(cut(text, Math.floor(band * every / 7.5)), box.x + middle, box.y + box.h + 19, 14, 'middle', strong);
+    across ? label(cut(text, Math.floor((left - 8) / 7.5)), box.x - 8, box.y + middle + 5, 14, 'end', strong) : (name => label(name, Math.min(w - name.length * 3.8, Math.max(name.length * 3.8, box.x + middle)), box.y + box.h + 19, 14, 'middle', strong))(cut(text, Math.floor(band * every / 7.8)));
   });
   data.series.forEach((s, k) => {
     const color = chartColors(colors, data)[k];
@@ -365,14 +374,26 @@ function chartSvg(item, data, colors) {
         x = across ? at : box.x + start + thick / 2; y = across ? box.y + start + thick / 2 : at;
       }
       mark.append(svgNode('title', {}, data.labels[i] + ', ' + s.name + ': ' + show(value)));
-      if (valued) (across ? label(show(value), x + (value < 0 ? -5 : 5), y + 5, 14, value < 0 ? 'end' : 'start', i === data.mark ? 700 : 400) : label(show(value), x, y + (value < 0 && !line ? 16 : -8), 14, 'middle', i === data.mark ? 700 : 400)).dataset.row = i;
+      if (valued) {
+        const words = show(value), size = across ? Math.min(14, Math.max(9.5, thick)) : line ? 14 : Math.min(14, Math.max(9.5, thick / words.length / .54)), long = words.length * size * .56, bold = i === data.mark ? 700 : 400;
+        // On a line the figure may also stand under its point.
+        const dips = line && [s.values[i - 1], s.values[i + 1]].filter(v => v != null).every(v => v > value) && count > 1;
+        for (const under of line ? [dips, !dips] : [false]) {
+          const at = across ? [x + (value < 0 ? -5 : 5), y + size * .36] : [x, y + (under || (value < 0 && !line) ? size + 4 : -8)], from = across ? value < 0 ? at[0] - long : at[0] : at[0] - long / 2, box = [from, at[1] - size * .74, from + long, at[1]];
+          if (placed.some(p => p.words === words && Math.abs(p.box[0] - box[0]) < 2 && Math.abs(p.box[1] - box[1]) < 2)) { x = null; break; }
+          if (at[1] > box0 || placed.some(p => p.box[0] < box[2] + 2 && box[0] < p.box[2] + 2 && p.box[1] < box[3] && box[1] < p.box[3])) continue;
+          placed.push({ words, box }); label(words, ...at, size, across ? value < 0 ? 'end' : 'start' : 'middle', bold).dataset.row = i; x = null; break;
+        }
+        if (x !== null) crowded = true;
+      }
     });
     if (legend) {
       const x = w / 2 + (k - n / 2) * Math.min(170, w / n);
       add('rect', { x, y: h - 18, width: 11, height: 11, fill: color });
-      label(cut(s.name, 18), x + 17, h - 8, 14, 'start');
+      label(cut(s.name, Math.floor((Math.min(170, w / n) - 26) / 7.5)), x + 17, h - 8, 14, 'start');
     }
   });
+  if (crowded) return chartSvg(item, data, colors, true);
   const zero = spot(0);
   add('line', across ? { x1: zero, x2: zero, y1: box.y, y2: box.y + box.h, stroke: '#808080' } : { x1: box.x, x2: box.x + box.w, y1: zero, y2: zero, stroke: '#808080' });
   return svg;
@@ -402,8 +423,9 @@ function drawItem(item, playing = false, deck = project) {
   } else if (item.type === 'chart' || item.type === 'table') {
     const data = item.type === 'chart' ? chartData(deck, item) : slideTable(deck, item);
     node.style.color = colors.ink;
-    if (!data) { node.classList.add('empty'); node.textContent = item.kind === 'bridge' ? 'This chart needs a starting figure, the changes and an ending figure' : item.kind === 'people' ? 'Dots need whole numbers and up to 12 rows' : item.kind === 'road' ? 'Things that move need up to ' + ROAD_ROWS + ' rows' : 'Choose a table and columns'; }
-    else if (item.type === 'chart') node.append(['people', 'number', 'road'].includes(item.kind) ? drawnSvg(item, deck) : chartSvg(item, data, colors));
+    if (!data) { node.classList.add('empty'); node.textContent = item.kind === 'bridge' ? 'This chart needs a starting figure, the changes and an ending figure' : item.kind === 'people' ? 'Dots need whole numbers and up to 12 rows' : item.kind === 'depth' ? 'This picture needs figures of zero or more' : item.kind === 'road' ? 'Things that move need up to ' + ROAD_ROWS + ' rows' : 'Choose a table and columns'; }
+    else if (item.kind === 'depth' && playing) node.append(turnable({ rows: () => data.series.length, start: angles(item.turn, item.tilt), calm, draw: at => drawnSvg({ ...item, ...at }, deck) }).node);
+    else if (item.type === 'chart') node.append(['people', 'number', 'road', 'depth'].includes(item.kind) ? drawnSvg(item, deck) : chartSvg(item, data, colors));
     else {
       const grid = document.createElement('table');
       grid.style.fontSize = pt(14);
@@ -1217,8 +1239,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
             return box;
           });
           const seen = chartData(project, it);
-          controls.push(select('Chart', Object.entries(CHARTS), it.kind, value => { bind('kind', value); keepPlace(inspect); }), ...(markable(seen) ? [select('Highlight', [['', 'Nothing'], ...marks(seen)], it.mark ?? '', value => { bind('mark', value || undefined); keepPlace(inspect); })] : []), pickOne('Labels', 'label', source.columns.map(c => [c, c])),
-            element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'), ...(it.kind === 'road' ? roadControls(it, bind, source) : []),
+          controls.push(select('Chart', Object.entries(CHARTS), it.kind, value => { setItem(it.id, asKind(it, value)); keepPlace(inspect); }), ...(markable(seen) ? [select('Highlight', [['', 'Nothing'], ...marks(seen)], it.mark ?? '', value => { bind('mark', value || undefined); keepPlace(inspect); })] : []), pickOne('Labels', 'label', source.columns.map(c => [c, c])),
+            element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'), ...(it.kind === 'road' ? roadControls(it, bind, source) : []), ...(it.kind === 'depth' ? depthControls(it) : []),
             iconed(button('Copy chart as a picture', () => { if (!chartData(project, item())) throw new Error('Choose a table and columns first.'); return copy({ 'image/png': chartPicture(item()) }, 'Chart'); }), 'copy'));
         }
       } else if (it.type === 'art') {
@@ -1265,6 +1287,12 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       quickTools(it, bind, colorsFor);
     }
 
+    // The side from which the slide shows it. In the show, people can turn it.
+    function depthControls(it) {
+      const slide = (label, key, min, max) => field(label, Object.assign(element('input'), { type: 'range', min, max, value: angles(it.turn, it.tilt)[key], oninput: event => { const now = item(); setItem(now.id, { ...angles(now.turn, now.tilt), [key]: Number(event.target.value) }); paint(); } }));
+      return [element('h3', '', 'View'), toolbar(button('3D shape', () => { setItem(it.id, SHAPE); refresh(); }), button('2D figures', () => { setItem(it.id, flat(it.values.length)); refresh(); })), slide('Turn', 'turn', -70, 70), slide('Tilt', 'tilt', 0, 90),
+        text('3D shows the shape. 2D shows the exact figures. In the show, drag the picture to turn it.', 'hint')];
+    }
     // What moves, along which road, and where the road ends.
     function roadControls(it, bind, source) {
       const { column, goals } = chartData(project, it) ? goalOf(chartData(project, it), it) : { goals: [] };
@@ -1332,7 +1360,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
           if (title) fitWords(title, { text: line }); else setSlide({ items: [...slide().items, textItem('Headline', { text: line })] });
           refresh();
         }))));
-        tools.push(menu('Type', 'chart-column', ...Object.entries(CHARTS).map(([kind, label]) => choice(label, it.kind === kind, () => { bind('kind', kind); refresh(); }))));
+        tools.push(menu('Type', 'chart-column', ...Object.entries(CHARTS).map(([kind, label]) => choice(label, it.kind === kind, () => { setItem(it.id, asKind(it, kind)); refresh(); }))));
+        if (it.kind === 'depth') tools.push(menu('View', 'move', choice('3D shape', (it.tilt ?? 1) !== flat(it.values.length).tilt, () => { setItem(it.id, SHAPE); refresh(); }), choice('2D figures', it.tilt === flat(it.values.length).tilt, () => { setItem(it.id, flat(it.values.length)); refresh(); })));
         if (it.kind === 'road') tools.push(menu('Thing', 'image', ...Object.entries(THINGS).map(([thing, label]) => choice(label, !it.media && (it.thing ?? 'walker') === thing, () => { setItem(it.id, { thing, media: undefined }); refresh(); }))),
           menu('Road', 'pencil', ...Object.entries(ROADS).map(([road, label]) => choice(label, (it.road ?? 'lanes') === road, () => { bind('road', road); refresh(); })), button('Draw it with your finger', drawRoad)));
       } else if (it.type === 'art') tools.push(menu('Drawing', 'shapes', ...Object.entries(ARTS).map(([kind, label]) => button(label, () => { bind('kind', kind); refresh(); }))), menu('Color', 'palette', colorsFor('color')));

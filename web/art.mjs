@@ -74,7 +74,7 @@ export function peopleParts(data, w, h) {
   const { labels, series: [{ values }] } = data, top = Math.max(1, ...values), all = values.reduce((sum, v) => sum + (v ?? 0), 0);
   let each = 1;
   for (let i = 0; all / each > 500 || top / each > 200; i++) each = [2, 5, 10][i % 3] * 10 ** Math.floor(i / 3);
-  const head = .5, foot = .4, band = (h - head - foot) / labels.length, size = Math.min(20, Math.max(10, band * 72 * .3)), name = labels.length > 1 || labels[0] ? Math.min(w * .3, .3 + Math.max(...labels.map(l => l.length)) * size * .0078) : 0, side = size * .055, room = w - name - side;
+  const head = .5, foot = .4, band = (h - head - foot) / labels.length, digits = Math.max(...values.map(v => v === null ? 9 : v.toLocaleString('en-US').length)), size = Math.min(20, Math.max(10, band * 72 * .3), Math.max(9, w * .28 / digits / .0082)), name = labels.length > 1 || labels[0] ? Math.min(w * .3, .3 + Math.max(...labels.map(l => l.length)) * size * .0078) : 0, side = Math.max(size * .055, digits * size * .0082 + .15), room = w - name - side;
   let cell = Math.min(band * .8, .7);
   while (cell > .04 && Math.ceil(Math.ceil(top / each) / Math.floor(room / cell)) * cell > band * .84) cell *= .94;
   const across = Math.max(1, Math.floor(room / cell)), rows = labels.map((label, i) => {

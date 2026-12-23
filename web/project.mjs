@@ -1,7 +1,8 @@
-import { cut, makeTable, uniqueName } from './table.mjs';
+import { clip, cut, makeTable, uniqueName } from './table.mjs';
 import { themes } from './slides.mjs';
 import { ARTS, SIGNATURES, artPaths, peopleParts } from './art.mjs';
 import { periodOf } from './history.mjs';
+import { angles, depthParts } from './depth.mjs';
 import { ROAD_ROWS, THINGS, readRoad, roadParts, roundUp } from './road.mjs';
 
 // The Builder's project: tables, slides and media. Slide positions are inches on a 13.333 x 7.5 slide.
@@ -13,7 +14,7 @@ export const CHART_ROWS = 40, SLIDE_ROWS = 12, PEOPLE_ROWS = 12, MAX_SERIES = 3,
 // Arial and Times New Roman have same-width stand-ins on Linux, so lines break in the same places.
 export const FONTS = ['Arial', 'Times New Roman'];
 export const EFFECTS = { none: 'Plain', glow: 'Glow', outline: 'Outline', box: 'Filled box' };
-export const CHARTS = { column: 'Columns', bar: 'Bars', line: 'Line', bridge: 'Start to end', people: 'Dots to count', road: 'Things that move', number: 'One figure' };
+export const CHARTS = { column: 'Columns', bar: 'Bars', line: 'Line', bridge: 'Start to end', people: 'Dots to count', road: 'Things that move', depth: '3D and 2D', number: 'One figure' };
 // How a chart can come in. The first two hold for everything on a slide.
 export const BUILDS = { '': 'On the next click', each: 'One at a time, click by click', light: 'First plain, then the highlight' };
 export const COLORS = { ink: 'Main', accent: 'Accent', second: 'Second', bg: 'Background' };
@@ -134,12 +135,13 @@ export function chartData(project, item) {
     const at = table.columns.indexOf(name);
     return { name, at, values: rows.map(row => typeof row[at] === 'number' ? row[at] : null) };
   });
+  if (item.kind === 'depth' && series.some(s => s.values.some(v => v < 0))) return null;
   const steps = item.kind === 'bridge' ? bridge(series[0].values) : undefined;
   if (steps === null || (steps && more)) return null;
   if (item.kind === 'people' && (table.rows.length > PEOPLE_ROWS || series[0].values.some(v => v !== null && (v < 0 || !Number.isInteger(v))))) return null;
   if (item.kind === 'road' && table.rows.length > ROAD_ROWS) return null;
   // One row can be brought forward. A line or several columns have no single thing to bring forward.
-  const labels = rows.map(row => String(row[label] ?? '')), mark = item.mark && series.length === 1 && ['column', 'bar', 'people', 'number', 'road'].includes(item.kind) ? labels.indexOf(item.mark) : -1;
+  const labels = rows.map(row => String(row[label] ?? '')), mark = item.mark && series.length === 1 && ['column', 'bar', 'people', 'number', 'road', 'depth'].includes(item.kind) ? labels.indexOf(item.mark) : -1;
   return { table, labelAt: label, labels, mark, series, ...(steps && { bridge: steps }),
     title: (item.title || picked.join(' and ')) + (item.kind === 'number' ? '' : more) + (steps?.floor ? ' (scale starts at ' + show(steps.floor) + ')' : '') +
       (steps?.gap ? ' (last figure is off by ' + show(Math.abs(steps.gap)) + ')' : '') };
@@ -171,18 +173,21 @@ export function goalOf(data, item) {
   const at = item.goal === undefined ? table.columns.findIndex((name, i) => i !== data.series[0].at && /\b(goals?|targets?)\b/i.test(name) && numeric(i)) : table.columns.indexOf(item.goal);
   return at >= 0 ? { column: table.columns[at], goals: table.rows.map(row => row[at]) } : { goals: table.rows.map(() => item.full > 0 ? item.full : roundUp(Math.max(0, ...data.series[0].values))) };
 }
+const mixed = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 // What a drawing consists of, in inches from its own corner: shapes with a color, and words. The screen, PowerPoint and Excel all draw this list.
 export function drawing(project, item) {
   const colors = palette(project.theme);
   if (item.type === 'art') return { paths: artPaths(item).map(p => ({ ...p, color: colors[p.color] })), texts: [] };
   const data = chartData(project, item);
+  if (item.kind === 'depth') return depthParts({ rows: data.series.map(s => s.name), columns: data.labels, cells: data.series.map(s => s.values), ...angles(item.turn, item.tilt), w: item.w, h: item.h, title: data.title, mark: data.mark, show, cut: clip,
+    colors: { low: mixed(colors.bg, colors.accent, .34), high: colors.accent, line: mixed(colors.bg, colors.ink, .3), shade: mixed(colors.bg, '#000000', .55) } });
   if (item.kind === 'number') {
     const { value, note } = figureOf(data), words = value === null ? 'no figure' : show(value), small = Math.min(18, Math.max(11, item.h * 9)), size = Math.min(200, Math.max(14, Math.min((item.h - small / 28) * 60, item.w * 72 / words.length / .58)));
-    const line = (text, y, size, bold, more) => ({ text: cut(text, Math.max(3, Math.floor(item.w * 72 / size / .56))), x: 0, y, w: item.w, size, bold, align: 'left', ...more });
+    const line = (text, y, size, bold, more) => ({ text: clip(text, Math.max(3, Math.floor(item.w * 72 / size / .56))), x: 0, y, w: item.w, size, bold, align: 'left', ...more });
     return { paths: [], texts: [line(data.title, 0, small, true), line(words, small / 58, size, true, { color: colors.accent }), line(note, small / 58 + size / 62, small, false)] };
   }
   if (item.kind === 'road') {
-    const picture = item.media && project.media?.[item.media], made = roadParts({ labels: data.labels, values: data.series[0].values, goals: goalOf(data, item).goals, mark: data.mark, title: data.title, road: item.road, thing: item.thing, picture, body: item.body, w: item.w, h: item.h, show, cut });
+    const picture = item.media && project.media?.[item.media], made = roadParts({ labels: data.labels, values: data.series[0].values, goals: goalOf(data, item).goals, mark: data.mark, title: data.title, road: item.road, thing: item.thing, picture, body: item.body, w: item.w, h: item.h, show, cut: clip });
     return { ...made, paths: made.paths.map(p => ({ ...p, color: colors[p.color] })), pictures: made.pictures.map(p => ({ ...p, media: item.media })) };
   }
   const { rows, name, band, size, each, foot } = peopleParts(data, item.w, item.h), middle = r => r.y + band / 2 - size / 120;
@@ -190,7 +195,7 @@ export function drawing(project, item) {
   rows.forEach((r, i) => {
     const on = i === data.mark;
     if (r.d.length) paths.push({ color: data.mark < 0 || on ? colors.accent : colors.mute, d: r.d, row: i });
-    texts.push({ text: cut(r.label, Math.max(3, Math.floor(name * 72 / size / .56))), x: 0, y: middle(r), w: name, size, bold: on, align: 'left' },
+    texts.push({ text: clip(r.label, Math.max(3, Math.floor(name * 72 / size / .56))), x: 0, y: middle(r), w: name, size, bold: on, align: 'left' },
       { text: r.value === null ? 'no figure' : show(r.value), x: r.end, y: middle(r), w: size * .055, size, bold: on, align: 'left', row: i });
   });
   texts.push({ text: 'Each dot stands for ' + show(each), x: 0, y: foot + .1, w: item.w, size: 12, bold: false, align: 'left' });
@@ -307,7 +312,7 @@ export function openProject(input) {
         effect: pick(item.effect, EFFECTS, 'none'), align: ['left', 'center', 'right'].includes(item.align) ? item.align : 'left' };
       if (item.type === 'chart') return { ...base, table: text(item.table), kind: pick(item.kind, CHARTS, 'column'), title: text(item.title, 200),
         label: text(item.label), ...(item.mark && { mark: text(item.mark) }), values: Array.isArray(item.values) ? item.values.slice(0, MAX_SERIES).map(v => text(v)) : [],
-        ...(item.road !== undefined && { road: readRoad(item.road) }), ...(Object.hasOwn(THINGS, item.thing) && { thing: item.thing }), ...(typeof item.goal === 'string' && { goal: text(item.goal) }), ...(Number.isFinite(item.full) && item.full > 0 && { full: item.full }),
+        ...(item.road !== undefined && { road: readRoad(item.road) }), ...(Object.hasOwn(THINGS, item.thing) && { thing: item.thing }), ...(item.kind === 'depth' && Number.isFinite(item.turn) && Number.isFinite(item.tilt) && angles(item.turn, item.tilt)), ...(typeof item.goal === 'string' && { goal: text(item.goal) }), ...(Number.isFinite(item.full) && item.full > 0 && { full: item.full }),
         ...(Object.hasOwn(media, item.media) && media[item.media].type.startsWith('image') && { media: item.media }) };
       if (item.type === 'table') return { ...base, table: text(item.table) };
       if (item.type === 'art' && Object.hasOwn(ARTS, item.kind)) return { ...base, kind: item.kind, color: pick(item.color, COLORS, 'accent'), ground: pick(item.ground, COLORS, 'bg') };

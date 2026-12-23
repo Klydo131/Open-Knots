@@ -14,6 +14,8 @@ export function cellValue(raw) {
 }
 
 // Cuts long text without leaving half an emoji, which would damage an Office file.
+// A name that is too long ends with a sign that says so.
+export const clip = (text, max) => text.length > max ? cut(text, Math.max(1, max - 1)).trimEnd() + '…' : text;
 export const cut = (value, max) => value.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 export function uniqueName(wanted, taken, fallback, max = 255) {
   const base = cut(String(wanted ?? '').replace(/\s+/g, ' ').trim(), max) || fallback;

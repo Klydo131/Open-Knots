@@ -15,8 +15,8 @@ export function svg(tag, attributes = {}, ...children) {
 export const shownValue = row => row.hidden ? 'Hidden' : row.value === null || row.value === undefined ? 'Not in yet' : say(row.value);
 
 // Eight colors that stay apart for color-blind viewers. Every band also carries its name.
-const COLORS = [['#2b45e0', '#fff'], ['#ff5638', '#1a0a06'], ['#ffb81c', '#241800'], ['#078a63', '#fff'], ['#9a3bd6', '#fff'], ['#2ba0e0', '#04121e'], ['#d3126b', '#fff'], ['#a05a00', '#fff']], REST = ['#8b8ba0', '#14142b'];
-const paint = (path, band) => { const [color] = colorOf(band); path.style.setProperty('--band', color); path.style.setProperty('--pale', tone(color, 255, .6)); };
+const COLORS = ['#5674ff', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'].map(color => [color, '#070c20']), REST = ['#8b93b8', '#070c20'];
+const paint = (path, band) => { const [color] = colorOf(band); path.style.setProperty('--band', color); path.style.setProperty('--pale', tone(color, 22, .58)); };
 const colorOf = band => band.color < 0 ? REST : COLORS[band.color % COLORS.length];
 const mix = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
 const tone = (color, to, t) => 'rgb(' + [1, 3, 5].map(i => Math.round(mix(parseInt(color.slice(i, i + 2), 16), to, t))).join() + ')';
@@ -205,7 +205,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
         name.textContent = widthOf(full, 17, 600) <= room ? full : short(band.name, 17, 600, room);
         group.setAttribute('class', 'field ' + (cell?.kind ?? '') + (before[now] ? ' before' : '') + (row?.fresh ? ' fresh' : ''));
         line.setAttribute('class', 'band ' + (cell?.kind ?? '') + (before[now] ? ' before' : ''));
-        group.style.setProperty('--on', before[now] || late ? '#14142b' : colorOf(band)[1]);
+        group.style.setProperty('--on', before[now] || late ? '#eef2ff' : colorOf(band)[1]);
         answers(group, () => [band.name, words || 'Together', row?.compare], row?.opens && band.id);
       });
     }
@@ -253,7 +253,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
     // Only shown figures are added, so a hidden count stays hidden.
     const totals = list.map(({ cells }) => { let sum = 0; return cells.map(cell => sum += joined(cell)); }), since = periodName(view.list[Math.max(0, view.list.findIndex((_, i) => list.some(band => joined(band.cells[i]))))]);
     const sizes = totals.map(total => total.at(-1)), hole = Math.min(54, Math.sqrt(width * height) / (list.length > 5 ? 11 : 9)), unit = crowdUnit(sizes.reduce((a, b) => a + b, 0), Math.min(1100, width * height / 330)), plan = layCrowds(sizes.map(n => n / unit), width, height, hole), size = Math.sqrt(plan.area) * .47;
-    const looks = list.map(band => { const [color] = colorOf(band); return [color, tone(color, 255, .2), tone(color, 0, .18)]; });
+    const looks = list.map(band => { const [color] = colorOf(band); return [color, tone(color, 22, .6)]; });
     const g = canvas.getContext('2d'), usual = Math.max(11, Math.min(15, hole * .3)), rope = svg('path', { class: 'board-rope', pathLength: 1 });
     const fields = list.map((band, k) => {
       const longest = Math.max(...band.name.split(' ').map(word => widthOf(word, usual, 650))), name = Math.max(usual * .72, Math.min(usual, usual * hole * 1.75 / longest));
@@ -265,12 +265,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
     });
     drawing.replaceChildren(rope, ...fields.map(field => field.group));
     let old = list.map(() => ({ all: 0, late: false })), tied = false;
-    const person = (x, y, color, turn, large) => {
-      const c = Math.cos(turn), s = Math.sin(turn), k = canvas.width / width * large;
-      g.setTransform(c * k, s * k, -s * k, c * k, x * canvas.width / width, y * canvas.width / width);
-      g.fillStyle = color; g.beginPath(); g.ellipse(0, 0, size, size * .58, 0, 0, 7); g.fill();
-      g.fillStyle = '#6b4430'; g.beginPath(); g.arc(0, 0, size * .37, 0, 7); g.fill();
-    };
+    const dot = (x, y, color, large) => { const k = canvas.width / width; g.fillStyle = color; g.beginPath(); g.arc(x * k, y * k, size * .84 * large * k, 0, 7); g.fill(); };
     return {
       go(ms, from) {
         if (from?.old.length === old.length) ({ old, tied } = from);
@@ -292,23 +287,23 @@ export function makeWorld(element, { onPick, tip } = {}) {
         value.style.fontSize = Math.min(usual * 1.6, usual * 1.6 * hole * 1.65 / widthOf(words, usual * 1.6, 800)) + 'px';
         answers(group, () => [band.name, words, row?.compare], row?.opens && band.id);
       });
-      legend.textContent = (unit === 1 ? 'Each figure is one person.' : 'One figure stands for about ' + say(unit) + ' people.') + ' In white: ' + view.period + '.' + (since === view.period ? '' : ' In color: everyone before, since ' + since + '.');
+      legend.textContent = (unit === 1 ? 'Each dot is one person.' : 'One dot stands for about ' + say(unit) + ' people.') + ' Strong color: ' + view.period + '.' + (since === view.period ? '' : ' Pale: everyone before, since ' + since + '.');
       const around = goal.map((field, k) => field.here && [...plan.spots[k], plan.radius(field.all) + 13]).filter(Boolean), tie = !view.loose && around.length > 1;
       rope.setAttribute('d', tie ? 'M' + hull(around).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z' : '');
       rope.classList.toggle('tie', tie && !tied && !stopped); tied = tie;
       run(t => {
         g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
         // The people already here first, so the ones who join walk in over them.
-        for (const white of [false, true]) goal.forEach((field, k) => {
+        for (const joined of [false, true]) goal.forEach((field, k) => {
           if (!field.here) return;
           const [cx, cy] = plan.spots[k], first = field.all - field.fresh;
-          for (let j = white ? first : 0, end = white ? field.all : first; j < end; j++) {
-            const turn = j * 2.39996, far = plan.radius(j + .5), sway = Math.sqrt(plan.area) * .2, seed = j + k * 999;
+          for (let j = joined ? first : 0, end = joined ? field.all : first; j < end; j++) {
+            const turn = j * 2.39996, far = plan.radius(j + .5), seed = j + k * 999;
             let walk = 0, seen = 1;
-            if (white) { const own = Math.min(1, Math.max(0, t * 1.6 - noise(seed) * .6)); walk = (1 - ease(own)); seen = Math.min(1, own * 3); } else if (j >= from[k].all) seen = t;
-            g.globalAlpha = seen * (field.late && !white ? .38 : 1);
+            if (joined) { const own = Math.min(1, Math.max(0, t * 1.6 - noise(seed) * .6)); walk = (1 - ease(own)); seen = Math.min(1, own * 3); } else if (j >= from[k].all) seen = t;
+            g.globalAlpha = seen * (field.late && !joined ? .38 : 1);
             const out = far + walk * Math.min(width, height) * .3;
-            person(cx + Math.cos(turn) * out + (noise(seed) - .5) * sway, cy + Math.sin(turn) * out + (noise(seed + .5) - .5) * sway, white ? '#fff' : looks[k][Math.floor(noise(seed * 7) * 3)], noise(seed + 5) * 6.28, white ? 1.3 : 1);
+            dot(cx + Math.cos(turn) * out, cy + Math.sin(turn) * out, looks[k][joined ? 0 : 1], joined ? 1.08 : 1);
           }
         });
         g.globalAlpha = 1;

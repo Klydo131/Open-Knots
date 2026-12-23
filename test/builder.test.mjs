@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { parseDelimited, makeTable, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move } from '../web/table.mjs';
-import { MAX_ITEMS, sampleProject, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
+import { MAX_ITEMS, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
+import { sampleProject, headlines, arrangements, LAYOUTS } from '../web/layouts.mjs';
 import { makeWorkbook, makePowerPoint, sheetNames } from '../web/office.mjs';
 import { makeDeck } from '../web/story.mjs';
 
@@ -56,7 +57,9 @@ test('charts follow renamed columns and say when rows are left out', () => {
 test('a project file is restored, and unsafe or damaged files are refused', () => {
   const project = sampleProject(), saved = saveProject(project), again = openProject(saved);
   assert.deepEqual(again.tables, project.tables);
-  assert.equal(again.slides[1].items[1].values.length, 2);
+  assert.equal(again.slides[2].items[1].mark, 'Riverside');
+  assert.deepEqual(again.slides[0].items[0], { ...project.slides[0].items[0], id: again.slides[0].items[0].id });
+  assert.equal(again.look, 'cord');
   const change = edit => { const data = JSON.parse(saved); edit(data); return () => openProject(JSON.stringify(data)); };
   assert.throws(() => openProject('{}'), /not an Open Knots/);
   assert.throws(change(d => { d.media.i1 = { type: 'image/svg+xml', data: 'AAAA', w: 1, h: 1 }; }));
@@ -64,11 +67,16 @@ test('a project file is restored, and unsafe or damaged files are refused', () =
   assert.throws(change(d => { d.slides[0].items[0].x = '1in'; }));
   assert.throws(change(d => { d.slides[0].items[0] = { type: 'image', media: 'missing', x: 0, y: 0, w: 1, h: 1 }; }));
   assert.throws(change(d => { d.theme = 'constructor'; }));
+  assert.throws(change(d => { d.slides[0].items[0].kind = 'constructor'; }));
+  // Files from before the drawings have no look and no highlighted bar.
+  const old = openProject(JSON.stringify({ ...JSON.parse(saved), look: undefined, theme: 'Aurora', slides: [{ notes: '', items: [dataItem('chart', project.tables[0])] }] }));
+  assert.equal(old.look, 'cord');
+  assert.equal(chartData(old, old.slides[0].items[0]).mark, -1);
 });
 test('the Excel file holds a named table, live charts and slide words', async () => {
   const project = sampleProject();
   project.tables = [{ name: "Pastor's / list", columns: ['Church & co', 'N', 'Day'], rows: [['<Hope>', 3, '2026-03-01'], ['=1+1', null, '2026-02-30']] }];
-  project.slides[1].items[1] = dataItem('chart', project.tables[0]);
+  project.slides[2].items[1] = dataItem('chart', project.tables[0]);
   const zip = await JSZip.loadAsync(await makeWorkbook(project, 'nodebuffer'));
   const read = path => zip.file(path).async('string');
   assert.match(await read('xl/workbook.xml'), /name="Pastor's list"/);
@@ -78,11 +86,11 @@ test('the Excel file holds a named table, live charts and slide words', async ()
   assert.doesNotMatch(sheet, /<f>/);
   assert.match(await read('xl/sharedStrings.xml'), /&lt;Hope&gt;.*=1\+1.*2026-02-30/);
   assert.match(await read('xl/charts/chart1.xml'), /<c:f>'Pastor''s list'!\$B\$2:\$B\$3<\/c:f>/);
-  assert.match(await read('xl/drawings/drawing1.xml'), /A story worth sharing/);
+  assert.match(await read('xl/drawings/drawing1.xml'), /Many churches, one story/);
 });
 test('the PowerPoint file keeps words editable and charts live', async () => {
   const zip = await JSZip.loadAsync(await makePowerPoint(sampleProject(), 'nodebuffer'));
-  assert.match(await zip.file('ppt/slides/slide1.xml').async('string'), /A story worth sharing/);
+  assert.match(await zip.file('ppt/slides/slide1.xml').async('string'), /Many churches, one story/);
   assert.match(await zip.file('ppt/charts/chart1.xml').async('string'), /<c:v>143<\/c:v>/);
   assert.ok(Object.keys(zip.files).some(path => path.startsWith('ppt/embeddings/') && path.endsWith('.xlsx')));
 });
@@ -120,9 +128,9 @@ test('new figures keep the design and mark slides whose words may be wrong', () 
   assert.deepEqual(lostColumns(project, name, next), ['Worship service']);
   const changed = replaceTable(project, name, next, { 'Worship service': 'Q4 worship' });
   assert.equal(changed.tables[0].name, name);
-  assert.deepEqual(chartData(changed, changed.slides[1].items[1]).series.map(s => s.values), [[70], [125]]);
-  assert.deepEqual(changed.slides.map(s => s.check === true), [false, true, true, false]);
-  assert.deepEqual(openProject(saveProject(changed)).slides.map(s => s.check === true), [false, true, true, false]);
+  assert.deepEqual(chartData(changed, changed.slides[2].items[1]).series.map(s => s.values), [[125]]);
+  assert.deepEqual(changed.slides.map(s => s.check === true), [false, true, true, true, false, true, false]);
+  assert.deepEqual(openProject(saveProject(changed)).slides.map(s => s.check === true), [false, true, true, true, false, true, false]);
   // A column that turned into words would leave an empty chart, so it counts as lost.
   assert.deepEqual(lostColumns(project, name, makeTable('New', [['Church', 'Sabbath School', 'Worship service'], ['Hope', 70, 'n/a']])), ['Worship service']);
 });
@@ -229,4 +237,47 @@ test('one copied column of figures with commas stays one column', () => {
 
 test('cells a total leaves out are counted', () => {
   assert.equal(notNumbers(makeTable('T', [['A', 'B'], ['x', 5], ['x', '₱1,200'], ['y', null], ['y', '1 234']]), 'B'), 2);
+});
+
+test('suggested headlines are true of the figures, and none is offered when there is nothing sure to say', () => {
+  const say = (grid, more) => headlines(chartData({ tables: [makeTable('T', grid)] }, { type: 'chart', table: 'T', kind: 'column', label: grid[0][0], values: grid[0].slice(1, 2), ...more }));
+  assert.deepEqual(say([['Church', 'Visitors'], ['Hope', 12], ['Grace', 30], ['Hill', null]]),
+    ['Grace is highest in Visitors with 30', 'Grace is 18 ahead of Hope', 'Visitors: from 12 in Hope to 30 in Grace']);
+  assert.deepEqual(say([['Quarter', 'Members'], ['2025 Q1', 100], ['2025 Q2', 130], ['2025 Q3', 90]]), ['Members fell from 100 in 2025 Q1 to 90 in 2025 Q3', 'Members: down by 10']);
+  // A tie has no winner, and a total needs every figure.
+  assert.deepEqual(say([['Church', 'Visitors'], ['Hope', 12], ['Grace', 12]]), ['Visitors: 24 in total']);
+  assert.deepEqual(say([['Church', 'Visitors'], ['Hope', 12]]), []);
+  assert.deepEqual(say([['Church', 'A', 'B'], ['Hope', 12, 3], ['Grace', 1, 2]], { values: ['A', 'B'] }), []);
+});
+test('another layout keeps every word, figure and picture, inside the slide', () => {
+  const project = sampleProject();
+  project.media = { i1: { name: 'a', type: 'image/png', data: 'AAAA', w: 400, h: 300 } };
+  project.slides.push({ notes: '', items: [{ ...project.slides[0].items[1], text: 'A picture' }, { id: 'x', type: 'image', media: 'i1', alt: '', x: 1, y: 1, w: 4, h: 3 }] });
+  for (const slide of project.slides) {
+    const found = arrangements(project, slide), kept = items => items.filter(x => x.type !== 'art').map(x => x.text ?? x.media ?? x.kind + x.table + x.mark).sort();
+    assert.ok(found.length >= 3);
+    for (const { name, items } of found) {
+      assert.deepEqual(kept(items), kept(slide.items), name);
+      for (const x of items) assert.ok(x.x >= -.001 && x.y >= -.001 && x.x + x.w <= 13.334 && x.y + x.h <= 7.501, name + ' ' + x.type);
+      const texts = items.filter(x => x.type === 'text');
+      texts.forEach((a, i) => texts.slice(i + 1).forEach(b => assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y + .01 || b.y + b.h <= a.y + .01, name + ': words overlap')));
+      items.filter(x => x.type === 'image').forEach(x => assert.ok(Math.abs(x.w / x.h - 4 / 3) < .001));
+    }
+  }
+  assert.deepEqual(arrangements(project, { items: [] }), []);
+});
+test('drawings, counted dots and a highlighted bar reach PowerPoint and Excel', async () => {
+  const project = sampleProject();
+  for (const kind of ['weave', 'gathering']) project.slides.push({ notes: '', items: LAYOUTS.Quote(null, kind) });
+  const zip = await JSZip.loadAsync(await makePowerPoint(project, 'nodebuffer')), one = await zip.file('ppt/slides/slide1.xml').async('string');
+  assert.match(one, /<p:grpSp>.*name="Open Knots cord accent bg".*<a:cubicBezTo>/s);
+  assert.doesNotMatch(one, /drawn-\d/);
+  const chart = await zip.file(/^ppt\/charts\/chart\d+\.xml$/)[0].async('string');
+  assert.equal(chart.match(/<c:dPt>/g).length, 4);
+  assert.equal(chart.match(/FFC53D/g).length >= 1, true);
+  const book = await JSZip.loadAsync(await makeWorkbook(project, 'nodebuffer'));
+  assert.match(await book.file('xl/charts/chart1.xml').async('string'), /<c:dPt><c:idx val="2"\/>.*FFC53D/);
+  const dots = await book.file('xl/drawings/drawing4.xml').async('string');
+  assert.match(dots, /Open Knots people.*Riverside.*143.*Each dot stands for 1</s);
+  for (const xml of [one, dots]) { const ids = [...xml.matchAll(/cNvPr id="(\d+)"/g)].map(x => x[1]); assert.equal(new Set(ids).size, ids.length); }
 });

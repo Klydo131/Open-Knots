@@ -1,10 +1,11 @@
 import { parseDelimited, makeTable, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move, cellValue, uniqueName,
   FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS, MAX_CELL } from './table.mjs';
 import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES, MAX_ITEMS,
-  LAYOUTS, palette, textItem, dataItem, newId, sampleProject, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
+  palette, onBox, drawing, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
   MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions } from './project.mjs';
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
-import { themes } from './slides.mjs';
+import { LAYOUTS, arrangements, headlines, sampleProject, tall } from './layouts.mjs';
+import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
 import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
 import { keyAction, stepIndex } from './story.mjs';
@@ -12,6 +13,8 @@ import { ask as askOver, newPassword as passwordBoxes, passwordBox, showBox } fr
 import { keyFor, lockWith, lockedParts, sameSalt, unlockWith } from './lock.mjs';
 
 let project = sampleProject(), step = 'slides', slideAt = 0, tableAt = 0, chosen = null, pageAt = 0;
+// Whether the properties are open on a small screen, and whether a new text is ready to type into.
+let sheet = false, typeNow = false;
 let past = [], ahead = [], lastEdit = null;
 const urls = new Map();
 const PAGE = 50;
@@ -286,13 +289,21 @@ function bridgeSvg(item, data, colors, svg, add, label) {
   add('line', { x1: 8, x2: w - 8, y1: box.y + box.h, y2: box.y + box.h, stroke: '#808080' });
   return svg;
 }
+// Drawings and counted dots: the same shapes the exported files get.
+function drawnSvg(item, deck) {
+  const { paths, texts } = drawing(deck, item), svg = svgNode('svg', { viewBox: `0 0 ${item.w * 72} ${item.h * 72}` }), ink = palette(deck.theme).ink;
+  svg.append(...paths.map(p => svgNode('path', { d: toSvg(p.d), ...(p.line ? { fill: 'none', stroke: p.color, 'stroke-width': p.line * 72 } : { fill: p.color }) })),
+    ...texts.map(t => svgNode('text', { x: (t.x + (t.align === 'center' ? t.w / 2 : 0)) * 72, y: t.y * 72 + t.size * .92, 'font-size': t.size, 'font-weight': t.bold ? 700 : 400, 'font-family': 'Arial, sans-serif', 'text-anchor': t.align === 'center' ? 'middle' : 'start', fill: ink }, t.text)));
+  return svg;
+}
 // Drawn in points, so text matches the size used in the exported files.
 function chartSvg(item, data, colors) {
   const w = item.w * 72, h = item.h * 72, svg = svgNode('svg', { viewBox: `0 0 ${w} ${h}` });
   const add = (tag, attributes, text) => { const node = svgNode(tag, attributes, text); svg.append(node); return node; };
   const label = (text, x, y, size, anchor = 'middle', weight = 400) => add('text', { x, y, 'font-size': size, 'text-anchor': anchor, 'font-weight': weight, 'font-family': 'Arial, sans-serif', fill: colors.ink }, text);
   if (data.bridge) return bridgeSvg(item, data, colors, svg, add, label);
-  const count = data.labels.length, across = item.kind === 'bar', line = item.kind === 'line', valued = count * data.series.length <= 12;
+  if (item.kind === 'people') return drawnSvg(item, project);
+  const lit = i => data.mark < 0 || i === data.mark, count = data.labels.length, across = item.kind === 'bar', line = item.kind === 'line', valued = count * data.series.length <= 12;
   const all = data.series.flatMap(s => s.values).filter(v => v !== null);
   const rough = Math.max(0, ...all) - Math.min(0, ...all) || 1, power = 10 ** Math.floor(Math.log10(rough / 4));
   const gap = [1, 2, 5, 10].find(n => n * power * 4 >= rough) * power;
@@ -312,7 +323,8 @@ function chartSvg(item, data, colors) {
   data.labels.forEach((text, i) => {
     if (i % every) return;
     const middle = (i + .5) * band;
-    across ? label(cut(text, Math.floor((left - 8) / 7.5)), box.x - 8, box.y + middle + 5, 14, 'end') : label(cut(text, Math.floor(band * every / 7.5)), box.x + middle, box.y + box.h + 19, 14);
+    const strong = i === data.mark ? 700 : 400;
+    across ? label(cut(text, Math.floor((left - 8) / 7.5)), box.x - 8, box.y + middle + 5, 14, 'end', strong) : label(cut(text, Math.floor(band * every / 7.5)), box.x + middle, box.y + box.h + 19, 14, 'middle', strong);
   });
   data.series.forEach((s, k) => {
     const color = colors.series[k];
@@ -327,11 +339,11 @@ function chartSvg(item, data, colors) {
         mark = add('circle', { cx: x, cy: y, r: 4.5, fill: color });
       } else {
         mark = add('rect', { ...(across ? { x: Math.min(zero, at), y: box.y + start + .75, width: Math.abs(at - zero), height: Math.max(.5, thick - 1.5) }
-          : { x: box.x + start + .75, y: Math.min(zero, at), width: Math.max(.5, thick - 1.5), height: Math.abs(at - zero) }), fill: color });
+          : { x: box.x + start + .75, y: Math.min(zero, at), width: Math.max(.5, thick - 1.5), height: Math.abs(at - zero) }), fill: data.mark < 0 ? color : lit(i) ? colors.accent : colors.mute, 'data-row': i });
         x = across ? at : box.x + start + thick / 2; y = across ? box.y + start + thick / 2 : at;
       }
       mark.append(svgNode('title', {}, data.labels[i] + ', ' + s.name + ': ' + show(value)));
-      if (valued) across ? label(show(value), x + (value < 0 ? -5 : 5), y + 5, 14, value < 0 ? 'end' : 'start') : label(show(value), x, y + (value < 0 && !line ? 16 : -8), 14);
+      if (valued) across ? label(show(value), x + (value < 0 ? -5 : 5), y + 5, 14, value < 0 ? 'end' : 'start', i === data.mark ? 700 : 400) : label(show(value), x, y + (value < 0 && !line ? 16 : -8), 14, 'middle', i === data.mark ? 700 : 400);
     });
     if (path) svg.insertBefore(svgNode('path', { d: path, fill: 'none', stroke: color, 'stroke-width': 2 }), svg.firstChild);
     if (legend) {
@@ -359,15 +371,18 @@ function drawItem(item, playing = false, deck = project) {
     const color = colors[item.color], box = item.effect === 'box';
     node.textContent = item.text;
     Object.assign(node.style, { fontSize: pt(item.size), fontFamily: `"${item.font}", ${item.font === 'Arial' ? 'sans-serif' : 'serif'}`,
-      fontWeight: item.bold ? 700 : 400, fontStyle: item.italic ? 'italic' : 'normal', textAlign: item.align, color: box || item.effect === 'outline' ? colors.bg : color });
+      fontWeight: item.bold ? 700 : 400, fontStyle: item.italic ? 'italic' : 'normal', textAlign: item.align, color: box ? onBox(colors, item) : item.effect === 'outline' ? colors.bg : color });
     if (box) { node.style.background = color; node.classList.add('boxed'); }
     if (item.effect === 'glow') node.style.textShadow = `0 0 ${pt(14)} ${color}99`;
     if (item.effect === 'outline') node.style.webkitTextStroke = pt(1.5) + ' ' + color;
+  } else if (item.type === 'art') {
+    if (item.kind !== 'block') node.classList.add(item.w > item.h ? 'wide' : 'tall');
+    node.append(drawnSvg(item, deck));
   } else if (item.type === 'chart' || item.type === 'table') {
     const data = item.type === 'chart' ? chartData(deck, item) : slideTable(deck, item);
     node.style.color = colors.ink;
-    if (!data) { node.classList.add('empty'); node.textContent = item.kind === 'bridge' ? 'This chart needs a starting figure, the changes and an ending figure' : 'Choose a table and columns'; }
-    else if (item.type === 'chart') node.append(chartSvg(item, data, colors));
+    if (!data) { node.classList.add('empty'); node.textContent = item.kind === 'bridge' ? 'This chart needs a starting figure, the changes and an ending figure' : item.kind === 'people' ? 'Dots need whole numbers and up to 12 rows' : 'Choose a table and columns'; }
+    else if (item.type === 'chart') node.append(item.kind === 'people' ? drawnSvg(item, deck) : chartSvg(item, data, colors));
     else {
       const grid = document.createElement('table');
       grid.style.fontSize = pt(14);
@@ -441,7 +456,23 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   function menu(label, name, ...items) {
     const summary = iconed(element('summary', 'action', label), name), list = element('div', 'menu-list', ...items);
     list.addEventListener('click', event => { if (event.target.closest('button')) closeMenus(); });
-    return element('details', 'menu', summary, list);
+    const node = element('details', 'menu', summary, list);
+    node.addEventListener('toggle', () => keepOnScreen(list));
+    return node;
+  }
+  // A menu near an edge opens upward or moves in, so all of it can be reached.
+  function keepOnScreen(list) {
+    list.classList.remove('up'); list.style.translate = '';
+    const box = list.getBoundingClientRect();
+    if (!box.width) return;
+    if (box.bottom > innerHeight && list.closest('.quick') && list.parentNode.getBoundingClientRect().top > box.height) list.classList.add('up');
+    list.style.translate = Math.max(8 - box.left, Math.min(0, document.documentElement.clientWidth - 8 - box.right)) + 'px';
+  }
+  // A menu with drawings in it is filled when it opens, so a long deck stays quick to edit.
+  function lateMenu(label, name, fill) {
+    const node = menu(label, name), list = node.lastChild;
+    node.ontoggle = () => { list.replaceChildren(...(node.open ? fill() : [])); keepOnScreen(list); };
+    return node;
   }
   function travel(back) {
     if (!(back ? past : ahead).length) return;
@@ -919,7 +950,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
 
   function slidesStep() {
     const stage = element('div', 'stage'), film = element('div', 'slides-strip'), panel = element('aside', 'builder-panel');
+    const quick = element('div', 'quick');
     panel.setAttribute('aria-label', 'Properties'); stage.tabIndex = -1;
+    quick.setAttribute('role', 'toolbar'); quick.setAttribute('aria-label', 'Tools for what you chose');
+    const small = () => matchMedia('(max-width:760px)').matches;
+    const showSheet = open => { sheet = open; panel.classList.toggle('open', open); quick.hidden = open || !item(); if (open && matchMedia('(max-width:1080px)').matches) stage.scrollIntoView({ block: 'start' }); };
     const item = () => slide().items.find(x => x.id === chosen);
     const thumb = i => { const shot = element('span', 'thumb', drawSlideAt(i)); shot.setAttribute('aria-hidden', 'true'); shot.inert = true; return shot; };
     function paint() {
@@ -935,9 +970,20 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       stage.replaceChildren(drawn);
       film.children[slideAt]?.querySelector('.thumb').replaceWith(thumb(slideAt));
       if (focused) stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
-      changed();
+      changed(); follow();
+    }
+    // The tools stand above or below what is chosen, where they cover the fewest other words and figures. On a phone they stay at the foot of the screen.
+    function follow() {
+      const it = item();
+      if (!it || !quick.offsetWidth) return;
+      const scale = stage.clientWidth / WIDTH, high = quick.offsetHeight, left = limit((it.x + it.w / 2) * scale - quick.offsetWidth / 2, 0, Math.max(0, stage.clientWidth - quick.offsetWidth));
+      const covers = top => slide().items.filter(x => x !== it && x.type !== 'art' && x.y * scale < top + high && (x.y + x.h) * scale > top && x.x * scale < left + quick.offsetWidth && (x.x + x.w) * scale > left).length;
+      const spots = [it.y * scale - high - 12, (it.y + it.h) * scale + 14].filter(top => top > -high && top < stage.clientHeight + 16);
+      quick.style.top = (spots.sort((a, b) => covers(a) - covers(b))[0] ?? 8) + 'px';
+      quick.style.left = left + 'px';
     }
     const choose = id => { if (chosen !== id) { chosen = id; lastEdit = null; inspect(); } paint(); };
+    const refresh = () => { paint(); keepPlace(inspect); follow(); };
     const ratio = it => it.type === 'image' || it.type === 'video' ? it.h / it.w : 0;
     const limit = (v, low, high) => Math.min(high, Math.max(low, v));
     const placed = (it, x, y) => ({ x: limit(x, .3 - it.w, WIDTH - .3), y: limit(y, .3 - it.h, HEIGHT - .3) });
@@ -953,18 +999,53 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       if (y) draw('across', 'top', y, HEIGHT);
     }
     const sized = (it, w, h) => { const wide = limit(w, .4, ratio(it) ? Math.min(WIDTH, HEIGHT / ratio(it)) * 1.5 : WIDTH * 1.5); return { w: wide, h: ratio(it) ? wide * ratio(it) : limit(h, .3, HEIGHT * 1.5) }; };
+    // Words are typed where they stand. A phone uses the larger box in the properties, because a slide that small cannot be read while typing.
+    function write() {
+      const it = item(), node = stage.querySelector('[aria-pressed=true]');
+      if (it?.type !== 'text' || !node) return;
+      if (small()) { showSheet(true); panel.querySelector('textarea').focus(); return; }
+      const box = named(element('textarea', 'writing'), 'Words on the slide'), grow = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px'; };
+      box.value = it.text; box.maxLength = 5000; box.rows = 1;
+      node.replaceChildren(box);
+      for (const name of ['role', 'tabindex', 'aria-pressed', 'aria-label']) node.removeAttribute(name);
+      quick.hidden = true;
+      box.oninput = () => { setItem(it.id, { text: box.value }, 'text' + it.id); const words = panel.querySelector('textarea'); if (words) words.value = box.value; grow(); changed(); };
+      let done = false;
+      const finish = back => {
+        if (done) return;
+        done = true;
+        const now = item();
+        if (now?.id === it.id) {
+          if (!now.text.trim()) { remove(); return; }
+          fitWords(now, {}, 'text' + it.id);
+          quick.hidden = sheet;
+        }
+        paint();
+        if (back) stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+      };
+      box.onblur = () => finish(false);
+      box.onkeydown = event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); finish(true); } };
+      box.focus({ preventScroll: true }); grow();
+      if (Object.values(TEXT_STYLES).some(style => style.text === it.text)) box.select();
+    }
+    // A text box grows with its words, so what stands under it is easy to choose.
+    const fitWords = (it, next, key) => { const now = { ...it, ...next }, high = tall(now.text, now.size, now.w, now.bold); setItem(it.id, { ...next, h: Number.isFinite(high) ? Math.max(now.h, high) : now.h }, key); };
     stage.onpointerdown = event => {
+      if (event.target.matches('.writing')) return;
       const node = event.target.closest('.piece');
       if (!node) { chosen = null; inspect(); paint(); return; }
       event.preventDefault();
-      const grip = event.target.className === 'grip', start = slide().items.find(x => x.id === node.dataset.id);
+      const grip = event.target.className === 'grip', start = slide().items.find(x => x.id === node.dataset.id), again = chosen === start.id, row = again && event.target.dataset.row;
+      // Something that covers the whole slide is a background, and a slip of the hand must not move it.
+      const still = !grip && start.x <= 0 && start.y <= 0 && start.x + start.w > WIDTH - .01 && start.y + start.h > HEIGHT - .01, slack = event.pointerType === 'mouse' ? 4 : 8;
       choose(start.id);
       stage.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
       stage.setPointerCapture(event.pointerId);
       const scale = WIDTH / stage.clientWidth, key = 'drag' + event.timeStamp;
       stage.onpointermove = moveEvent => {
         const dx = (moveEvent.clientX - event.clientX) * scale, dy = (moveEvent.clientY - event.clientY) * scale;
-        if (Math.hypot(dx, dy) < .04 && lastEdit !== key) return;
+        if (still || (lastEdit !== key && Math.hypot(moveEvent.clientX - event.clientX, moveEvent.clientY - event.clientY) < slack)) return;
+        quick.hidden = true;
         if (grip) setItem(start.id, sized(start, start.w + dx, start.h + dy), key);
         else {
           const x = snap(start.x + dx, start.w, WIDTH), y = snap(start.y + dy, start.h, HEIGHT);
@@ -973,12 +1054,22 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         }
         place(stage.querySelector('[aria-pressed=true]'), item());
       };
-      stage.onpointerup = stage.onpointercancel = () => { stage.onpointermove = stage.onpointerup = stage.onpointercancel = null; if (lastEdit === key) { paint(); inspect(); } };
+      stage.onpointerup = stage.onpointercancel = end => {
+        stage.onpointermove = stage.onpointerup = stage.onpointercancel = null;
+        if (lastEdit === key) { inspect(); paint(); }
+        else if (end.type === 'pointerup' && again && !grip) {
+          // A second tap opens the words, or brings one bar forward.
+          if (start.type === 'text') write();
+          else if (row) highlight(chartData(project, start).labels[row]);
+        }
+      };
     };
+    const highlight = label => { setItem(chosen, { mark: item().mark === label ? undefined : label }, 'mark' + chosen); refresh(); };
     stage.addEventListener('focusin', event => { const node = event.target.closest('.piece'); if (node && node.dataset.id !== chosen) choose(node.dataset.id); });
     stage.onkeydown = event => {
       const it = item(), step = { ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1] }[event.key];
       if (!it) return;
+      if (event.key === 'Enter' && it.type === 'text') { event.preventDefault(); write(); return; }
       if (step) {
         event.preventDefault();
         setItem(it.id, event.shiftKey ? sized(it, it.w + step[0] + (ratio(it) ? step[1] : 0), it.h + step[1]) : placed(it, it.x + step[0], it.y + step[1]), 'keys' + it.id);
@@ -989,7 +1080,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const add = (next, media) => {
       if (slide().items.length >= MAX_ITEMS) throw new Error('A slide can hold up to ' + MAX_ITEMS + ' things. Use another slide.');
       edit({ ...(media && { media: { ...project.media, ...media } }), slides: project.slides.with(slideAt, { ...slide(), items: [...slide().items, next] }) });
-      chosen = next.id; redraw('.stage [aria-pressed=true]');
+      chosen = next.id; typeNow = next.type === 'text' && !sheet; redraw('.stage [aria-pressed=true]');
     };
     function addMedia(media, type) {
       if ([media, ...inUse()].reduce((sum, m) => sum + m.data.length * .75, 0) > MAX_MEDIA) throw new Error('Pictures and videos in one project can add up to 120 MB.');
@@ -1003,17 +1094,24 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       const it = item();
       panel.replaceChildren();
       if (!it) {
-        const swatches = element('div', 'swatches', ...Object.keys(themes).map(name => {
-          const b = action(name, () => { edit({ theme: name }); redraw('.swatches [aria-pressed=true]'); }), { bg, accent, second } = palette(name);
-          const chip = element('span', 'chip', element('i'), element('i'));
-          chip.style.background = bg; chip.children[0].style.background = accent; chip.children[1].style.background = second;
-          b.prepend(chip);
+        const look = project.look ?? SIGNATURES[0], sample = (kind, theme) => { const chip = element('span', 'chip', drawnSvg(artItem(kind, { x: 0, y: 0, w: 4.4, h: 1.5 }), { ...project, theme })); chip.style.background = palette(theme).bg; return chip; };
+        const swatches = element('div', 'swatches', ...Object.keys(LOOKS).map(name => {
+          const b = action(name, () => { edit({ theme: name }); redraw('.swatches [aria-pressed=true]'); });
+          b.prepend(sample(look, name));
           b.setAttribute('aria-pressed', String(project.theme === name));
           return b;
         }));
-        panel.append(element('section', 'panel-body', element('h2', '', 'Presentation'), element('div', 'field', 'Color theme', swatches),
-          element('div', 'tips', element('strong', '', 'Editing'), element('ul', '', element('li', '', 'Click anything on the slide to change it.'),
-            element('li', '', 'Drag to move. Pull the corner to resize.'), element('li', '', 'Arrow keys move, Shift and arrow keys resize, Delete removes.')))));
+        // One drawing runs through the whole presentation, so changing it here changes it on every slide.
+        const drawings = element('div', 'swatches drawings', ...SIGNATURES.map(kind => {
+          const b = action(ARTS[kind], () => { edit({ look: kind, slides: project.slides.map(s => ({ ...s, items: s.items.map(x => x.type === 'art' && x.kind === look ? { ...x, kind } : x) })) }); redraw('.drawings [aria-pressed=true]'); });
+          b.prepend(sample(kind, project.theme));
+          b.setAttribute('aria-pressed', String(look === kind));
+          return b;
+        }));
+        panel.append(element('section', 'panel-body', element('div', 'panel-head', element('h2', '', 'Design'), closing()), element('div', 'field', 'Colors', swatches), element('div', 'field', 'Drawing', drawings),
+          element('div', 'tips', element('strong', '', 'Editing'), element('ul', '', element('li', '', 'Click anything on the slide and its tools appear beside it. Click words again to type.'),
+            element('li', '', 'Drag to move. Pull the corner to resize. Click a bar twice to highlight it.'), element('li', '', 'Arrow keys move, Shift and arrow keys resize, Enter types, Delete removes.')))));
+        showSheet(sheet); quick.replaceChildren();
         return;
       }
       const bind = (key, value) => { setItem(it.id, { [key]: value }, key + it.id); paint(); };
@@ -1034,23 +1132,26 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         return row;
       };
       const pickOne = (label, key, options) => select(label, options, it[key], value => bind(key, value));
+      const colorsFor = key => {
+        const colors = palette(project.theme), row = element('div', 'inks', ...Object.entries(COLORS).map(([name, label]) => {
+          const b = named(action('', () => { bind(key, name); keepPlace(inspect); }), label + ' color');
+          b.style.background = colors[name]; b.title = label;
+          b.setAttribute('aria-pressed', String(it[key] === name));
+          return b;
+        }));
+        return row;
+      };
       const controls = [];
       if (it.type === 'text') {
         const size = element('input', 'action');
         size.type = 'number'; size.min = 8; size.max = 200; size.value = it.size;
         size.oninput = () => { if (size.value >= 8 && size.value <= 200) bind('size', Number(size.value)); };
-        const colors = palette(project.theme);
-        const inks = element('div', 'inks', ...Object.entries(COLORS).map(([key, label]) => {
-          const b = named(action('', () => { bind('color', key); [...inks.children].forEach(x => x.setAttribute('aria-pressed', String(x === b))); }), label + ' color');
-          b.style.background = colors[key]; b.title = label;
-          b.setAttribute('aria-pressed', String(it.color === key));
-          return b;
-        }));
+        const inks = colorsFor('color');
         controls.push(typed('Words', 'text', true),
           element('div', 'pair', pickOne('Font', 'font', FONTS.map(f => [f, f])), field('Size', size)),
           element('div', 'row', segment('bold', [[undefined, 'Bold', 'bold']]), segment('italic', [[undefined, 'Italic', 'italic']]),
             segment('align', [['left', 'Align left', 'align-left'], ['center', 'Align center', 'align-center'], ['right', 'Align right', 'align-right']])),
-          element('div', 'pair', element('div', 'field', 'Color', inks), pickOne('Effect', 'effect', Object.entries(EFFECTS))));
+          element('div', 'field', 'Color', inks), pickOne('Effect', 'effect', Object.entries(EFFECTS)));
       } else if (it.type === 'chart' || it.type === 'table') {
         controls.push(select('Table', project.tables.map(t => [t.name, t.name]), it.table, name => {
           const { table: next, label, values } = dataItem(it.type, project.tables.find(t => t.name === name));
@@ -1063,15 +1164,19 @@ export function builder({ element, action, text, toolbar, select, check, card, s
             const box = check(name, checked => {
               const now = item().values.filter(v => source.columns.includes(v)), values = checked ? [...now, name] : now.filter(v => v !== name);
               if (values.length > MAX_SERIES) { box.firstChild.checked = false; return status('A chart stays readable with up to three columns. Add a second chart for more.', true); }
-              bind('values', source.columns.filter(c => values.includes(c)));
+              bind('values', source.columns.filter(c => values.includes(c))); keepPlace(inspect);
             });
             box.firstChild.checked = it.values.includes(name);
             return box;
           });
-          controls.push(pickOne('Chart', 'kind', Object.entries(CHARTS)), pickOne('Labels', 'label', source.columns.map(c => [c, c])),
+          const seen = chartData(project, it);
+          controls.push(select('Chart', Object.entries(CHARTS), it.kind, value => { bind('kind', value); keepPlace(inspect); }), ...(markable(seen) ? [select('Highlight', [['', 'Nothing'], ...marks(seen)], it.mark ?? '', value => { bind('mark', value || undefined); keepPlace(inspect); })] : []), pickOne('Labels', 'label', source.columns.map(c => [c, c])),
             element('fieldset', '', element('legend', '', 'Figures'), ...boxes), typed('Chart title', 'title'),
             iconed(button('Copy chart as a picture', () => { if (!chartData(project, item())) throw new Error('Choose a table and columns first.'); return copy({ 'image/png': chartPicture(item()) }, 'Chart'); }), 'copy'));
         }
+      } else if (it.type === 'art') {
+        controls.push(select('Drawing', Object.entries(ARTS), it.kind, value => { bind('kind', value); keepPlace(inspect); }), element('div', 'field', 'Color', colorsFor('color')));
+        if (it.kind !== 'block') controls.push(element('div', 'field', 'Color behind it', colorsFor('ground')));
       } else {
         controls.push(typed('Description for people who cannot see it', 'alt'));
         if (it.type === 'video') controls.push(text(it.captions ? 'Captions are on when you present.' : 'Add captions for people who cannot hear the video.', 'hint'),
@@ -1105,11 +1210,60 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         };
         return field(label, input);
       };
-      panel.append(element('section', 'panel-body', element('div', 'panel-head', element('h2', '', { text: 'Text', chart: 'Chart', table: 'Data table', image: 'Picture', video: 'Video' }[it.type]),
+      panel.append(element('section', 'panel-body', element('div', 'panel-head', element('h2', '', { text: 'Text', chart: 'Chart', table: 'Data table', image: 'Picture', video: 'Video', art: 'Drawing' }[it.type]),
         element('span', 'icons', iconButton('bring-to-front', 'Bring to front', () => shift(slide().items.length - 1)), iconButton('send-to-back', 'Send to back', () => shift(0)),
-          iconButton('copy', 'Duplicate', () => { const now = item(); add({ ...now, id: newId(), x: now.x + .3, y: now.y + .3 }); }), iconButton('trash-2', 'Delete', remove))), ...controls,
+          iconButton('copy', 'Duplicate', () => { const now = item(); add({ ...now, id: newId(), x: now.x + .3, y: now.y + .3 }); }), iconButton('trash-2', 'Delete', remove), closing())), ...controls,
         element('details', 'tool', element('summary', '', 'Position and size'), element('div', 'pair', measure('Left (in)', 'x'), measure('Top (in)', 'y')),
           element('div', 'pair', measure('Width (in)', 'w'), measure('Height (in)', 'h')))));
+      quickTools(it, bind, colorsFor);
+    }
+
+    const closing = () => { const b = iconButton('x', 'Close', () => { showSheet(false); (stage.querySelector('[aria-pressed=true]') ?? stage).focus({ preventScroll: true }); follow(); }); b.classList.add('close'); return b; };
+    const markable = data => data && !data.bridge && data.series.length === 1 && item().kind !== 'line' && data.labels.length > 1;
+    const marks = data => [...new Set(data.labels)].filter(Boolean).map(x => [x, x]);
+    const SIZES = [8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 44, 50, 60, 72, 88, 100, 120, 150, 175, 200];
+    // The few things people do most with what they chose. Everything else stays in the properties.
+    function quickTools(it, bind, colorsFor) {
+      const tool = (name, label, task) => iconed(button(label, task), name), edge = it.type === 'art' ? 0 : .7;
+      const scaled = by => () => { const now = item(), next = sized(now, now.w * by, now.h * by); setItem(now.id, { ...next, ...placed({ ...now, ...next }, now.x + (now.w - next.w) / 2, now.y + (now.h - next.h) / 2) }, 'scale' + now.id); refresh(); };
+      const spots = ['Top', 'Middle', 'Bottom'].flatMap((row, r) => ['left', 'center', 'right'].map((column, c) => {
+        const at = (size, full, n) => [edge, (full - size) / 2, full - edge - size][n], label = row + ' ' + column;
+        const b = named(action('', () => { const now = item(); setItem(now.id, { x: at(now.w, WIDTH, c), y: at(now.h, HEIGHT, r) }); refresh(); }), label);
+        b.title = label; b.append(element('i'));
+        return b;
+      }));
+      const place = menu('Place', 'move', element('div', 'spots', ...spots), ...(it.type === 'text' ? [] : [tool('scaling', 'Bigger', scaled(1.12)), tool('scaling', 'Smaller', scaled(1 / 1.12))]));
+      const more = tool('sliders-horizontal', 'More', () => { showSheet(true); panel.querySelector('.close').focus(); }), gone = tool('trash-2', 'Delete', remove);
+      more.classList.add('more');
+      const tools = [];
+      if (it.type === 'text') {
+        const sizeTo = up => () => { const now = item(), next = up ? SIZES.find(n => n > now.size) : SIZES.findLast(n => n < now.size); if (next) { fitWords(now, { size: next }, 'size' + now.id); refresh(); } };
+        tools.push(tool('pencil', 'Edit', write), tool('a-arrow-down', 'Smaller', sizeTo(false)), tool('a-arrow-up', 'Larger', sizeTo(true)), menu('Color', 'palette', colorsFor('color')));
+      } else if (it.type === 'chart') {
+        const data = chartData(project, it), says = headlines(data);
+        const choice = (label, on, task) => { const b = button(label, task); b.setAttribute('aria-pressed', String(on)); return b; };
+        if (markable(data)) tools.push(menu('Highlight', 'highlighter', choice('Nothing', data.mark < 0, () => { bind('mark', undefined); refresh(); }), ...marks(data).map(([label]) => choice(label, data.labels[data.mark] === label, () => { if (item().mark !== label) highlight(label); }))));
+        // The sentence goes into the largest text of the slide. Only words that are already there can be replaced, and Undo brings them back.
+        if (says.length) tools.push(menu('Headline', 'lightbulb', text('Worked out from your figures. Choose one for the title.', 'hint'), ...says.map(line => button(line, () => {
+          const title = slide().items.filter(x => x.type === 'text').sort((a, b) => b.size - a.size)[0];
+          if (title) fitWords(title, { text: line }); else setSlide({ items: [...slide().items, textItem('Headline', { text: line })] });
+          refresh();
+        }))));
+        tools.push(menu('Type', 'chart-column', ...Object.entries(CHARTS).map(([kind, label]) => choice(label, it.kind === kind, () => { bind('kind', kind); refresh(); }))));
+      } else if (it.type === 'art') tools.push(menu('Drawing', 'shapes', ...Object.entries(ARTS).map(([kind, label]) => button(label, () => { bind('kind', kind); refresh(); }))), menu('Color', 'palette', colorsFor('color')));
+      quick.replaceChildren(...tools, place, more, gone);
+      showSheet(sheet);
+      // One stop for the Tab key, then the arrow keys, as in other toolbars.
+      const stops = () => [...quick.querySelectorAll(':scope > .action,:scope > .menu > summary')].filter(x => x.offsetWidth);
+      quick.querySelectorAll(':scope > .action,:scope > .menu > summary').forEach((x, i) => { x.tabIndex = i ? -1 : 0; });
+      quick.onkeydown = event => {
+        if (event.key === 'Escape' && !event.target.closest('.menu[open]')) { stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); return; }
+        const list = stops(), at = list.indexOf(event.target), to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1 }[event.key];
+        if (at < 0 || to === undefined) return;
+        event.preventDefault();
+        const next = list[(to + list.length) % list.length];
+        list.forEach(x => { x.tabIndex = x === next ? 0 : -1; }); next.focus();
+      };
     }
 
     project.slides.forEach((_, i) => {
@@ -1129,29 +1283,35 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const earlier = iconButton('chevron-up', 'Move slide earlier', () => reorder(slideAt - 1)), later = iconButton('chevron-down', 'Move slide later', () => reorder(slideAt + 1)),
       gone = iconButton('trash-2', 'Delete slide', () => { edit({ slides: project.slides.filter((_, i) => i !== slideAt) }); slideAt = Math.max(0, slideAt - 1); chosen = null; focusSlide(); });
     earlier.disabled = slideAt === 0; later.disabled = slideAt === project.slides.length - 1; gone.disabled = project.slides.length === 1;
-    const layouts = Object.entries(LAYOUTS).filter(([, make]) => make(table())).map(([name, make]) => {
-      const b = button(name, () => insert({ notes: '', items: make(table()) }));
-      const shot = element('span', 'thumb', drawSlide({ items: make(table()) }));
-      shot.inert = true; shot.setAttribute('aria-hidden', 'true');
-      b.prepend(shot);
+    const shot = (label, items, task, deck) => {
+      const b = button(label, task), view = element('span', 'thumb', drawSlide({ items }, false, deck));
+      view.inert = true; view.setAttribute('aria-hidden', 'true');
+      b.prepend(view);
       return b;
-    });
-    const example = membership({ opening: 90, baptism: 14, in: 8, out: 5, dropped: 9 }), from = makeTable('Membership change', example.grid);
-    const change = button('Membership change', () => membershipForm()), shot = element('span', 'thumb', drawSlide({ items: membershipItems(from, example, '') }, false, { ...project, tables: [from] }));
-    shot.inert = true; shot.setAttribute('aria-hidden', 'true'); change.prepend(shot); layouts.push(change);
+    };
+    const layouts = () => {
+      const example = membership({ opening: 90, baptism: 14, in: 8, out: 5, dropped: 9 }), from = makeTable('Membership change', example.grid);
+      return [...Object.entries(LAYOUTS).map(([name, make]) => [name, make(table(), project.look)]).filter(([, items]) => items).map(([name, items]) => shot(name, items, () => insert({ notes: '', items }))),
+        shot('Membership change', membershipItems(from, example, ''), () => membershipForm(), { ...project, tables: [from] })];
+    };
+    const others = () => {
+      const found = arrangements(project, slide());
+      return [text(found.length ? 'The same words and figures in other places. Undo brings this one back.' : 'Add some words first. A slide can then hold up to three charts, tables or pictures.', 'hint'),
+        ...found.map(({ name, items }) => shot(name, items, () => { setSlide({ items }); chosen = null; redraw('.stage'); }))];
+    };
     const styles = Object.keys(TEXT_STYLES).map(name => {
       const b = button(name, () => add(textItem(name, { x: 1 + slide().items.length % 5 * .3, y: 1 + slide().items.length % 5 * .5 })));
       b.classList.add('style-' + name.toLowerCase().replace(' ', '-'));
       return b;
     });
-    const newSlide = menu('New slide', 'plus', ...layouts), addPicture = pickFile('Picture', 'image/png,image/jpeg,image/gif,image/webp', async file => addMedia(await readImage(file), 'image')),
+    const newSlide = lateMenu('New slide', 'plus', layouts), arrange = lateMenu('Try a layout', 'layout-template', others), addPicture = pickFile('Picture', 'image/png,image/jpeg,image/gif,image/webp', async file => addMedia(await readImage(file), 'image')),
       addVideo = pickFile('Video', 'video/mp4', async file => {
         status('Reading video…');
         const { media, playable } = await readVideo(file);
         addMedia(media, 'video');
         status(playable ? '' : 'Video added, but this browser cannot show a preview. For the widest support, save it as MP4 with H.264 video.');
       });
-    newSlide.classList.add('layouts'); iconed(addPicture.lastChild, 'image'); iconed(addVideo.lastChild, 'video');
+    newSlide.classList.add('layouts'); arrange.classList.add('layouts'); iconed(addPicture.lastChild, 'image'); iconed(addVideo.lastChild, 'video');
     const notes = element('textarea', 'speaker');
     notes.rows = 2; notes.maxLength = 5000; notes.value = slide().notes; notes.placeholder = 'What you want to say. Only you see this; it goes into PowerPoint notes.';
     notes.oninput = () => { setSlide({ notes: notes.value }, 'notes' + slideAt); changed(); };
@@ -1162,13 +1322,26 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         if (next >= 0) { slideAt = next; chosen = null; }
         focusSlide();
       }))] : [];
+    const design = iconed(button('Design', () => { chosen = null; inspect(); paint(); showSheet(true); panel.querySelector('.close').focus(); }), 'palette');
+    design.classList.add('more');
+    const drawings = menu('Drawing', 'shapes', ...Object.entries(ARTS).map(([kind, label]) => button(label, () => {
+      const place = { cord: { x: 0, y: 6.1, w: WIDTH, h: 1.4 }, weave: { x: 9, y: 0, w: WIDTH - 9, h: HEIGHT }, gathering: { x: 0, y: 5.2, w: WIDTH, h: 2.3 }, block: { x: 0, y: 5, w: WIDTH, h: 2.5 } }[kind];
+      if (slide().items.length >= MAX_ITEMS) throw new Error('A slide can hold up to ' + MAX_ITEMS + ' things. Use another slide.');
+      const next = artItem(kind, place);
+      // A new drawing goes behind the words.
+      setSlide({ items: [next, ...slide().items] }); chosen = next.id; redraw('.stage [aria-pressed=true]');
+    })));
+    panel.onkeydown = event => { if (event.key === 'Escape' && sheet && !event.target.closest('.menu[open]')) panel.querySelector('.close').click(); };
     inspect(); paint();
+    // The tools find their place once the page is laid out, and again when its size changes.
+    new ResizeObserver(follow).observe(stage);
+    requestAnimationFrame(() => { if (typeNow) { typeNow = false; write(); } });
     // Keep the open slide in view in a long deck without moving the page.
     requestAnimationFrame(() => { const now = film.children[slideAt]; if (now) film.scrollTo({ top: now.offsetTop - film.clientHeight / 2 + now.offsetHeight / 2, left: now.offsetLeft - film.clientWidth / 2 + now.offsetWidth / 2 }); });
     return [element('div', 'builder', element('section', 'strip-side', newSlide, film,
       element('div', 'icons', earlier, later, iconButton('copy', 'Duplicate slide', () => insert({ ...slide(), items: slide().items.map(x => ({ ...x, id: newId() })) })), gone)),
     element('section', 'canvas-side', element('div', 'insert-bar', menu('Text', 'type', ...styles), addPicture, addVideo,
-      iconed(button('Chart', () => needTable('chart')), 'chart-column'), iconed(button('Table', () => needTable('table')), 'table')), ...review, stage, field('Presenter notes', notes)), panel)];
+      iconed(button('Chart', () => needTable('chart')), 'chart-column'), iconed(button('Table', () => needTable('table')), 'table'), drawings, arrange, design), ...review, element('div', 'stage-wrap', stage, quick), field('Presenter notes', notes)), panel)];
   }
 
   function exportStep() {

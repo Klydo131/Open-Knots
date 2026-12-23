@@ -1,17 +1,18 @@
 import { cut, makeTable, uniqueName } from './table.mjs';
 import { themes } from './slides.mjs';
+import { ARTS, SIGNATURES, artPaths, peopleParts } from './art.mjs';
 
 // The Builder's project: tables, slides and media. Slide positions are inches on a 13.333 x 7.5 slide.
 export const WIDTH = 13.333, HEIGHT = 7.5;
 export const FORMAT = 'open-knots-presentation';
 export const MAX_IMAGE = 15e6, MAX_VIDEO = 80e6, MAX_MEDIA = 120e6, MAX_PROJECT = 180e6;
 export const MAX_CAPTIONS = 300000;
-export const CHART_ROWS = 40, SLIDE_ROWS = 12, MAX_SERIES = 3, MAX_ITEMS = 100;
+export const CHART_ROWS = 40, SLIDE_ROWS = 12, PEOPLE_ROWS = 12, MAX_SERIES = 3, MAX_ITEMS = 100;
 // Arial and Times New Roman have same-width stand-ins on Linux, so lines break in the same places.
 export const FONTS = ['Arial', 'Times New Roman'];
 export const EFFECTS = { none: 'Plain', glow: 'Glow', outline: 'Outline', box: 'Filled box' };
-export const CHARTS = { column: 'Columns', bar: 'Bars', line: 'Line', bridge: 'Start to end' };
-export const COLORS = { ink: 'Main', accent: 'Accent', second: 'Second' };
+export const CHARTS = { column: 'Columns', bar: 'Bars', line: 'Line', bridge: 'Start to end', people: 'Dots to count' };
+export const COLORS = { ink: 'Main', accent: 'Accent', second: 'Second', bg: 'Background' };
 export const TEXT_STYLES = {
   Headline: { text: 'Your headline', size: 40, bold: true, w: 11.9, h: 1 },
   'Big number': { text: '243', size: 115, bold: true, color: 'accent', effect: 'glow', w: 6, h: 2 },
@@ -20,11 +21,24 @@ export const TEXT_STYLES = {
   Label: { text: 'LABEL', size: 16, bold: true, color: 'accent', effect: 'box', w: 2.4, h: .5, align: 'center' },
 };
 
+// Background, accent, second, main. The first four belong to the Builder, the others are shared with Studio.
+export const LOOKS = {
+  Palm: ['#0b3d2e', '#ffc53d', '#ff8a5c', '#f5faf3'], Marigold: ['#f9b91f', '#8a1230', '#174a8c', '#1d1710'],
+  Lagoon: ['#dcefee', '#b3261e', '#0b6470', '#0c2a30'], Dawn: ['#5b1a4a', '#ffb59e', '#ffd447', '#fff6f1'],
+  ...Object.fromEntries(Object.entries(themes).map(([name, [bg, , ...rest]]) => [name, [bg, ...rest]])),
+};
 // Chart colours checked for colour blindness and contrast against each background.
+const SERIES = { Palm: ['#4293f0', '#f26c0d', '#b385e0'], Marigold: ['#1059c6', '#a51f12', '#812bab'], Lagoon: ['#1f6fd0', '#c8451b', '#0a8f6a'],
+  Dawn: ['#3193c4', '#d6785c', '#2bab8b'], Paper: ['#257de0', '#f47230', '#00b894'] };
 export function palette(theme) {
-  const [bg, , accent, second, ink] = themes[theme];
-  return { bg, ink, accent, second, series: theme === 'Paper' ? ['#257de0', '#f47230', '#00b894'] : ['#338ced', '#e76624', '#00a888'] };
+  const [bg, accent, second, ink] = LOOKS[theme], part = (color, i) => parseInt(color.slice(i, i + 2), 16);
+  // Bars around a highlighted one stand back, between the background and the main color.
+  const mute = '#' + [1, 3, 5].map(i => Math.round(part(bg, i) * .58 + part(ink, i) * .42).toString(16).padStart(2, '0')).join('');
+  return { bg, ink, accent, second, mute, series: SERIES[theme] ?? ['#338ced', '#e76624', '#00a888'] };
 }
+
+// Words in a filled box take the color of the slide, unless the box already has it.
+export const onBox = (colors, item) => item.color === 'bg' ? colors.ink : colors.bg;
 
 let last = 0;
 export const newId = () => 'i' + (++last).toString(36) + Math.random().toString(36).slice(2, 7);
@@ -32,34 +46,12 @@ export function textItem(style, place = {}) {
   return { id: newId(), type: 'text', x: .7, y: .6, font: 'Arial', color: 'ink', effect: 'none', align: 'left',
     bold: false, italic: false, ...TEXT_STYLES[style], ...place };
 }
+export const artItem = (kind, place, color = 'accent', ground = 'bg') => ({ id: newId(), type: 'art', kind, color, ground, ...place });
 export function dataItem(type, table, place = {}) {
   const numeric = table.columns.filter((_, i) => table.rows.some(row => typeof row[i] === 'number'));
   const label = table.columns.find(name => !numeric.includes(name)) ?? table.columns[0];
   const base = { id: newId(), type, table: table.name, x: .7, y: 1.8, w: 11.9, h: 4.9, ...place };
   return type === 'chart' ? { ...base, kind: 'column', title: '', label, values: numeric.filter(name => name !== label).slice(0, 1), ...place } : base;
-}
-
-// Starting points for a new slide. A layout that needs figures is offered only when there is a table.
-export const LAYOUTS = {
-  Title: () => [textItem('Headline', { text: 'Presentation title', size: 60, y: 2.5, h: 1.3 }), textItem('Body', { text: 'Church, date or speaker', y: 4, w: 11.9, h: .8, color: 'accent' })],
-  Statement: () => [textItem('Headline', { text: 'One clear idea your audience should remember.', size: 54, y: 2.2, h: 3, align: 'center' })],
-  'Big number': () => [textItem('Label', { text: 'WHAT WE COUNTED', y: 1.5, w: 3.4 }), textItem('Big number', { text: '000', y: 2.2, w: 11.9 }), textItem('Body', { text: 'Say in one line what this number means.', y: 4.7, w: 11.9, h: 1, size: 28 })],
-  Quote: () => [textItem('Quote', { text: '“Add a quotation here.”', x: 1.6, y: 2.3, w: 10.1, h: 2.2, size: 44, align: 'center' }), textItem('Body', { text: 'Name of the speaker', x: 1.6, y: 5, w: 10.1, h: .6, align: 'center', color: 'accent' })],
-  Chart: table => table && [textItem('Headline', { text: 'What the chart shows' }), dataItem('chart', table)],
-  'Words and chart': table => table && [textItem('Headline', { text: 'What changed' }), textItem('Body', { text: 'Explain the change in one or two sentences.', y: 2.2, w: 4.2, h: 3.5, size: 24 }), dataItem('chart', table, { x: 5.4, w: 7.2 })],
-  Blank: () => [],
-};
-
-export function sampleProject() {
-  const table = makeTable('Sample attendance', [['Church', 'Sabbath School', 'Worship service'],
-    ['Hope', 64, 118], ['Grace', 41, 86], ['Riverside', 77, 143], ['Hillview', 35, 62]]);
-  return { title: 'Sample presentation', theme: 'Aurora', tables: [table], media: {}, slides: [
-    { notes: '', items: [textItem('Label', { text: 'FICTIONAL DATA', y: 1.8 }),
-      textItem('Headline', { text: 'A story worth sharing', size: 60, y: 2.6, h: 1.3, effect: 'glow' }),
-      textItem('Body', { text: 'Replace this sample with your own words, pictures and figures.', y: 4.2, w: 10, h: 1 })] },
-    { notes: '', items: [textItem('Headline', { text: 'Riverside welcomes the most people' }),
-      { ...dataItem('chart', table), values: ['Sabbath School', 'Worship service'] }] },
-  ] };
 }
 
 // Membership lines in the order the Church reports them. Losses are typed as plain numbers and stored below zero.
@@ -128,7 +120,7 @@ export function bridge(values) {
 export function chartData(project, item) {
   const table = project.tables.find(t => t.name === item.table);
   const label = table?.columns.indexOf(item.label) ?? -1;
-  const picked = (item.values ?? []).filter(name => table?.columns.includes(name)).slice(0, item.kind === 'bridge' ? 1 : MAX_SERIES);
+  const picked = (item.values ?? []).filter(name => table?.columns.includes(name)).slice(0, ['bridge', 'people'].includes(item.kind) ? 1 : MAX_SERIES);
   if (label < 0 || !picked.length || !table.rows.length) return null;
   const rows = table.rows.slice(0, CHART_ROWS);
   const more = table.rows.length > rows.length ? ' (first ' + rows.length + ' of ' + table.rows.length + ' rows)' : '';
@@ -138,7 +130,10 @@ export function chartData(project, item) {
   });
   const steps = item.kind === 'bridge' ? bridge(series[0].values) : undefined;
   if (steps === null || (steps && more)) return null;
-  return { table, labelAt: label, labels: rows.map(row => String(row[label] ?? '')), series, ...(steps && { bridge: steps }),
+  if (item.kind === 'people' && (table.rows.length > PEOPLE_ROWS || series[0].values.some(v => v !== null && (v < 0 || !Number.isInteger(v))))) return null;
+  // One row can be brought forward. A line or several columns have no single thing to bring forward.
+  const labels = rows.map(row => String(row[label] ?? '')), mark = item.mark && series.length === 1 && ['column', 'bar', 'people'].includes(item.kind) ? labels.indexOf(item.mark) : -1;
+  return { table, labelAt: label, labels, mark, series, ...(steps && { bridge: steps }),
     title: (item.title || picked.join(' and ')) + more + (steps?.floor ? ' (scale starts at ' + show(steps.floor) + ')' : '') +
       (steps?.gap ? ' (last figure is off by ' + show(Math.abs(steps.gap)) + ')' : '') };
 }
@@ -150,13 +145,29 @@ export function slideTable(project, item) {
   if (table.rows.length > rows.length) rows.push(table.columns.map((_, i) => i ? '' : '+ ' + (table.rows.length - rows.length) + ' more rows'));
   return { columns: table.columns, rows, right: table.columns.map((_, i) => table.rows.some(row => typeof row[i] === 'number')) };
 }
+// What a drawing consists of, in inches from its own corner: shapes with a color, and words. The screen, PowerPoint and Excel all draw this list.
+export function drawing(project, item) {
+  const colors = palette(project.theme);
+  if (item.type === 'art') return { paths: artPaths(item).map(p => ({ ...p, color: colors[p.color] })), texts: [] };
+  const data = chartData(project, item), { rows, name, band, size, each, foot } = peopleParts(data, item.w, item.h), middle = r => r.y + band / 2 - size / 120;
+  const paths = [], texts = [{ text: data.title, x: 0, y: .04, w: item.w, size: 18, bold: true, align: 'center' }];
+  rows.forEach((r, i) => {
+    const on = i === data.mark;
+    if (r.d.length) paths.push({ color: data.mark < 0 || on ? colors.accent : colors.mute, d: r.d });
+    texts.push({ text: cut(r.label, Math.max(3, Math.floor(name * 72 / size / .56))), x: 0, y: middle(r), w: name, size, bold: on, align: 'left' },
+      { text: r.value === null ? 'no figure' : show(r.value), x: r.end, y: middle(r), w: size * .055, size, bold: on, align: 'left' });
+  });
+  texts.push({ text: 'Each dot stands for ' + show(each), x: 0, y: foot + .1, w: item.w, size: 12, bold: false, align: 'left' });
+  return { paths, texts };
+}
 export function describe(project, item) {
   if (item.type === 'text') return item.text;
   if (item.type === 'chart') {
     const data = chartData(project, item);
     return data ? data.title + '. ' + data.labels.map((label, i) => label + ': ' +
-      data.series.map(s => (data.series.length > 1 ? s.name + ' ' : '') + (s.values[i] ?? 'no figure')).join(', ')).join('; ') : 'Chart without data';
+      data.series.map(s => (data.series.length > 1 ? s.name + ' ' : '') + (s.values[i] ?? 'no figure')).join(', ')).join('; ') + (data.mark < 0 ? '' : '. Highlighted: ' + data.labels[data.mark]) : 'Chart without data';
   }
+  if (item.type === 'art') return ARTS[item.kind];
   if (item.type === 'table') return 'Table: ' + item.table;
   return item.alt || (item.type === 'video' ? 'Video' : 'Picture');
 }
@@ -211,7 +222,7 @@ export function openProject(input) {
   let data;
   try { data = JSON.parse(input); } catch { bad(); }
   if (data?.format !== FORMAT || data.version !== 1 || !Array.isArray(data.tables) || !Array.isArray(data.slides) ||
-      !data.slides.length || data.slides.length > 200 || data.tables.length > 50 || typeof data.theme !== 'string' || !Object.hasOwn(themes, data.theme)) bad();
+      !data.slides.length || data.slides.length > 200 || data.tables.length > 50 || typeof data.theme !== 'string' || !Object.hasOwn(LOOKS, data.theme)) bad();
   const text = (value, max = 5000) => typeof value === 'string' ? cut(value, max) : '';
   const pick = (value, options, fallback) => Object.hasOwn(options, value) ? value : fallback;
   const size = (value, low, high) => Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : bad();
@@ -237,13 +248,14 @@ export function openProject(input) {
         italic: item.italic === true, font: FONTS.includes(item.font) ? item.font : FONTS[0], color: pick(item.color, COLORS, 'ink'),
         effect: pick(item.effect, EFFECTS, 'none'), align: ['left', 'center', 'right'].includes(item.align) ? item.align : 'left' };
       if (item.type === 'chart') return { ...base, table: text(item.table), kind: pick(item.kind, CHARTS, 'column'), title: text(item.title, 200),
-        label: text(item.label), values: Array.isArray(item.values) ? item.values.slice(0, MAX_SERIES).map(v => text(v)) : [] };
+        label: text(item.label), ...(item.mark && { mark: text(item.mark) }), values: Array.isArray(item.values) ? item.values.slice(0, MAX_SERIES).map(v => text(v)) : [] };
       if (item.type === 'table') return { ...base, table: text(item.table) };
+      if (item.type === 'art' && Object.hasOwn(ARTS, item.kind)) return { ...base, kind: item.kind, color: pick(item.color, COLORS, 'accent'), ground: pick(item.ground, COLORS, 'bg') };
       if ((item.type === 'image' || item.type === 'video') && Object.hasOwn(media, item.media) &&
           media[item.media].type.startsWith(item.type)) return { ...base, media: item.media, alt: text(item.alt, 500),
         ...(typeof item.captions === 'string' && item.captions.startsWith('WEBVTT') && { captions: item.captions.slice(0, MAX_CAPTIONS) }) };
       return bad();
     }) };
   });
-  return { title: text(data.title, 80), theme: data.theme, tables, slides, media };
+  return { title: text(data.title, 80), theme: data.theme, look: SIGNATURES.includes(data.look) ? data.look : SIGNATURES[0], tables, slides, media };
 }

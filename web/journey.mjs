@@ -1,3 +1,4 @@
+import { calm } from './comfort.mjs';
 import {METRICS} from './model.mjs';
 import {monthlyStory} from './slides.mjs';
 import {previous,keyAction,stepIndex} from './story.mjs';
@@ -162,7 +163,7 @@ export function launch(s,cfg){
  nav.setAttribute('aria-label','Story controls');
  live.setAttribute('aria-live','polite');
  canvas.setAttribute('role','img');
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const reduced={get matches(){return calm();}};
  let step=0,focus=-1,raf,draw,auto=false,timeout,quiet=!cfg.motion||reduced.matches;
  function button(parent,label,handler){
    const b=el('button',label);b.onclick=handler;parent.append(b);return b;

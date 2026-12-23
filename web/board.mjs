@@ -1,9 +1,9 @@
 // The Union board: reads a folder of reports, shows the history of a union, and plays it on a big screen.
 // The folder is only read. Nothing is copied into the browser except which folder it was.
-import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, movesOf, changesBetween, periods, periodName, shift, span,
-  stepsIn, topOrgs, parentOf, hasMembers, measuresOf, correctionsOf, say, historyTable, membersTable, sampleFiles, latestChange, gapsIn, changeTable, recordsOf, recordsTable, tileMeasures, totalsTable } from './history.mjs';
+import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, movesOf, changesBetween, periods, periodName, span,
+  stepsIn, topOrgs, parentOf, hasMembers, measuresOf, correctionsOf, say, historyTable, membersTable, sampleFiles, latestChange, gapsIn, changeTable, recordsOf, recordsTable, tileMeasures, totalsTable, DAY_TEMPLATE, STANDARD, RULES, PROGRAMS, templateBook, earlier as sooner, latestFor, reaches, shortName, startsYear, stepOf } from './history.mjs';
 import { parseDelimited, toCsv } from './table.mjs';
-import { readWorkbook } from './office.mjs';
+import { makeWorkbook, readWorkbook } from './office.mjs';
 import { readKey, writeKey } from './store.mjs';
 import { calm, svg, makeWorld, shownValue } from './world.mjs';
 import { keepPlace, takeTables } from './builder.mjs';
@@ -115,12 +115,21 @@ function settle() {
   if (!steps.includes(at.step)) at.step = steps.includes('quarter') ? 'quarter' : steps[0];
   const measures = measuresOf(history, at.org);
   if (!measures.includes(at.measure)) at.measure = measures.includes('baptism') ? 'baptism' : measures[0];
+  // A measure that nobody counts every week is shown by the shortest time that it is counted for.
+  if (!reaches(history, at.measure, at.step)) at.step = steps.findLast(name => reaches(history, at.measure, name));
   at.shown = at.shown.filter(m => measures.includes(m));
   if (!at.shown.length) at.shown = ['membership', 'baptism', 'profession_of_faith'].filter(m => measures.includes(m));
   if (!at.shown.length) at.shown = measures.slice(0, 3);
   const last = newest();
   if (wasLast || !periods(history, at.step).includes(at.period)) at.period = last;
   at.last = last;
+}
+const STEP_NAMES = { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter', year: 'Year' }, WINDOW = { day: 35, week: 26 };
+// Another measure or another length of time. When the two do not go together, the other one follows.
+function showMeasure(m) { at.measure = m; if (!reaches(history, m, at.step)) at.period = ''; settle(); }
+function showStep(name) {
+  if (!reaches(history, at.measure, name)) at.measure = measuresOf(history, at.org, name)[0] ?? Object.keys(history.measures).find(m => reaches(history, m, name));
+  at.step = name; at.period = ''; settle();
 }
 const lastPeriod = () => { const step = stepsIn(history)[0]; return periods(history, step).at(-1); };
 
@@ -160,7 +169,8 @@ const remember = () => writeKey('board', source?.kind === 'folder' ? { handle: s
 function begin(next) { typing = ''; stale = false; files.clear(); history = null; news = []; fresh = new Set(); at = { org: '', measure: '', step: '', period: '', shown: [] }; own = []; source = next; }
 
 function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
-  const all = periods(history, at.step), level = history.measures[at.measure].kind === 'level';
+  const list = periods(history, at.step), most = WINDOW[at.step] ?? list.length, from = Math.max(0, list.length - most * (Math.floor((list.length - 1 - Math.max(0, list.indexOf(at.period))) / most) + 1)), all = list.slice(from, from + most), level = history.measures[at.measure].kind === 'level';
+  upto -= from;
   const points = all.map((p, i) => { const x = shown(history, at.org, at.measure, p); return { p, i, hidden: x?.hidden, before: members(history, at.org, p).before && x?.basis !== 'reported', full: x?.complete, value: x?.value ?? null }; });
   const values = points.map(x => x.value).filter(v => v !== null), high = Math.max(1, ...values), low = level && values.length ? Math.min(...values) : Math.min(0, ...values);
   const rough = ((high - (level ? low : Math.min(0, low))) || high) / 4, unit = 10 ** Math.floor(Math.log10(rough)), tick = Math.max([1, 2, 2.5, 5, 10].find(n => n * unit >= rough) * unit, high >= 4 || Object.hasOwn(MEASURES, at.measure) ? 1 : 0);
@@ -170,8 +180,8 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
   const node = svg('svg', { viewBox: '0 0 ' + width + ' ' + height, class: 'trend', role: 'img' });
   for (let v = floor; v <= roof + tick / 2; v += tick) node.append(svg('line', { class: 'grid', x1: left, x2: width - right, y1: y(v), y2: y(v) }), svg('text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end' }, say(Math.round(v * 1e6) / 1e6)));
   // Each label needs room, and a year is easier to scan than every quarter.
-  const every = [1, 2, 4, 8, 12, 24, 48].find(n => n * slot >= 58) ?? 96, first = Math.max(0, all.findIndex(p => span(p)[0] % 12 === 0)), months = STEPS[at.step];
-  all.forEach((p, i) => { if ((i - first) % every === 0) node.append(svg('text', { x: x(i), y: height - 8, 'text-anchor': 'middle' }, every * months % 12 ? periodName(p) : p.slice(0, 4))); });
+  const every = [1, 2, 4, 8, 12, 24, 48].find(n => n * slot >= 58) ?? 96, first = Math.max(0, all.findIndex(startsYear)), whole = every * STEPS[at.step] % 12 === 0;
+  all.forEach((p, i) => { if ((i - first) % every === 0) node.append(svg('text', { x: x(i), y: height - 8, 'text-anchor': 'middle' }, whole ? p.slice(0, 4) : shortName(p))); });
   let labeled = -Infinity;
   for (const { period, text } of movesOf(history, at.org)) {
     const i = all.findLastIndex(p => span(p)[0] <= span(period)[0]);
@@ -192,7 +202,9 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
       : svg('rect', { class: kind, x: x(point.i) - wide / 2, y: Math.min(y(point.value), base), width: wide, height: Math.max(1, Math.abs(base - y(point.value))), rx: Math.min(3, wide / 4) }));
   }
   const now = drawn.find(point => point.p === at.period && point.value !== null);
-  if (now) node.append(svg('text', { class: 'now-label', x: Math.min(width - right - 26, Math.max(left + 26, x(now.i))), y: y(now.value) - 11, 'text-anchor': 'middle' }, say(now.value)));
+  // Under the point when the line comes from above, so the number does not cover it.
+  const under = now && level && drawn.at(-1) === now && drawn.at(-2)?.value > now.value && y(now.value) + 24 < height - bottom;
+  if (now) node.append(svg('text', { class: 'now-label', x: Math.min(width - right - 26, Math.max(left + 26, x(now.i))), y: y(now.value) + (under ? 22 : -11), 'text-anchor': 'middle' }, say(now.value)));
   // The whole height of a slot answers the pointer, because a thin column is hard to hit.
   for (const point of drawn) {
     const hit = svg('rect', { class: 'hit', x: x(point.i) - slot / 2, y: top, width: slot, height: height - top - bottom });
@@ -208,10 +220,10 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
   return { node, floor: level && floor > 0 ? floor : 0, before: points.some(point => point.before && point.value !== null), partly: points.some(point => point.value !== null && !point.full), hidden: points.some(point => point.hidden) };
 }
 
-// The last three years of one figure, small. A missing or hidden count leaves a gap.
-function spark(measure, list) {
-  const w = 160, h = 34, some = list.slice(0, list.indexOf(at.period) + 1).slice(-Math.ceil(36 / STEPS[at.step])).map(p => shown(history, at.org, measure, p)), values = some.map(x => x?.value ?? null), known = values.filter(v => v !== null), node = svg('svg', { viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-  if (known.length < 2) return node;
+// The last three years of one figure, or the last weeks, small. A missing or hidden count leaves a gap.
+function spark(measure, period) {
+  const w = 160, h = 34, step = stepOf(period), list = periods(history, step), some = list.slice(0, list.indexOf(period) + 1).slice(-({ day: 28, week: 26 }[step] ?? 36 / STEPS[step])).map(p => shown(history, at.org, measure, p)), values = some.map(x => x?.value ?? null), known = values.filter(v => v !== null), node = svg('svg', { viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  if (known.length < 3) return node;
   const flow = history.measures[measure].kind === 'flow', high = Math.max(...known), low = flow ? Math.min(0, ...known) : Math.min(...known), slot = w / some.length, y = v => 4 + (h - 8) * (high === low ? .5 : (high - v) / (high - low));
   let path = '', open = false;
   values.forEach((v, i) => {
@@ -243,7 +255,7 @@ function picture(period = at.period) {
   const was = at.period;
   at.period = period;
   const view = breakdown(history, at.org, at.measure, period), states = new Map(reporting(history, at.org, period, at.measure).map(x => [x.id, x.state])), now = Date.now() < freshUntil;
-  const rows = view.rows.map(row => ({ ...row, state: states.get(row.id), opens: hasMembers(history, row.id) && measuresOf(history, row.id).length > 0, fresh: now && [...fresh].some(key => { const [org, measure, when] = key.split('|'); return measure === at.measure && covers(period, when) && within(org, row.id); }), compare: row.value === null ? '' : comparison(history, row.id, at.measure, period) }));
+  const rows = view.rows.map(row => ({ ...row, state: states.get(row.id), opens: measuresOf(history, row.id).length > 0, fresh: now && [...fresh].some(key => { const [org, measure, when] = key.split('|'); return measure === at.measure && covers(period, when) && within(org, row.id); }), compare: row.value === null ? '' : comparison(history, row.id, at.measure, period) }));
   const known = facts(), list = periods(history, at.step), upto = list.slice(0, Math.max(list.indexOf(at.last), list.indexOf(period)) + 1), kind = joining(at.measure) ? 'gathering' : 'ribbons', series = bandsOf(history, at.org, at.measure, upto, MOST()), moves = movesOf(history, at.org);
   if (kind === 'gathering' && series.bands.at(-1)?.color < 0) known.notes.push('The ' + (series.bands.length - 1) + ' largest are drawn, ' + series.bands.at(-1).name + ' are not');
   const result = { ...known, kind, series, rows, list: upto, index: upto.indexOf(period), key: [at.org, at.measure, at.step].join('|'), flow: history.measures[at.measure].kind === 'flow',
@@ -256,7 +268,8 @@ function picture(period = at.period) {
 
 // The membership from one count to the next, up to the chosen period.
 function crossing() {
-  const list = periods(history, at.step), change = measuresOf(history, at.org).includes('membership') ? latestChange(history, at.org, list.slice(0, list.indexOf(at.period) + 1)) : null;
+  // Members may be counted by quarter while the page shows weeks.
+  const name = reaches(history, 'membership', at.step) ? at.step : stepsIn(history).findLast(s => reaches(history, 'membership', s)), list = name ? periods(history, name) : [], change = measuresOf(history, at.org).includes('membership') ? latestChange(history, at.org, list.filter(p => span(p)[0] <= span(at.period)[0])) : null;
   if (!change) return null;
   const { added, subtracted, net, opening, closing, start, from, to, absent, full, secret, gap, draft } = change, sure = side => side.every(x => x.full && x.value !== null);
   const joined = added.filter(x => joining(x.measure) && x.measure !== 'transfer_in'), lost = subtracted.filter(x => ['dropped', 'missing'].includes(x.measure)), many = joined.reduce((sum, x) => sum + x.value, 0);
@@ -265,6 +278,35 @@ function crossing() {
     compare: 'From ' + say(opening) + ' to ' + say(closing) + ' members',
     lost: lost.length === 2 && sure(lost) && joined.length && sure(joined) && many >= 100 ? Math.round((lost[0].value + lost[1].value) / many * 100) : null,
     notes: [draft && 'Includes draft figures', !full && 'Not every report is in, so the difference is not worked out', secret && 'Some counts are hidden, so the difference is not worked out', absent.length && 'Nobody reported: ' + absent.join(', '), gap && say(Math.abs(gap)) + (gap > 0 ? ' more' : ' fewer') + ' members than the reports explain'].filter(Boolean) };
+}
+
+const tipOn = (element, hover) => (event, lines) => { hover.hidden = !lines; if (!lines) return; hover.replaceChildren(...lines.filter(Boolean).map((line, i) => element(i === 1 ? 'strong' : 'span', '', line))); hover.style.left = Math.min(innerWidth - hover.offsetWidth - 8, event.clientX + 14) + 'px'; hover.style.top = Math.max(8, event.clientY - hover.offsetHeight - 12) + 'px'; };
+// Key figures as buttons. A figure that is counted less often than the chosen time stands there with its own date.
+function tilesOf({ element, action }, redraw, most) {
+  const h = history, list = periods(h, at.step);
+  return tileMeasures(measuresOf(h, at.org), at.measure, most).map(m => {
+    const value = element('strong'), about = element('small'), line = element('span', 'board-spark'), node = action('', () => { showMeasure(m); redraw(); });
+    node.className = 'board-tile'; node.dataset.key = 'm ' + m; node.setAttribute('aria-pressed', String(m === at.measure));
+    node.replaceChildren(element('span', '', h.measures[m].label), value, about, line);
+    return { node, draw() {
+      // While reports are missing, the last full figure stands beside the new one.
+      const now = shown(h, at.org, m, at.period), x = now ?? latestFor(h, at.org, m, at.period), before = now && !now.complete && list.slice(0, list.indexOf(at.period)).findLast(p => { const y = shown(h, at.org, m, p); return y?.complete && !y.hidden; });
+      value.textContent = !x ? 'No report' : x.hidden ? 'Hidden' : say(x.value); value.className = x && !x.hidden ? '' : 'none';
+      about.textContent = (now ? comparison(h, at.org, m, at.period) : x && 'Newest: ' + periodName(x.period) + (x.complete ? '' : ', not all in yet')) || (before ? 'Not all in yet. ' + periodName(before) + ': ' + say(shown(h, at.org, m, before).value) : '\u00a0');
+      line.replaceChildren(...(x ? [spark(m, now ? at.period : x.period)] : []));
+    } };
+  });
+}
+// Day, week, month, quarter and year always stand there. The ones nobody has reported yet cannot be pressed.
+function stepsRow({ element, action }, redraw) {
+  const there = stepsIn(history), row = element('div', 'board-steps-row', ...Object.entries(STEP_NAMES).map(([name, label]) => {
+    const node = action(label, () => { showStep(name); redraw(); });
+    node.dataset.key = 's ' + name; node.setAttribute('aria-pressed', String(name === at.step));
+    if (!there.includes(name)) { node.disabled = true; node.title = 'No report has figures by ' + name + ' yet'; }
+    return node;
+  }));
+  row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Show by');
+  return row;
 }
 
 export function board(ui) {
@@ -348,7 +390,7 @@ export function board(ui) {
     box.classList.add('board-locked');
     return [box];
   };
-  const template = () => download('union-history-template.csv', new Blob([toCsv(TEMPLATE)], { type: 'text/csv;charset=utf-8' }));
+  const template = async table => download('Open-Knots-template-by-' + (table === TEMPLATE ? 'quarter' : 'date') + '.xlsx', await makeWorkbook(templateBook(table)));
   const choose = [
     ...(folderSupported() ? [button('Connect a folder', connect, true)] : []),
     button('Open files', () => input.click(), !folderSupported()), input,
@@ -362,10 +404,10 @@ export function board(ui) {
       element('li', '', 'Make one folder in Google Drive, OneDrive or Dropbox that syncs to this computer. Give every mission or conference its own folder inside it.'),
       element('li', '', 'Each one saves its figures there as Excel or CSV. Use the template, or the columns you already have, as long as there is a Period and an Organization column.'),
       element('li', '', 'Connect the folder here. New reports appear by themselves as soon as the folder syncs.')),
-    toolbar(...choose, button('See a sample', () => sample(false)), button('Download the template', template), lockTool, reportFile),
+    toolbar(...choose, button('See a sample', () => sample(false)), button('Template by quarter', () => template(TEMPLATE)), button('Template by date', () => template(DAY_TEMPLATE)), lockTool, reportFile),
     ...(folderSupported() ? [] : [text('This browser cannot watch a folder. Use Chrome or Edge on a computer for the live board. Opening files works here.', 'callout')]),
     text('Use totals only, never names or membership numbers of people. Open Knots reads these files and sends them nowhere. Anyone who can open the folder can read what is in it, unless the reports are locked. Missions can use “Lock a report” first.', 'callout'),
-    mailboxTool(ui, reopen), ...problems()), ...lockedOnes()];
+    howTo(), mailboxTool(ui, reopen), ...problems(), ...readings()), ...lockedOnes()];
 
   const h = history, measures = measuresOf(h, at.org), list = periods(h, at.step), org = h.orgs.get(at.org), up = parentOf(h, at.org), roots = tops();
   const go = id => { at.org = id; settle(); remember(); redraw(); };
@@ -373,7 +415,7 @@ export function board(ui) {
   const chart = element('div', 'board-chart'), under = element('div'), fields = element('div', 'found'), sums = element('div', 'board-sums'), hover = element('div', 'board-tip');
   const narrow = innerWidth < 640, ring = hasMembers(h, at.org);
   hover.hidden = true; hover.setAttribute('aria-hidden', 'true');
-  const tip = (event, lines) => { hover.hidden = !lines; if (!lines) return; hover.replaceChildren(...lines.filter(Boolean).map((line, i) => element(i === 1 ? 'strong' : 'span', '', line))); hover.style.left = Math.min(innerWidth - hover.offsetWidth - 8, event.clientX + 14) + 'px'; hover.style.top = Math.max(8, event.clientY - hover.offsetHeight - 12) + 'px'; };
+  const tip = tipOn(element, hover);
   const world = makeWorld(element, { onPick: go, tip }), doors = makeWorld(element, { tip }), changed = element('section', 'board-screen board-panel board-change');
   const slider = element('input');
   Object.assign(slider, { type: 'range', min: 0, max: list.length - 1, step: 1 });
@@ -393,18 +435,7 @@ export function board(ui) {
     }, 700);
   });
   let every = false;
-  const tiles = tileMeasures(measures, at.measure).map(m => {
-    const value = element('strong'), about = element('small'), line = element('span', 'board-spark'), node = button('', () => { at.measure = m; redraw(); });
-    node.className = 'board-tile'; node.setAttribute('aria-pressed', String(m === at.measure));
-    node.replaceChildren(element('span', '', h.measures[m].label), value, about, line);
-    return { node, draw() {
-      // While reports are missing, the last full figure stands beside the new one.
-      const x = shown(h, at.org, m, at.period), before = list.slice(0, list.indexOf(at.period)).findLast(p => { const y = shown(h, at.org, m, p); return y?.complete && !y.hidden; });
-      value.textContent = !x ? 'No report' : x.hidden ? 'Hidden' : say(x.value); value.className = x && !x.hidden ? '' : 'none';
-      about.textContent = (x && comparison(h, at.org, m, at.period)) || (before && x && !x.complete ? 'Not all in yet. ' + periodName(before) + ': ' + say(shown(h, at.org, m, before).value) : '\u00a0');
-      line.replaceChildren(spark(m, list));
-    } };
-  });
+  const tiles = tilesOf(ui, redraw);
   function paint() {
     for (const tile of tiles) tile.draw();
     const i = list.indexOf(at.period), drawing = trend(narrow ? 350 : 640, narrow ? 260 : 400, { onPick: setPeriod, tip });
@@ -414,16 +445,17 @@ export function board(ui) {
     chart.replaceChildren(drawing.node);
     under.replaceChildren(...[drawing.before && 'Lighter: before ' + org.name + ' began, the organizations in it now added together.', drawing.partly && 'Dashed: not every report is in.', drawing.hidden && '* Hidden, so that no count of 1 to 4 people can be worked out.', drawing.floor && 'The scale starts at ' + say(drawing.floor) + ', so small changes look larger.'].filter(Boolean).map(line => text(line, 'hint')));
     if (!ring) return;
-    const then = shift(at.period, -12), view = breakdown(h, at.org, at.measure, at.period), old = new Map(breakdown(h, at.org, at.measure, then).rows.map(row => [row.id, row])), states = new Map(reporting(h, at.org, at.period, at.measure).map(x => [x.id, x.state]));
+    const view = breakdown(h, at.org, at.measure, at.period), then = sooner(at.period).find(p => shown(h, at.org, at.measure, p)) ?? sooner(at.period)[0], old = new Map(breakdown(h, at.org, at.measure, then).rows.map(row => [row.id, row])), states = new Map(reporting(h, at.org, at.period, at.measure).map(x => [x.id, x.state]));
     // Those still waited for come first, and a long list opens when it is asked for.
     const late = new Set([...states].filter(([, s]) => s === 'waiting').map(([id]) => id)), rows = view.rows.length > 8 ? [...view.rows.filter(r => late.has(r.id)), ...view.rows.filter(r => !late.has(r.id))] : view.rows, some = every || rows.length <= 8 ? rows : rows.slice(0, 8), high = Math.max(0, ...view.rows.map(row => row.value ?? 0));
-    const named = row => { const bar = element('i'); bar.style.width = (high && row.value > 0 ? row.value / high * 100 : 0) + '%'; return element('div', 'board-name', hasMembers(h, row.id) ? button(row.name, () => go(row.id)) : element('span', '', row.name), bar); };
+    const named = row => { const bar = element('i'); bar.style.width = (high && row.value > 0 ? row.value / high * 100 : 0) + '%'; return element('div', 'board-name', measuresOf(h, row.id).length ? button(row.name, () => go(row.id)) : element('span', '', row.name), bar); };
     fields.replaceChildren(rows.length ? table(['Organization', periodName(at.period), periodName(then), 'Report'], some.map(row => [
       named(row), shownValue(row), old.has(row.id) ? shownValue(old.get(row.id)).replace('Not in yet', 'No report') : 'No report',
       { reported: 'In', draft: 'In, draft', partly: 'Partly in', waiting: 'Not in yet' }[states.get(row.id)]])) : text('No organization belonged here in ' + periodName(at.period) + '.'), ...(some.length < rows.length ? [button('Show all ' + rows.length, () => { every = true; paint(); })] : []));
   }
   function showChange() {
     const view = crossing();
+    changed.hidden = !view;
     changed.replaceChildren(view ? doors.node : text('There is no full year to compare here yet.'));
     sums.hidden = !view;
     if (!view) return;
@@ -474,7 +506,7 @@ export function board(ui) {
         'Totals by ' + at.step + ' only. The organizations in it are not named. A total that still waits for someone is marked Draft. Small counts are included, so the next totals stay right.', () => { if (!to.value.trim()) throw new Error('Type which organization these totals go to.'); }, element('label', 'field', 'Goes to', to));
     })] : []),
     ...choose.map(node => { node.classList.remove('primary'); return node; }), lockTool, reportFile));
-  const past = card(element('h2', '', h.measures[at.measure].label + ' over the years'), chart, under);
+  const past = card(element('h2', '', h.measures[at.measure].label + (STEPS[at.step] < 1 ? ' over the weeks' : ' over the years')), chart, under);
   const happening = card(element('h2', '', 'What is happening'),
         ...(news.length ? [element('ul', 'board-news', ...news.slice(0, 8).map(item => element('li', '', element('time', '', clock.format(item.time)), ' ' + item.text + '.')))] : [text(source.kind === 'folder' ? 'New and changed reports are listed here while this board is open.' : 'Changes are listed here when a report arrives.', 'hint')]),
     ...(source.kind === 'sample' && !source.done ? [toolbar(button('Add the last sample report', () => sample(true)), button('Try a locked report', lockedSample))] : []),
@@ -488,12 +520,12 @@ export function board(ui) {
     element('div', 'scopebar board-bar',
       ...(roots.length > 1 && !up ? [select('Organization', roots.map(id => [id, h.orgs.get(id).name]), at.org, go)] : []),
       ...(up ? [element('div', 'field', 'Inside ' + h.orgs.get(up).name, button('Back to ' + h.orgs.get(up).name, () => go(up)))] : []),
-      select('Measure', measures.map(m => [m, h.measures[m].label]), at.measure, value => { at.measure = value; redraw(); }),
-      select('Show by', stepsIn(h).map(s => [s, { year: 'Year', quarter: 'Quarter', month: 'Month' }[s]]), at.step, value => { at.step = value; at.period = ''; settle(); redraw(); }),
+      select('Measure', measures.map(m => [m, h.measures[m].label]), at.measure, value => { showMeasure(value); redraw(); }),
+      stepsRow(ui, redraw),
       element('div', 'board-time', slider, shownPeriod, play)),
     element('div', 'board-tiles', ...tiles.map(tile => tile.node)),
     element('div', 'board-grid board-main',
-      element('section', 'board-screen board-panel', world.node, ...(ring ? [text((joining(at.measure) ? 'Paler crowd: no report yet.' : 'Thickness follows the figure, from zero. Dashed: no report yet, drawn at its last figure. Paler: before ' + org.name + ' began.') + (members(h, at.org, at.period).ids.some(id => hasMembers(h, id)) ? ' Choose one that has organizations under it to look inside.' : ''), 'board-note')] : [])),
+      element('section', 'board-screen board-panel', world.node, ...(ring ? [text((joining(at.measure) ? 'Paler crowd: no report yet.' : 'Thickness follows the figure, from zero. Dashed: no report yet, drawn at its last figure. Paler: before ' + org.name + ' began.') + ' Choose one to see its own figures.', 'board-note')] : [])),
       ...(ring ? [card(element('h2', '', 'Who has reported'), fields,
         ...(waiting.length ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + '. Still waiting for ' + waiting.slice(0, 12).map(x => x.name).join('; ') + (waiting.length > 12 ? '; and ' + (waiting.length - 12) + ' more' : '') + '.'), button('Copy a reminder', async () => { await navigator.clipboard.writeText('Peace to you. We are still waiting for this figure: ' + h.measures[at.measure].label + ', ' + periodName(at.last) + '\n\n' + waiting.map(x => '- ' + x.name).join('\n') + '\nThank you for your faithful service.'); status('Reminder copied. Paste it in your group chat.'); }), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': every report is in.')] : []),
         text('Counts of 1 to 4 are hidden, with others so they cannot be worked out from the totals, the years or the membership.', 'hint'))] : [past])),
@@ -502,7 +534,7 @@ export function board(ui) {
     ...(records ? [recordsCard()] : []),
     card(mailboxTool(ui, reopen), element('details', 'tool', element('summary', '', 'What the big screen goes through'),
         ...measures.map(m => { const box = check(h.measures[m].label, on => { at.shown = measures.filter(x => x === m ? on : at.shown.includes(x)); if (!at.shown.length) { at.shown = [m]; box.querySelector('input').checked = true; } remember(); }); box.querySelector('input').checked = at.shown.includes(m); return box; })),
-      ...corrections(), ...problems(), meaning()), hover,
+      ...corrections(), ...problems(), ...readings(), howTo(), meaning()), hover,
   ];
   paint();
   const drawn = [at.org, at.measure, at.step].join('|');
@@ -514,27 +546,85 @@ export function board(ui) {
     const broken = [...files].filter(([, file]) => file.error).map(([name, file]) => [name, file.error]), notes = [...files].filter(([, file]) => file.tables?.notes).map(([name, file]) => [name, file.tables.notes]), all = [...broken, ...notes, ...(history?.issues ?? []).map(x => [x.file, x.text])];
     return all.length ? [element('details', 'tool board-issues', element('summary', '', 'Needs attention (' + all.length + (all.length >= 200 ? '+' : '') + ')'), table(['File', 'What to fix'], all, true))] : [];
   }
+  function readings() {
+    const all = (history?.read ?? []).filter(x => x.rows), order = (a, b) => span(a)[0] - span(b)[0];
+    return all.length ? [element('details', 'tool', element('summary', '', 'What was read (' + all.length + ')'), text('Check this after a first report. A figure that is not listed here was not read, and “Needs attention” says why.'),
+      table(['File', 'Rows', 'Organizations', 'Time', 'Figures'], all.slice(0, 200).map(x => { const [from, to] = [x.periods.reduce((a, b) => order(a, b) <= 0 ? a : b), x.periods.reduce((a, b) => order(a, b) >= 0 ? a : b)]; return [x.file, say(x.rows), say(x.orgs.size), from === to ? periodName(from) : periodName(from) + ' to ' + periodName(to), x.figures.join(', ') || 'None']; }), true))] : [];
+  }
+  function howTo() {
+    return element('details', 'tool board-standard', element('summary', '', 'How to fill in a file'), element('ul', '', ...RULES.map(rule => element('li', '', rule))),
+      table(['Column', 'What to write', 'Example'], STANDARD, true), element('dl', '', ...PROGRAMS.flatMap(([name, what]) => [element('dt', '', name), element('dd', '', what)])),
+      toolbar(button('Template by quarter', () => template(TEMPLATE)), button('Template by date', () => template(DAY_TEMPLATE))));
+  }
   function corrections() {
     const found = correctionsOf(history, at.org), cell = value => value === null ? 'Hidden' : say(value);
     return found.length ? [element('details', 'tool', element('summary', '', 'Corrected figures (' + found.length + ')'), text('A later report replaced these. Where the reports carry no Reported date, the file saved last counts.'),
       table(['Figure', 'Was', 'Now', 'Corrected by'], found.slice(0, 100).map(c => [history.orgs.get(c.org).name + ', ' + history.measures[c.measure].label + ', ' + periodName(c.period), cell(c.was), cell(c.now), c.file]), true))] : [];
   }
   function meaning() {
-    return element('details', 'tool', element('summary', '', 'What each measure means'), table(['Measure', 'Over time', 'Meaning'], Object.entries(history.measures).filter(([m]) => measures.includes(m) || !Object.hasOwn(MEASURES, m)).map(([, m]) => [m.label, m.kind === 'flow' ? 'Adds up' : 'Count at a date', m.meaning]), true),
+    return element('details', 'tool', element('summary', '', 'What each measure means'), table(['Measure', 'Over time', 'Meaning'], Object.entries(history.measures).filter(([m]) => measures.includes(m) || !Object.hasOwn(MEASURES, m)).map(([, m]) => [m.label, m.kind === 'flow' ? 'Adds up' : m.mean ? 'Average' : 'Count at a date', m.meaning]), true),
       text('To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning. Write “adds up” or “count at a date” as the kind. Averages and percentages cannot be added together, so leave them out.', 'hint'),
-      ...own.map(([name]) => element('div', 'ask-line', element('strong', '', name), button('Change how it is counted', async () => { own = own.filter(x => x[0] !== name); rebuild(); await remember(); redraw(); }))),
-      toolbar(button('Download the template', template)));
+      ...own.map(([name]) => element('div', 'ask-line', element('strong', '', name), button('Change how it is counted', async () => { own = own.filter(x => x[0] !== name); rebuild(); await remember(); redraw(); }))));
   }
 }
 
-function showScreen({ element, action, status }) {
+// What a touch on the big screen opens: one organization with its figures, its history and the organizations in it.
+function explorer(ui, { redraw, go, tip }) {
+  const { element, action, text } = ui, h = history, list = periods(h, at.step), path = [], i = list.indexOf(at.period), tall = innerHeight > innerWidth;
+  for (let id = at.org; id; id = parentOf(h, id)) path.unshift(id);
+  const keyed = (node, key) => { node.dataset.key = key; return node; }, move = (label, by) => { const node = keyed(action(by < 0 ? '‹' : '›', () => { at.period = list[i + by]; redraw(); }), 'p ' + by); node.setAttribute('aria-label', label); node.disabled = !list[i + by]; return node; };
+  const way = element('nav', 'explore-path', ...path.map(id => id === at.org ? element('h2', '', h.orgs.get(id).name) : keyed(action(h.orgs.get(id).name, () => go(id)), 'o ' + id)));
+  way.setAttribute('aria-label', 'Where you are');
+  const when = element('div', 'explore-when', move('Earlier', -1), element('strong', '', periodName(at.period)), move('Later', 1));
+  const tiles = tilesOf(ui, redraw, tall ? 4 : 5), inner = h.kids.has(at.org), drawing = trend(tall ? 420 : inner ? 760 : 1240, 360, { onPick: p => { at.period = p; redraw(); }, tip });
+  for (const tile of tiles) tile.draw();
+  const view = breakdown(h, at.org, at.measure, at.period), rows = view.rows.filter(row => measuresOf(h, row.id).length).sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || a.name.localeCompare(b.name)), sizes = rows.flatMap(row => row.value > 0 ? [row.value] : []).sort((a, b) => a - b),
+    // One that is many times larger would leave every other bar a dot, so then there are no bars.
+    high = sizes.at(-1) > 20 * sizes[sizes.length >> 1] || sizes.length === 2 && sizes[1] > 20 * sizes[0] ? 0 : sizes.at(-1) ?? 0;
+  const inside = element('div', 'explore-list', ...rows.map(row => {
+    const node = keyed(action('', () => go(row.id)), 'o ' + row.id), bar = element('i'), newest = row.value === null && !row.hidden && latestFor(h, row.id, at.measure, at.period);
+    bar.style.width = (high && row.value > 0 ? row.value / high * 100 : 0) + '%';
+    node.replaceChildren(element('span', '', row.name), element('strong', '', shownValue(row)), ...(newest && !newest.hidden ? [element('small', '', periodName(newest.period) + ': ' + say(newest.value) + (newest.complete ? '' : ', not all in yet'))] : []), bar);
+    return node;
+  }));
+  const find = Object.assign(element('input', 'action'), { type: 'search', placeholder: 'Find a church' });
+  find.setAttribute('aria-label', 'Find an organization in this list');
+  find.oninput = () => rows.forEach((row, n) => { inside.children[n].hidden = !row.name.toLowerCase().includes(find.value.trim().toLowerCase()); });
+  const notes = [drawing.partly && 'Dashed: not every report is in.', drawing.hidden && '* Hidden, so that no count of 1 to 4 people can be worked out.', drawing.floor && 'The scale starts at ' + say(drawing.floor) + '.'].filter(Boolean).join(' ');
+  return element('div', 'explore' + (rows.length ? '' : ' alone'), element('div', 'explore-head', way, element('div', 'explore-time', stepsRow(ui, redraw), when)), element('div', 'board-tiles', ...tiles.map(tile => tile.node)),
+    element('section', 'explore-past', element('h3', '', h.measures[at.measure].label), drawing.node, text(notes || 'Touch a point to see that time.', 'board-note')),
+    ...(rows.length ? [element('section', 'explore-in', element('h3', '', 'In ' + h.orgs.get(at.org).name), ...(rows.length > 12 ? [find] : []), inside)] : []));
+}
+
+const QUIET = 90000; // An open organization gives the screen back to the tour after this long without a touch.
+function showScreen(ui) {
+  const { element, action, status } = ui;
   const player = element('dialog', 'theater board-screen'), stage = element('div', 'board-stage'), foot = element('div', 'toolbar'), live = element('p', 'board-live'), banner = element('p', 'board-banner'), rail = element('div', 'board-rail');
   const kept = { ...at }, opener = document.activeElement, tall = innerHeight > innerWidth;
-  const world = makeWorld(element), doors = makeWorld(element);
+  const world = makeWorld(element, { onPick: id => explore(id) }), doors = makeWorld(element);
+  let exploring = false, quiet = 0;
   let index = 0, paused = false, turn = 0, moving = 0, resting = 0, pace = 0, awake = null;
   const scenes = () => [...at.shown.flatMap(m => [{ m, kind: 'world' }, ...(joining(m) && periods(history, at.step).length > 1 ? [{ m, kind: 'history' }] : []), ...(m === 'membership' && crossing() ? [{ m, kind: 'change' }] : [])]), ...(news.length ? [{ m: at.shown[0], kind: 'news' }] : [])];
   const pause = action('Pause', () => { paused = !paused; pause.textContent = paused ? 'Continue' : 'Pause'; world.still(paused); doors.still(paused); player.classList.toggle('still', paused); tick(); if (!moving) next(); });
   const move = kind => { const count = scenes().length; index = kind === 'next' ? (index + 1) % count : kind === 'previous' ? (index + count - 1) % count : stepIndex(index, kind, count); paint(); };
+  // Anyone at the screen can open an organization. The tour waits until they are done.
+  function explore(id) {
+    clearInterval(moving); clearTimeout(turn); moving = 0;
+    exploring = true; at.org = id; at.period = ''; settle(); drawExplore(); stage.querySelector('.explore button')?.focus();
+  }
+  function drawExplore() {
+    const key = document.activeElement?.dataset?.key, spot = stage.querySelector('.explore-list')?.scrollTop ?? 0, same = stage.dataset.org === at.org;
+    hover.hidden = true;
+    const page = explorer(ui, { redraw: drawExplore, go: explore, tip });
+    if (same) page.classList.add('same');
+    stage.replaceChildren(page); stage.dataset.org = at.org;
+    if (same) { const now = stage.querySelector('.explore-list'); if (now) now.scrollTop = spot; }
+    if (key) [...stage.querySelectorAll('[data-key]')].find(node => node.dataset.key === key && !node.disabled)?.focus({ preventScroll: true });
+    player.dataset.scene = 'explore'; rail.hidden = true; controls(); tick(); wait();
+  }
+  const wait = () => { clearTimeout(quiet); if (exploring) quiet = setTimeout(tour, QUIET); };
+  function tour() { clearTimeout(quiet); exploring = false; delete stage.dataset.org; at = { ...kept, shown: at.shown, period: '' }; settle(); controls(); paint(); player.focus(); }
+  function controls() { foot.replaceChildren(...(exploring ? [action('Back to the tour', tour, true), close] : [action('Previous', () => move('previous')), where, action('Next', () => move('next')), pause, action('Explore', () => explore(at.org), true), close])); }
   function next() { clearTimeout(turn); if (!paused) turn = setTimeout(() => move('next'), SCENE); }
   // Runs a drawing through time, then rests on the finished one. A pause holds it where it is.
   function run(count, each, done) {
@@ -546,19 +636,20 @@ function showScreen({ element, action, status }) {
   }
   function tick() {
     const state = source.kind === 'sample' ? 'Sample data, every figure is fictional' : source.state === 'live' ? 'Live · checked ' + clock.format(source.checked) : source.kind === 'files' ? 'Not live' : 'Not live since ' + (source.checked ? clock.format(source.checked) : 'the start');
-    live.replaceChildren(element('span', source.state === 'live' ? 'dot live' : 'dot'), (paused ? 'Paused  ·  ' : '') + state);
+    live.replaceChildren(element('span', source.state === 'live' ? 'dot live' : 'dot'), (paused && !exploring ? 'Paused  ·  ' : '') + state + (exploring ? '' : '  ·  Touch an organization to open it'));
   }
   function paint(justIn) {
     clearInterval(moving); moving = 0;
     if (!history?.facts) return player.close();
     settle();
+    if (exploring) { if (justIn === true && arrived.length) banner.textContent = 'Just in: ' + arrived[0].name + ', ' + periodName(arrived[0].period); return drawExplore(); }
     let list = scenes();
     // A new report takes the screen at once, on the first chosen measure that it changed.
     const mine = justIn === true ? arrived.filter(g => within(g.org, at.org) && covers(at.last, g.period)) : [], place = list.findIndex(scene => scene.kind === 'world' && mine.some(g => g.measures.includes(scene.m)));
     justIn = place >= 0;
     if (justIn) index = place;
     const scene = list[index = Math.min(index, list.length - 1)];
-    at.measure = scene.m; at.period = at.last;
+    at.measure = scene.m; at.step = kept.step; at.period = ''; settle();
     const senders = mine.filter(g => g.measures.includes(scene.m)), was = justIn && earlier.orgs.has(at.org) ? shown(earlier, at.org, at.measure, at.period)?.value ?? null : null;
     // The number counts up from the old total, unless the step would tell a hidden figure.
     const from = senders.some(g => shown(history, g.org, at.measure, g.period)?.hidden) ? null : was;
@@ -594,21 +685,24 @@ function showScreen({ element, action, status }) {
     tick();
   }
   const where = element('span'), close = action('Close', () => player.close());
-  foot.append(action('Previous', () => move('previous')), where, action('Next', () => move('next')), pause, close);
+  const hover = element('div', 'board-tip'); hover.hidden = true; hover.setAttribute('aria-hidden', 'true');
+  const tip = tipOn(element, hover);
+  controls();
   rail.setAttribute('aria-hidden', 'true');
-  player.append(live, stage, banner, rail, foot);
+  player.append(live, stage, banner, rail, foot, hover);
   banner.setAttribute('role', 'status');
   player.setAttribute('aria-label', 'Union board on screen');
-  player.addEventListener('keydown', event => { const kind = keyAction(event); if (kind && !['black', 'white'].includes(kind)) { event.preventDefault(); move(kind); } });
+  player.addEventListener('cancel', event => { if (exploring) { event.preventDefault(); tour(); } });
+  player.addEventListener('keydown', event => { if (exploring) return; const kind = keyAction(event); if (kind && !['black', 'white'].includes(kind)) { event.preventDefault(); move(kind); } });
   // The controls leave when nobody touches them, so the screen holds only the story.
-  const wake = () => { player.classList.remove('idle'); clearTimeout(resting); resting = setTimeout(() => player.classList.add('idle'), 4000); };
+  const wake = () => { player.classList.remove('idle'); wait(); clearTimeout(resting); resting = setTimeout(() => player.classList.toggle('idle', !exploring), 4000); };
   for (const type of ['pointermove', 'pointerdown', 'keydown']) player.addEventListener(type, wake);
-  player.addEventListener('click', event => { if (event.detail) player.focus(); });
+  player.addEventListener('click', event => { if (event.detail && !exploring) player.focus(); });
   // A wall screen should not go dark. The browser drops this when the tab is hidden, so it is asked for again.
   const stayOn = async () => { if (document.visibilityState === 'visible') awake = await navigator.wakeLock?.request('screen').catch(() => null); };
   document.addEventListener('visibilitychange', stayOn);
   player.onclose = () => {
-    clearTimeout(turn); clearTimeout(resting); clearInterval(moving); screen = null; awake?.release(); document.removeEventListener('visibilitychange', stayOn);
+    clearTimeout(turn); clearTimeout(resting); clearTimeout(quiet); clearInterval(moving); screen = null; awake?.release(); document.removeEventListener('visibilitychange', stayOn);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     player.remove(); at = { ...kept }; settle(); refresh(); if (opener?.isConnected) opener.focus();
   };

@@ -1,4 +1,5 @@
-import { parseDelimited, makeTable, figured, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move, cellValue, uniqueName,
+import { fileNamed, madeWith } from './comfort.mjs';
+import { headingRow, parseDelimited, makeTable, figured, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move, cellValue, uniqueName,
   FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS, MAX_CELL } from './table.mjs';
 import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES, MAX_ITEMS,
   palette, onBox, drawing, goalOf, BUILDS, chartColors, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
@@ -578,7 +579,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     button('Disconnect ' + APP[kind], () => { connectOut(kind, null); announce(); redraw(); })));
   async function connectOutput(kind) {
     const type = 'application/vnd.openxmlformats-officedocument.' + (kind === 'xlsx' ? 'spreadsheetml.sheet' : 'presentationml.presentation');
-    const handle = await picking(() => showSaveFilePicker({ suggestedName: fileName('.' + kind), types: [{ description: APP[kind] + ' file', accept: { [type]: ['.' + kind] } }] }));
+    const handle = await picking(() => showSaveFilePicker({ suggestedName: fileNamed(fileName('.' + kind)), types: [{ description: APP[kind] + ' file', accept: { [type]: ['.' + kind] } }] }));
     if (!handle) return;
     for (const link of Object.values(links)) if (await link.handle.isSameEntry(handle)) throw new Error('Your figures come from this file, and Open Knots would write over it. Choose a new file.');
     connectOut(kind, { handle, state: 'saved', waiting: true });
@@ -837,7 +838,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   async function readTables(file) {
     if (file.size > 10e6) throw new Error('Data files can be up to 10 MB.');
     if (!/\.(csv|tsv|txt)$/i.test(file.name)) { const tables = await readWorkbook(await file.arrayBuffer()); return Object.assign(tables.map(figured), { notes: tables.notes }); }
-    return [figured(makeTable(file.name.replace(/\.[^.]+$/, ''), parseDelimited(await utf8(file, 'Save this file as “CSV UTF-8” and open it again.'))))];
+    const grid = parseDelimited(await utf8(file, 'Save this file as “CSV UTF-8” and open it again.'));
+    return [figured(makeTable(file.name.replace(/\.[^.]+$/, ''), grid.slice(headingRow(grid))))];
   }
   async function utf8(file, advice) {
     try { return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); } catch { throw new Error(advice); }
@@ -1466,7 +1468,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const way = (name, works, limits, ...controls) => card(element('h2', '', name), text(works), text(limits, 'hint'), toolbar(...controls));
     const connect = kind => !cloudSupported() || out[kind] ? [] : [button('Keep a connected ' + APP[kind] + ' file', () => connectOutput(kind))];
     const print = busy('PDF', async () => {
-      const pages = element('div', 'print-deck', ...finished(project).slides.map(s => drawSlide(s)));
+      const pages = element('div', 'print-deck', ...finished(project).slides.map(s => { const page = drawSlide(s); page.append(madeWith()); return page; }));
       document.body.append(pages);
       await Promise.all([...pages.querySelectorAll('img')].map(image => image.decode().catch(() => {})));
       addEventListener('afterprint', () => pages.remove(), { once: true });

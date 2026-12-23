@@ -1,4 +1,5 @@
 // The page where a local church types its totals: one sheet a quarter and one sheet a month. The sums and sentences come from flock.mjs.
+import { madeWith } from './comfort.mjs';
 import { FIELDS, GROUPS, KINDS, PROMISE, churchTable, findings, fullName, givingTable, grouped, hasFigures, monthsOf, moved, newBook, openBook, quartersOf, remittance, sampleBook } from './flock.mjs';
 import { churchDeck } from './layouts.mjs';
 import { keepPlace, lookNow, takeDeck } from './builder.mjs';
@@ -91,7 +92,7 @@ export function church(ui) {
   const slides = deck(false), opens = deck(true);
   const print = button('Print to sign', () => {
     const sum = remittance(month, m()), kinds = Object.keys(KINDS).filter(key => sum.totals[key]), row = (tag, ...cells) => element('tr', '', ...cells.map(value => element(tag, '', value)));
-    const paper = element('div', 'remit-paper', element('h1', '', 'Monthly remittance'), element('p', '', name() + (book.parent ? ', ' + book.parent : '') + ' · ' + periodName(month) + (sample ? ' · SAMPLE' : '')),
+    const paper = element('div', 'remit-paper', madeWith(), element('h1', '', 'Monthly remittance'), element('p', '', name() + (book.parent ? ', ' + book.parent : '') + ' · ' + periodName(month) + (sample ? ' · SAMPLE' : '')),
       element('table', '', element('thead', '', row('th', 'Date', 'Receipts', ...kinds.map(key => KINDS[key]), 'Total')), element('tbody', '', ...sum.lines.map(line => row('td', line.date, [line.from, line.to].filter(n => n != null).join(' to '), ...kinds.map(key => say(line[key] ?? 0)), say(remittance(month, { lines: [line], deposit: null }).total))), row('th', 'Total', '', ...kinds.map(key => say(sum.totals[key])), say(sum.total)))),
       element('p', '', 'Deposit slip: ' + (m().deposit == null ? 'not typed' : say(m().deposit))), ...(sum.faults.length ? [element('h2', '', 'To settle'), element('ul', '', ...sum.faults.map(x => element('li', '', x)))] : []),
       element('div', 'signs', ...['Church treasurer', 'Church elder', 'District pastor'].map(who => element('p', '', who + ', date'))), element('p', 'small', 'Attach the deposit slip and the receipts. This page has no names of givers.'));

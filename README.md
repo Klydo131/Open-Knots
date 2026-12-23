@@ -51,6 +51,10 @@ Builder turns tables, words, pictures and video into a presentation.
 | CSV | Almost any data tool | One table |
 | PDF | Any device | Video becomes a picture |
 
+Every download is named after Open Knots and carries its small mark: in the corner of slides, pictures and printed pages, and on the last sheet of a workbook. A CSV or project file is plain text and cannot hold a picture, so there only the file name says it.
+
+**Comfort**, at the top of every page, makes the app easier on the eyes. Movement can be Full, Gentle or Still, and colors Bright or Soft. The choice stays in this browser and also counts while presenting. A device that asks for less motion always gets still pictures.
+
 Exports were checked in LibreOffice, and the Excel files against the Office file format rules. They have not been opened in Microsoft Office, Power BI, Google or Apple apps yet.
 
 **Make slides from this table**, in **Data**, writes a first presentation: a title, the figure that stands out, one chart for each column, dots to count and a last slide for you to finish. Each headline says only what the figures prove, or just names what is shown. **Headline** offers more of these for any chart, and **Highlight** brings one bar forward. **Try a layout** puts the same words and figures in other places. **Design** changes the colors and the drawing of every slide at once.
@@ -122,16 +126,21 @@ Names and codes of places come from the Philippine Standard Geographic Code thro
 The Union board brings the figures of many missions and conferences together, keeps their history and shows it live on a big screen. It starts with **See a sample**, where every figure is fictional.
 
 1. Make one folder that Google Drive, OneDrive or Dropbox syncs to the computer behind the screen. Give each mission or conference its own folder inside it.
-2. Each one saves its totals there as Excel or CSV. **Download the template** gives the columns.
+2. Each one saves its totals there as Excel or CSV. **Template by quarter** and **Template by date** are Excel files with a sheet to fill in and a sheet that explains it. [The standard](docs/data-standard.md) has the rules.
 3. Choose **Connect a folder** in Chrome or Edge. The board looks for new and changed files every five seconds. A report arrives as soon as the sync app has brought it to this computer, so this is not instant.
-4. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures.
+4. Look at the figures by **Day, Week, Month, Quarter** or **Year**. The app adds up counts such as baptisms and averages attendance. A step that the reports do not reach is gray.
+5. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures.
 
 | Column | Meaning |
 | --- | --- |
-| Period | `2019`, `2026 Q3` or `2026-07` |
+| Period | `2019`, `2026 Q3` or `2026-07`. For days, a column named Date with `2026-10-03`. For weeks, Week ending |
 | Organization, Level, Parent | Who reports, what it is, and what it belonged to in that period |
 | Code, Status, Reported | Optional. A short code, which keeps two organizations with one name apart. Approved, Draft or Closed. The report date as 2026-10-06 |
 | Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Adjustments added, Adjustments subtracted, Deaths, Dropped, Missing, Church attendance, Sabbath School attendance, Churches, Companies |
+
+**Touch the live screen.** Touch or click any organization on the big screen, or press **Explore**, to open it: its figures, its history and the churches in it. Anyone at the screen can go from the union to one church and back. After 90 seconds without a touch the tour goes on. It works on the screen that shows it. People cannot join from their own phones, because nothing leaves this computer.
+
+**Check what was read.** **What was read** lists the rows, organizations, time and figures of every file. **Needs attention** says what was left out and why.
 
 The headings of the General Conference's Annual Statistical Report are read too, such as Letters Received, Church Membership at End of Year and its two columns named Adjustments. Add a Period column. Adjustments are corrected records, so **Added and subtracted** shows them apart from people who joined or left. The membership at the beginning of the year is not read, because it is the count at the end of the period before.
 

@@ -1,4 +1,5 @@
 // The show: what stands on the screen after each click, and how one picture turns into the next.
+import { calm as still } from './comfort.mjs';
 import { chartData, show } from './project.mjs';
 import { travel } from './road.mjs';
 import { keyAction, stepIndex } from './story.mjs';
@@ -12,7 +13,7 @@ export function clicks(project, slide) {
     return [{ id: it.id }];
   });
 }
-const calm = project => project.motion === 'still' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm = project => project.motion === 'still' || still();
 // Two things on two slides are the same thing when they say or show the same. Color, size and place may differ.
 const sameness = it => it.type === 'text' ? it.text : it.type === 'chart' ? [it.kind === 'number' ? it.values : '', it.table, it.label].join('\n') : it.media ?? (it.type === 'art' ? it.kind + it.color + it.ground : it.table);
 

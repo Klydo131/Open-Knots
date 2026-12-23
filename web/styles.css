@@ -859,7 +859,7 @@ body:has(.builder) h2 { font-size:15px; letter-spacing:-.01em; }
 #feedback { min-height:40px; padding:0 14px; }
 @media(max-width:360px) { #environment { display:none; } }
 @media(max-width:1500px) { .app-end:has(.get,#install:not([hidden])) #environment { display:none; } .app-end { gap:6px; } }
-@media(min-width:1100px) and (max-width:1500px) { .app-bar { gap:1rem; } .app-bar nav { gap:0; } }
+@media(min-width:1100px) { .app-bar { gap:1rem; } .app-bar nav { gap:0; } }
 @media(max-width:360px) { .app-end .action { padding-inline:9px; } }
 .promise-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .promise-fields > :nth-child(3),.promise-fields > :nth-child(5) { grid-column:1 / -1; }
@@ -1104,3 +1104,69 @@ body:has(.page-title.led) .band :is(.scene,.day-verse) { display:none; }
 @media(max-width:1000px) { .board-tiles { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); } .board-main { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:760px) { body[data-day] .page-title.led { margin-top:0; } .board-bar > .field { flex:1 1 130px; } .board-main :is(th,td) { padding:9px 5px; font-size:13px; } .board-more .menu-list { left:0; right:auto; } }
 @media(max-width:540px) { .board-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } .board-tile:last-child:nth-child(odd) { grid-column:1/-1; } }
+
+/* Day, week, month, quarter and year, and what a touch opens on the big screen. */
+.board-steps-row { display:flex; flex-wrap:wrap; gap:4px; padding:4px; border-radius:12px; background:color-mix(in srgb,var(--ink) 7%,transparent); }
+.board-steps-row .action { min-height:44px; padding:6px 14px; border-color:transparent; background:transparent; color:var(--ink); }
+.board-steps-row .action[aria-pressed=true] { background:#2b45e0; color:#fff; }
+.board-steps-row .action:disabled { opacity:.45; cursor:not-allowed; }
+.explore { display:grid; grid-template:auto auto minmax(0,1fr)/minmax(0,1.55fr) minmax(0,1fr); gap:clamp(10px,1vw,26px); --muted:var(--words); --line:#d9d9e4; }
+.board-stage > .explore.same { animation:none; }
+.explore-head,.explore > .board-tiles { grid-column:1/-1; margin:0; }
+.explore-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 24px; }
+.explore-path { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; min-width:0; }
+.explore-path .action:after { content:"›"; margin-left:.6em; }
+.explore-path h2 { margin:0; font:800 clamp(1.4rem,2.5vw,5rem)/1.1 "Bricolage Grotesque","Instrument Sans",sans-serif; letter-spacing:-.02em; }
+.explore-time,.explore-when { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
+.explore-when strong { min-width:9.5em; text-align:center; font-variant-numeric:tabular-nums; }
+.explore-when .action { min-width:48px; min-height:48px; font-size:1.4rem; }
+.explore > section { display:flex; flex-direction:column; min-width:0; min-height:0; padding:clamp(12px,1vw,24px); border:1px solid var(--line); border-radius:16px; background:#fff; }
+.explore.alone .explore-past { grid-column:1/-1; }
+.explore h3 { margin:0 0 .4em; font-size:clamp(1rem,1.2vw,2.4rem); }
+.explore .trend { flex:1 1 0; width:100%; min-height:0; }
+.explore-list { display:grid; align-content:start; gap:8px; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.explore-list .action { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; min-height:60px; padding:10px 14px 16px; border-color:var(--line); text-align:left; font-size:clamp(1rem,1.1vw,2.4rem); }
+.explore-list .action:hover { background:#eef0ff; color:var(--ink); border-color:#8b8fc7; }
+.explore-list small { grid-column:1/-1; color:var(--words); }
+.explore-list i { position:absolute; left:14px; bottom:8px; height:4px; max-width:calc(100% - 28px); border-radius:2px; background:#2b45e0; }
+.explore-in > input { min-height:48px; margin-bottom:8px; width:100%; box-sizing:border-box; }
+.board-screen .toolbar .action.primary { background:#2b45e0; border-color:#2b45e0; color:#fff; }
+@media(max-width:900px),(orientation:portrait) {
+  .board-screen[data-scene=explore] .board-stage { display:block; overflow-y:auto; }
+  .explore { grid-template:none/minmax(0,1fr); align-content:start; } .explore > section { min-height:auto; } .explore > .board-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } .explore .trend { flex:none; height:auto; } .explore-list { overflow:visible; }
+}
+
+/* Comfort: the user's own choice of movement and colors, on every page and in every presentation */
+.app-end svg { width:18px; height:18px; }
+#comfort { display:inline-flex; align-items:center; gap:8px; }
+.comfort .panel-body { display:grid; gap:18px; } .comfort .panel-body > * { margin:0; }
+.comfort-choice { min-width:0; margin:0; padding:0; border:0; } .comfort-row { display:flex; gap:4px; margin:0 0 8px; padding:4px; border-radius:14px; background:#ececf1; }
+.comfort-choice legend { padding:0 0 8px; font-weight:600; } .comfort-choice .hint { margin:0; }
+.comfort-choice label { flex:1; position:relative; cursor:pointer; } .comfort-choice input { position:absolute; inset:0; opacity:0; margin:0; cursor:pointer; }
+.comfort-choice span { display:grid; place-items:center; min-height:46px; border-radius:11px; font-weight:600; }
+.comfort-choice input:checked + span { background:#fff; color:var(--accent); box-shadow:0 1px 3px #14142b33; }
+.comfort-choice input:focus-visible + span { outline:3px solid var(--accent); outline-offset:2px; }
+/* An open window lies outside the page, so it needs its own filter. */
+html[data-colors=soft],html[data-colors=soft] dialog { filter:saturate(.68) sepia(.2) brightness(.97); }
+html[data-motion=still] :is(*,*::before,*::after) { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+html[data-motion=gentle] :is(.scene *,.home-scene,.home-scene::before,.home-light) { animation:none!important; transition:none!important; }
+@keyframes gentle-in { from { opacity:0; } }
+html[data-motion=gentle] :is(#page.enter > :not(.page-title,.home,.builder),#page.enter .learn-grid > *,.board-stage > *:not(.same)) { animation:gentle-in 1.1s ease-in-out backwards; }
+html[data-motion=gentle] :is(.dot.live,.tour-ring) { animation:none; }
+
+/* The mark on printed pages */
+.made-with { display:none; }
+@media print {
+  .made-with { display:flex; align-items:center; gap:1.5mm; margin:0; font:600 8pt "Instrument Sans",sans-serif; color:#55556e; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+  .made-with svg { width:5mm; height:5mm; }
+  :is(.canvas-slide,.print-page) .made-with { position:absolute; right:3mm; bottom:3mm; font-size:0; gap:0; }
+  .print-page { position:relative; break-inside:avoid; } .print-page + .print-page { break-before:page; }
+  html[data-colors=soft] { filter:none; }
+  .remit-paper .made-with { justify-content:flex-end; }
+}
+.board-standard dl { display:grid; grid-template-columns:max-content 1fr; gap:8px 18px; } .board-standard dt { font-weight:600; } .board-standard dd { margin:0; }
+@media(max-width:640px) { .board-standard dl { grid-template-columns:1fr; gap:4px; } .board-standard dd { margin-bottom:10px; } }
+@media(max-width:1180px) { #comfort { font-size:0; gap:0; } }
+.app-end .action { white-space:nowrap; }
+@media(max-width:480px) { #environment { display:none; } }
+.board-screen[data-scene=explore] .board-stage { padding-bottom:3px; }

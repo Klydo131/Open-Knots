@@ -1,7 +1,8 @@
-import { makeTable, MAX_ROWS, MAX_COLUMNS, uniqueName } from './table.mjs';
+import { headingRow, makeTable, MAX_ROWS, MAX_COLUMNS, uniqueName } from './table.mjs';
 import { chartColors, chartData, describe, drawing, newId, onBox, palette, slideTable, HEIGHT, LOOKS, MAX_ITEMS, MAX_SERIES, WIDTH } from './project.mjs';
 import { THINGS, readRoad } from './road.mjs';
 import { ARTS } from './art.mjs';
+import { MADE, MARK } from './comfort.mjs';
 
 // PowerPoint and Excel files. JSZip and PptxGenJS come from the vendored powerpoint.js.
 const hex = color => color.slice(1).toUpperCase();
@@ -72,11 +73,13 @@ export async function makePowerPoint({ media, ...rest }, outputType = 'blob') {
   ppt.layout = 'LAYOUT_WIDE';
   ppt.author = ppt.company = 'Open Knots';
   ppt.title = project.title || 'Presentation';
+  // On the master, so the mark is on every slide, behind what the user made and out of the way of editing.
+  ppt.defineSlideMaster({ title: MADE, objects: [{ image: { x: WIDTH - .36, y: HEIGHT - .36, w: .24, h: .24, data: 'image/png;base64,' + MARK } }] });
   for (const slide of project.slides) {
     let shapes = 0, made = 0;
     const steps = [];
     waits.push(steps);
-    const page = ppt.addSlide();
+    const page = ppt.addSlide({ masterName: MADE });
     page.background = { color: hex(colors.bg) };
     for (const item of slide.items) {
       const place = { x: item.x, y: item.y, w: item.w, h: item.h };
@@ -229,6 +232,8 @@ export async function makeWorkbook(project, outputType = 'blob') {
     add(`xl/worksheets/sheet${sheets.length}.xml`, head + `<worksheet xmlns="${main}" xmlns:r="${office}">${body}</worksheet>`, 'spreadsheetml.worksheet');
     if (rels) zip.file(`xl/worksheets/_rels/sheet${sheets.length}.xml.rels`, relations(rels));
   };
+  // A list to choose from saves typing. Another word can still be written.
+  const choices = table => { const lists = Object.entries(table.lists ?? {}).filter(([name]) => table.columns.includes(name)); return lists.length ? `<dataValidations count="${lists.length}">${lists.map(([name, words]) => { const c = letters(table.columns.indexOf(name)); return `<dataValidation type="list" allowBlank="1" sqref="${c}2:${c}5000"><formula1>"${words.join()}"</formula1></dataValidation>`; }).join('')}</dataValidations>` : ''; };
   const named = sheetNames(project.tables), names = new Map(project.tables.map((table, t) => [table.name, named[t]]));
   project.tables.forEach((table, t) => {
     const cell = (value, c, r, style = '') => {
@@ -244,7 +249,7 @@ export async function makeWorkbook(project, outputType = 'blob') {
     addSheet(names.get(table.name), `<dimension ref="${range}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
       `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>` +
       [table.columns, ...table.rows].map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, c, r + 1, r ? '' : ' s="1"')).join('')}</row>`).join('') +
-      `</sheetData>${linked ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : ''}`, linked && [['table', `../tables/table${t + 1}.xml`]]);
+      `</sheetData>${choices(table)}<headerFooter><oddFooter>&amp;L${MADE}&amp;R&amp;P / &amp;N</oddFooter></headerFooter>${linked ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : ''}`, linked && [['table', `../tables/table${t + 1}.xml`]]);
     if (linked) add(`xl/tables/table${t + 1}.xml`, head + `<table xmlns="${main}" id="${t + 1}" name="Table_${t + 1}" displayName="Table_${t + 1}" ref="${range}" totalsRowShown="0"><autoFilter ref="${range}"/>` +
       `<tableColumns count="${table.columns.length}">${table.columns.map((c, i) => `<tableColumn id="${i + 1}" name="${cellXml(c)}"/>`).join('')}</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`, 'spreadsheetml.table');
   });
@@ -324,10 +329,17 @@ export async function makeWorkbook(project, outputType = 'blob') {
     add(`xl/drawings/drawing${n + 1}.xml`, head + `<xdr:wsDr xmlns:xdr="${draw}spreadsheetDrawing" xmlns:a="${draw}main" xmlns:r="${office}">${shapes.join('')}</xdr:wsDr>`, 'drawing');
     if (rels.length) zip.file(`xl/drawings/_rels/drawing${n + 1}.xml.rels`, relations(rels));
   });
+  // The last sheet carries the mark and says what the file is. Its first words tell Open Knots not to read it as figures.
+  const about = [[MADE], ...(project.about ?? [['Each sheet with a table can be opened again in Open Knots.'], ['Open Knots works on this computer and sends nothing away.']])];
+  addSheet(sheetName('About', 'About'), `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="5" customWidth="1"/><col min="2" max="2" width="34" customWidth="1"/><col min="3" max="3" width="92" customWidth="1"/><col min="4" max="4" width="24" customWidth="1"/></cols><sheetData>` +
+    about.map((line, r) => line.length ? `<row r="${r + 1}"${r ? '' : ' ht="26" customHeight="1"'}>${line.map((v, c) => `<c r="${letters(c + 1)}${r + 1}" s="${r ? ['Column', 'Figure', 'Program'].includes(line[0]) ? 1 : 0 : 3}" t="s"><v>${string(v)}</v></c>`).join('')}</row>` : '').join('') + '</sheetData><pageSetup orientation="landscape" fitToHeight="0"/><drawing r:id="rId1"/>', [['drawing', '../drawings/drawingAbout.xml']]);
+  zip.file('xl/media/open-knots.png', MARK, { base64: true });
+  add('xl/drawings/drawingAbout.xml', head + `<xdr:wsDr xmlns:xdr="${draw}spreadsheetDrawing" xmlns:a="${draw}main" xmlns:r="${office}"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>50000</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>30000</xdr:rowOff></xdr:from><xdr:ext cx="270000" cy="270000"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Open Knots" descr="Open Knots"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="270000" cy="270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`, 'drawing');
+  zip.file('xl/drawings/_rels/drawingAbout.xml.rels', relations([['image', '../media/open-knots.png']]));
   add('xl/sharedStrings.xml', head + `<sst xmlns="${main}" uniqueCount="${shared.size}">${[...shared.keys()].map(s => `<si><t xml:space="preserve">${cellXml(s)}</t></si>`).join('')}</sst>`, 'spreadsheetml.sharedStrings');
-  add('xl/styles.xml', head + `<styleSheet xmlns="${main}"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>` +
-    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E79"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>', 'spreadsheetml.styles');
+  add('xl/styles.xml', head + `<styleSheet xmlns="${main}"><fonts count="3"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="15"/><color rgb="FF2B45E0"/><name val="Arial"/></font></fonts>` +
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2B45E0"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>', 'spreadsheetml.styles');
   add('xl/workbook.xml', head + `<workbook xmlns="${main}" xmlns:r="${office}"><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`, 'spreadsheetml.sheet.main');
   zip.file('xl/_rels/workbook.xml.rels', relations([...sheets.map((_, i) => ['worksheet', `worksheets/sheet${i + 1}.xml`]), ['styles', 'styles.xml'], ['sharedStrings', 'sharedStrings.xml']]));
   zip.file('_rels/.rels', relations([['officeDocument', 'xl/workbook.xml']]));
@@ -416,8 +428,10 @@ export async function readWorkbook(bytes, plain) {
     }).filter(line => line.length);
     if (grid.length > MAX_ROWS + 1) throw new Error('A table can have up to ' + MAX_ROWS + ' rows.');
     // The helper sheets behind our own Start to end charts are not data.
+    if (grid[0]?.filter(Boolean).join() === MADE) continue;
     if (grid[0]?.join() === 'Line,Base,Total,Added,Removed,Running total') continue;
-    if (grid.length > 1) tables.push(makeTable(sheet.getAttribute('name'), grid));
+    const from = plain ? 0 : headingRow(grid);
+    if (grid.length > from + 1) tables.push(makeTable(sheet.getAttribute('name'), grid.slice(from)));
   }
   if (!tables.length) throw new Error('No ' + (hidden.length ? 'visible ' : '') + 'sheet in this workbook has a header row with data under it.');
   tables.notes = [hidden.length && 'Hidden sheets were not opened: ' + hidden.join(', ') + '.',

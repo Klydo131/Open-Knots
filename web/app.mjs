@@ -1,5 +1,6 @@
 import { stories,previous,moveSlide,narration,makeDeck,keyAction,stepIndex,speakerNotes,enterScope } from './story.mjs';
 import { icon } from './icons.mjs';
+import { calm, comfort, fileNamed, madeWith, stamped, useComfort } from './comfort.mjs';
 import { atlas } from './atlas.mjs';
 import { officeLocations } from './directory-map.mjs';
 import { reviewPanel } from './review.mjs';
@@ -32,6 +33,9 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 const page = $('#page');
 const notice = $('#notice');
 const tools = $('.tools');
+useComfort();
+$('#comfort').onclick = () => comfort({ element, button: action });
+$('#comfort').prepend(icon('sliders-horizontal'));
 const navigation = [...document.querySelectorAll('[data-view]')];
 let state = createState();
 let view = 'home';
@@ -156,7 +160,7 @@ document.addEventListener('keydown', event => {
 
 function download(filename, blob) {
   const link = element('a');
-  link.download = filename;
+  link.download = fileNamed(filename);
   link.href = URL.createObjectURL(blob);
   document.body.append(link);
   link.click();
@@ -167,8 +171,8 @@ function downloadText(filename, content, type) {
   download(filename, new Blob([content], { type: type + ';charset=utf-8' }));
 }
 
-function exportChart(canvas, filename) {
-  canvas.toBlob(blob => {
+async function exportChart(canvas, filename) {
+  (await stamped(canvas)).toBlob(blob => {
     if (blob) download(filename, blob);
     else status('Unable to render the chart.', true);
   });
@@ -1156,7 +1160,7 @@ function studio() {
     let frame, presenter = null, started = Date.now(), clock;
     function show(previousIndex) {
       cancelAnimationFrame(frame);
-      if(index!==previousIndex&&look.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if(index!==previousIndex&&look.motion&&!calm()){
         const start=performance.now();
         function tick(time){
           if(!dialog.isConnected)return;
@@ -1254,7 +1258,7 @@ function studio() {
     slides.forEach((slide,i)=>{
       const canvas = element('canvas');
       paint(canvas,i,1920);
-      pages.append(canvas);
+      pages.append(element('div', 'print-page', canvas, madeWith()));
     });
     document.body.append(pages);
     const cleanup = () => pages.remove();

@@ -72,6 +72,8 @@ Press **Tell us** at the top of any page. Choose how easy it was, say what you w
 
 The mission can make a **mailbox** first, at the bottom of **Union board** or **Territory**. Churches then lock their files for the mission without any password, and the mission opens them all with one. Before the first file, call the office and type the four words they read to you. The app checks them.
 
+**One way to fill in a file.** Every church and office uses the same template, from **Union board**, so the figures fit together. [The data standard](data-standard.md) has the columns, the rules and the steps for Excel, Google Sheets and Power BI.
+
 Before you share a map: write towns, never homes or people. Leave a place out where being known could put believers in danger. In the ancestral lands of Indigenous peoples, ask their leaders first.
 
 ## Make an app like this with AI

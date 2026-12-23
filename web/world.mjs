@@ -3,8 +3,9 @@
 // Crossing: what was added to the membership and what was subtracted, with what is left as the growth.
 // Motion follows the figures, stops with still(), and is left out when the device asks for less motion.
 import { say, periodName } from './history.mjs';
+import { calm, pace } from './comfort.mjs';
 
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export { calm };
 export function svg(tag, attributes = {}, ...children) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
@@ -104,6 +105,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
   let view = null, picture = null, made = '', frame = 0, stopped = false, counting = 0, count = null, width = 0, height = 0, scale = 1;
 
   function roll(value, words, time) {
+    time *= pace();
     cancelAnimationFrame(counting);
     const from = count;
     count = value;
@@ -114,6 +116,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
   }
   // Runs one drawing from where it is to where it should be. Without motion it is there at once.
   function run(draw, time) {
+    time *= pace();
     cancelAnimationFrame(frame);
     if (calm() || stopped || !time) return draw(1, 1);
     const start = performance.now(), step = now => { const t = Math.min(1, Math.max(0, (now - start) / time)); draw(t, ease(t)); if (t < 1 && node.isConnected) frame = requestAnimationFrame(step); };

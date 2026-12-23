@@ -182,7 +182,7 @@ export function drawing(project, item) {
     return { paths: [], texts: [line(data.title, 0, small, true), line(words, small / 58, size, true, { color: colors.accent }), line(note, small / 58 + size / 62, small, false)] };
   }
   if (item.kind === 'road') {
-    const picture = item.media && project.media?.[item.media], made = roadParts({ labels: data.labels, values: data.series[0].values, goals: goalOf(data, item).goals, mark: data.mark, title: data.title, road: item.road, thing: item.thing, picture, w: item.w, h: item.h, show, cut });
+    const picture = item.media && project.media?.[item.media], made = roadParts({ labels: data.labels, values: data.series[0].values, goals: goalOf(data, item).goals, mark: data.mark, title: data.title, road: item.road, thing: item.thing, picture, body: item.body, w: item.w, h: item.h, show, cut });
     return { ...made, paths: made.paths.map(p => ({ ...p, color: colors[p.color] })), pictures: made.pictures.map(p => ({ ...p, media: item.media })) };
   }
   const { rows, name, band, size, each, foot } = peopleParts(data, item.w, item.h), middle = r => r.y + band / 2 - size / 120;

@@ -4,6 +4,8 @@ import { atlas } from './atlas.mjs';
 import { officeLocations } from './directory-map.mjs';
 import { reviewPanel } from './review.mjs';
 import { builder, receiveFiles, restoreBuilder } from './builder.mjs';
+import { home } from './home.mjs';
+import { wear } from './days.mjs';
 import { board } from './board.mjs';
 import { church } from './church.mjs';
 import { territory } from './territory.mjs';
@@ -32,7 +34,7 @@ const notice = $('#notice');
 const tools = $('.tools');
 const navigation = [...document.querySelectorAll('[data-view]')];
 let state = createState();
-let view = 'studio';
+let view = 'home';
 let mode = 'empty';
 let demoAllowed = true;
 let activeImport = null;
@@ -137,6 +139,7 @@ function navigate(next) {
 }
 
 watchSteps();
+$('.brand').addEventListener('click', () => navigate('home'));
 $('#feedback').addEventListener('click', () => tellUs({ element, action, text, toolbar, select, check, status, download, navigate }, view));
 for (const button of navigation) {
   button.addEventListener('click', () => navigate(button.dataset.view));
@@ -1319,6 +1322,7 @@ function render() {
   $('#environment').textContent = directoryView ? 'Public directory' :
     mode === 'demo' ? 'Demo data' : 'On this device';
   page.replaceChildren(...({ studio,
+    home: () => home({ element, action, text, toolbar, status, navigate, card, render }),
     builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures }),
     board: () => board({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'board' }),
     church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
@@ -1328,9 +1332,10 @@ function render() {
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
   page.querySelector('h1').tabIndex = -1;
+  wear(view, $('#main'));
 }
 
-const restored = restoreBuilder().then(() => { if (view === 'builder') render(); });
+const restored = restoreBuilder().then(() => { if (view === 'builder' || view === 'home') render(); });
 // "Open with Open Knots" in the computer's file list, once the app is installed.
 globalThis.launchQueue?.setConsumer(async ({ files }) => {
   if (!files?.length) return;
@@ -1346,7 +1351,7 @@ try {
     if (demoAllowed && mode === 'empty') {
       state = demo;
       mode = 'demo';
-      render();
+      if (view !== 'home') render();
     }
   } else if (response.status !== 204) {
     throw new Error('The local demo is unavailable.');

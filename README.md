@@ -26,6 +26,16 @@ Use a supported, patched Node runtime. From this folder run `node --test` and `n
 
 The web and single-file editions carry a rule that stops the page from sending data to any server, so reports stay in the browser. The site host still sees ordinary visits, such as the address a visitor connects from. They leave out review codes and the live directory, which need `server.mjs`. Work saved in one edition does not appear in another by itself: use **Save project** or a cloud copy to move it. Give the web edition its own address where possible, because pages on the same address share browser storage.
 
+## Home
+
+Open Knots opens on **Home**. Four sample churches walk toward a chapel on a hill. Drag one along the road or change its number, and when it reaches its goal a window of the chapel lights up. **Draw your own road** takes a line from your finger or mouse, and **Put this on a slide** carries the road and the figures into Builder.
+
+The sky follows the clock of your device: morning, day, sunset or night. Press the sun to change it.
+
+Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Each tool keeps the colors and living things of its day. Palms grow in Territory as towns are answered, people arrive in My church as you fill in the page, a bird joins for each lesson you finish, and a star comes out on the Union board for each period. The movement is short, happens when you arrive, and is off when your device asks for less motion.
+
+Then come six slides to begin from, and the lessons. When a presentation is saved on this device, Home shows its first slide and a button to continue. **Open a file** takes Excel, CSV, PowerPoint or a saved project, and a file can also be dropped on the page. The name Open Knots always leads back here. **Review** is now under **More**.
+
 ## Builder
 
 Builder turns tables, words, pictures and video into a presentation.
@@ -220,7 +230,7 @@ An operator can start the app with `node server.mjs --demo PATH_TO_SYNTHETIC_CSV
 
 ## Presentation studio
 
-Start in Studio with a fictional example, or import a CSV. Select a calendar quarter, union and reporting level. Choose a local field or church when applicable. Studio uses register events only, grouped by reporting date. A missing month means no register rows for that measure. An explicit zero is distinct from missing data. A month with some rows does not establish complete coverage.
+Open **Studio** for a fictional example, or import a CSV. Select a calendar quarter, union and reporting level. Choose a local field or church when applicable. Studio uses register events only, grouped by reporting date. A missing month means no register rows for that measure. An explicit zero is distinct from missing data. A month with some rows does not establish complete coverage.
 
 Studio hides organization names by default for imported slides. Turning names on affects previews, presentations and PNGs. Choosing another organization resets the choice, and going back to an earlier report restores what you chose there. Avoid identifying information in custom titles. Use Slide design to change the deck title, theme, chart type, column depth and included measures. Bars are the default for comparisons. The optional 3D treatment shades the columns without rotating the axes. Present uses arrow keys or on-screen controls. Export 4K PNG saves the selected slide at 3840 × 2160. Imported slides require union-quarter approval before presentation or export. New evidence can reopen approval. Session data and slide choices disappear on refresh.
 

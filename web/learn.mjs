@@ -1,4 +1,5 @@
 // The Learn page: how to install the app, and lessons that point at the real buttons and wait for the person to use them.
+import { grown } from './days.mjs';
 const visible = node => node.getClientRects().length > 0;
 const find = selector => () => [...document.querySelectorAll(selector)].find(visible);
 const named = (label, where = '#page') => () => [...document.querySelectorAll(where + ' :is(button,summary)')].find(node => visible(node) && (node.textContent.trim() === label || node.getAttribute('aria-label') === label));
@@ -134,6 +135,7 @@ const INSTALL = {
 let way = 'file';
 export function learn(ui) {
   const { element, action, text, toolbar, card, render } = ui, done = learned();
+  queueMicrotask(() => grown(LESSONS.filter(l => done.includes(l.id)).length / LESSONS.length));
   const heading = element('div', 'page-title', element('div', '', element('h1', '', 'Learn Open Knots'), text('Short lessons on the real app. Each one points at a button and waits for you to press it.')));
   const lessons = LESSONS.map(lesson => {
     const known = done.includes(lesson.id), open = action(known ? 'Do it again' : 'Start', () => start(lesson, ui), !known);

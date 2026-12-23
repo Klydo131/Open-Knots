@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { parseDelimited, makeTable, figured, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move } from '../web/table.mjs';
-import { MAX_ITEMS, figureOf, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from '../web/project.mjs';
+import { palette, MAX_ITEMS, figureOf, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from '../web/project.mjs';
 import { sampleProject, headlines, arrangements, deckFrom, finished, freeSpot, settled, sizeFor, isSample, tall, LAYOUTS } from '../web/layouts.mjs';
 import { clicks } from '../web/show.mjs';
 import { makeWorkbook, makePowerPoint, sheetNames } from '../web/office.mjs';
@@ -276,9 +276,10 @@ test('drawings, counted dots and a highlighted bar reach PowerPoint and Excel', 
   assert.doesNotMatch(one, /drawn-\d/);
   const chart = await zip.file(/^ppt\/charts\/chart\d+\.xml$/)[0].async('string');
   assert.equal(chart.match(/<c:dPt>/g).length, 4);
-  assert.equal(chart.match(/FFC53D/g).length >= 1, true);
+  const accent = palette(project.theme).accent.slice(1).toUpperCase();
+  assert.ok(chart.includes(accent));
   const book = await JSZip.loadAsync(await makeWorkbook(project, 'nodebuffer'));
-  assert.match(await book.file('xl/charts/chart1.xml').async('string'), /<c:dPt><c:idx val="2"\/>.*FFC53D/);
+  assert.match(await book.file('xl/charts/chart1.xml').async('string'), new RegExp('<c:dPt><c:idx val="2"/>.*' + accent));
   const dots = await book.file('xl/drawings/drawing4.xml').async('string');
   assert.match(dots, /Open Knots people.*Riverside.*143.*Each dot stands for 1</s);
   for (const xml of [one, dots]) { const ids = [...xml.matchAll(/cNvPr id="(\d+)"/g)].map(x => x[1]); assert.equal(new Set(ids).size, ids.length); }

@@ -10,6 +10,7 @@ import { readWorkbook } from './office.mjs';
 import { makeTable, parseDelimited } from './table.mjs';
 import { mailboxTool, openedMailboxes, tryMailbox } from './mailbox.mjs';
 import { keeper } from './store.mjs';
+import { grown } from './days.mjs';
 
 const UNION = 'Southern Luzon Philippine Union Mission', keep = keeper('territory', 'Territory');
 let towns = {}, field = '', province = '', chosen = '', sample = false, opened = null, notes = [], undo = null;
@@ -71,6 +72,7 @@ export function territory(ui) {
     spots = draw(canvas, list, width, Math.min(3, devicePixelRatio || 1), chosen).spots;
     canvas.setAttribute('aria-label', 'Map of ' + name + '. ' + Object.entries(STATES).map(([key, label]) => label + ': ' + sum.count[key]).join('. '));
     slides.disabled = send.disabled = sum.count.unsaid === sum.total;
+    if (active()) grown(1 - sum.count.unsaid / (sum.total || 1));
     keep.tell();
     facts.replaceChildren(card(element('h2', '', name), element('dl', 'church-sums', ...Object.entries(STATES).flatMap(([key, label]) => [element('dt', 'state ' + key, label), element('dd', '', towns_(sum.count[key]))])),
       ...(sum.count.none ? [text(say(sum.people.none) + ' people live where we know of no group.', 'callout')] : []),

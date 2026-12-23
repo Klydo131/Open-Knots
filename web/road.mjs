@@ -9,16 +9,18 @@ const MOST = 60;
 // A road is kept as short text such as "2,90 40,62 97,14": hundredths of the width and height.
 export const roadText = points => points.slice(0, MOST).map(p => p.map(v => Math.min(100, Math.max(0, Math.round(v)))).join(',')).join(' ');
 export const readRoad = value => Object.hasOwn(ROADS, value) ? value : typeof value === 'string' && value.length < 500 && /^\d{1,3},\d{1,3}( \d{1,3},\d{1,3}){1,59}$/.test(value) ? roadText(value.split(' ').map(p => p.split(',').map(Number))) : 'lanes';
-// Keeps the shape of a finger's line with few points. A tap or a scribble in one spot is not a road.
+// Keeps the shape of a finger's line with few points, far enough apart that rounding cannot make the road bumpy. A tap or a scribble in one spot is not a road.
 export function drawnRoad(points) {
-  let gap = 3, kept;
+  let gap = 7, kept;
   do {
     kept = points.slice(0, 1);
     for (const p of points) if (Math.hypot(p[0] - kept.at(-1)[0], p[1] - kept.at(-1)[1]) >= gap) kept.push(p);
+    if (kept.length > 1) kept[kept.length - 1] = points.at(-1); // It ends where the finger was lifted.
     gap *= 1.3;
   } while (kept.length > MOST);
   const long = kept.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - kept[i - 1][0], p[1] - kept[i - 1][1]) : 0, 0);
-  return long < 25 ? null : roadText(kept);
+  // A hand shakes a little, so each point leans toward its neighbours.
+  return long < 25 ? null : roadText(kept.map((p, i) => i && i < kept.length - 1 ? [0, 1].map(k => (kept[i - 1][k] + 2 * p[k] + kept[i + 1][k]) / 4) : p));
 }
 
 // A smooth line through the points, with the way walked so far at each step.
@@ -66,8 +68,13 @@ const MADE = {
 };
 const put = (d, [x, y], size) => d.map(([c, ...n]) => [c, ...n.map((v, i) => (i % 2 ? y : x) + v * size)]);
 
+// The room for one shared road, with a head's height and two lines of words above it.
+export function roadFrame(w, h, body = Math.min(1, Math.max(.32, h * .13))) {
+  const size = Math.min(16, Math.max(9, h * 2.6)), high = size / 60 * 2.05, top = .5;
+  return { body, size, high, box: { x: body * .6, y: top + body + high, w: Math.max(.3, w - body * 1.2), h: Math.max(.3, h - .32 - top - body - high - .1) } };
+}
 // The whole picture as shapes and words. "far" says where on its road a part stands, so that the show can move it from its last place.
-export function roadParts({ labels, values, goals, mark = -1, title, road = 'lanes', thing = 'walker', picture, w, h, show, cut }) {
+export function roadParts({ labels, values, goals, mark = -1, title, road = 'lanes', thing = 'walker', picture, body: tall, w, h, show, cut }) {
   const steps = progress(values, goals), n = labels.length, paths = [], texts = [], pictures = [], roads = [];
   const say = i => { const { value, goal } = steps[i]; return value === null ? 'no figure' : goal === null ? show(value) + ', no goal' : show(value) + ' of ' + show(goal); };
   const fit = (text, wide, size) => cut(text, Math.max(3, Math.floor(wide * 72 / size / .56)));
@@ -92,7 +99,7 @@ export function roadParts({ labels, values, goals, mark = -1, title, road = 'lan
       texts.push({ text: fit(labels[i], side - .1, size), x: 0, y: words, w: side - .1, size, bold: i === mark, align: 'left' }, { text: say(i), x: w - end + .15, y: words, w: end - .15, size, bold: i === mark, align: 'left' });
     });
   } else {
-    const body = Math.min(1, Math.max(.32, h * .13)), size = Math.min(16, Math.max(9, h * 2.6)), high = size / 60 * 2.05, box = { x: body * .6, y: top + body + high, w: Math.max(.3, w - body * 1.2), h: Math.max(.3, foot - top - body - high - .1) };
+    const { body, size, high, box } = roadFrame(w, h, tall);
     const shared = route(SHAPES[road] ?? road.split(' ').map(p => p.split(',').map(Number)), box), used = [];
     paths.push({ color: 'mute', line: Math.max(.05, body * .12), d: path(shared.line), way: -1 });
     const last = shared.line.at(-1); paths.push({ color: 'mute', d: ring(last[0], last[1], Math.max(.08, body * .16)), way: -1 });

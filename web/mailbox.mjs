@@ -30,10 +30,10 @@ export function mailboxTool(ui, done = () => {}) {
   async function show() {
     const box = await savedMailbox('mailbox');
     inside.replaceChildren(text('Churches lock files for your mailbox without any password. You open all of them with one.'), ...(box ? [
-      text('Mailbox of ' + box.name + '. Its four words: ' + await mailboxWords(box), 'callout'), text('Give the mailbox file to every church, in a chat or by email. It is not secret. Read the four words to them by phone, so that they know it is really yours.', 'hint'),
+      text('Mailbox of ' + box.name + '. Its four words: ' + await mailboxWords(box), 'callout'), text('Give the mailbox file to every church, in a chat or by email. It is not secret. When a church calls, read the four words to it. Its app checks them. Do not send the words with the file.', 'hint'),
       toolbar(button('Download the mailbox file', () => give(box)), button('Download its key again', () => download('KEEP-' + file(box, '-mailbox-key.json'), new Blob([box.locked], { type: 'application/json' }))), button('Take it off this device', async () => { if (!confirm('Remove this mailbox from this device? You need its KEEP file and password to open files again.')) return; await keepMailbox('mailbox', null); opened.length = 0; await show(); })),
     ] : [toolbar(button('Make a mailbox', () => {
-      const name = Object.assign(element('input', 'action'), { autocomplete: 'off', maxLength: 120 }), secret = newPassword(ui);
+      const name = Object.assign(element('input', 'action'), { autocomplete: 'off', maxLength: 80 }), secret = newPassword(ui);
       ask(ui, 'Make a mailbox', 'Make it', async () => {
         if (!name.value.trim()) throw new Error('Type the name of your office.');
         const made = await makeMailbox(name.value.trim(), secret.password()), known = await readMailbox(made.open);

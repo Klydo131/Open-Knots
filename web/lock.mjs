@@ -74,7 +74,7 @@ export async function openReport(text, secrets) {
     if (plain === null) continue;
     try {
       const { name, when, data } = JSON.parse(plain);
-      if (/\.(csv|xlsx)$/i.test(name)) return { name, bytes: read(data), ...(Number.isFinite(when) && { when }) };
+      if (typeof name === 'string' && name.length <= 255 && /\.(csv|xlsx)$/i.test(name)) return { name, bytes: read(data), ...(Number.isFinite(when) && { when }) };
     } catch { /* Said below. */ }
     throw new Error('This locked file does not hold an Excel or CSV report.');
   }
@@ -91,7 +91,10 @@ async function sharedKey(mine, theirs, from, to, use) {
   const secret = await crypto.subtle.importKey('raw', await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, mine, 256), 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: join(from, to), info: SEALED_HEAD }, secret, { name: 'AES-GCM', length: 256 }, false, [use]);
 }
+// The name stands inside sentences that people trust, so it can hold no quotes, line breaks or invisible signs.
+export const mailboxName = name => name.length <= 80 && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,'&()\/-]*$/u.test(name);
 export async function makeMailbox(name, password) {
+  if (!mailboxName(name)) throw new Error('Write the name with letters, numbers and simple signs only, at most 80.');
   const pair = await crypto.subtle.generateKey(CURVE, true, ['deriveBits']), key = write(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)));
   return { open: JSON.stringify({ format: MAILBOX, schemaVersion: 1, name, key }) + '\n', key: await lock(JSON.stringify({ format: MAILBOX, name, key, secret: write(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))) }), password) };
 }
@@ -101,7 +104,8 @@ export async function readMailbox(text) {
   try {
     if (box.format !== MAILBOX || box.schemaVersion !== 1 || typeof box.name !== 'string' || !box.name.trim()) throw 0;
     await crypto.subtle.importKey('raw', read(box.key), CURVE, false, []);
-    return { name: box.name.trim().slice(0, 120), key: box.key };
+    if (!mailboxName(box.name.trim())) throw 0;
+    return { name: box.name.trim(), key: box.key };
   } catch { throw new Error('This is not a mailbox from Open Knots.'); }
 }
 // The same four words on both ends of the phone mean that nobody swapped the mailbox on the way.

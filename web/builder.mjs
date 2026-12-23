@@ -4,7 +4,7 @@ import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, 
   palette, onBox, drawing, BUILDS, chartColors, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
   MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from './project.mjs';
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
-import { LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
+import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
 import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
@@ -193,12 +193,13 @@ export function receiveFiles(handles) { arrived.push(...handles); }
 export const takeTables = list => { addTables(list); step = 'data'; };
 // Slides made on another page stand after the ones that are here, or in place of the untouched sample. Undo takes them back.
 export const lookNow = () => project.look ?? 'plain';
-export async function takeDeck({ title, tables, slides, pictures = {} }) {
+export async function takeDeck({ title, tables, slides, pictures = {}, apart }) {
+  if (apart && (JSON.stringify(project.slides).includes(apart) || apart === BOARD_TITLE && project.tables.some(t => /^Our (flock|records)/.test(t.name)))) throw new Error('The open presentation holds slides ' + (apart === BOARD_TITLE ? 'for the church board' : 'for the whole church') + '. Save it, start a new one in the Builder, and then make these. The two must not travel in one file.');
   const media = {}, ids = new Map();
   for (const [name, file] of Object.entries(pictures)) { const id = newId(); ids.set(name, id); media[id] = await readImage(file); }
-  const sample = untouched(), kept = sample ? [] : project.tables, names = kept.map(t => t.name), now = new Map(tables.map(t => { const name = uniqueName(t.name, names, 'Table', 31); names.push(name); return [t.name, name]; }));
+  const own = sampleProject().tables.map(t => JSON.stringify(t)), sample = untouched(), kept = sample ? project.tables.filter(t => !own.includes(JSON.stringify(t))) : project.tables, names = kept.map(t => t.name), now = new Map(tables.map(t => { const name = uniqueName(t.name, names, 'Table', 31); names.push(name); return [t.name, name]; }));
   if (names.length > 50 || slides.length + (sample ? 0 : project.slides.length) > 200) throw new Error('This presentation is full. Start a new one in the Builder first.');
-  slideAt = sample ? 0 : project.slides.length; chosen = null; step = 'slides';
+  slideAt = sample ? 0 : project.slides.length; tableAt = pageAt = 0; chosen = null; step = 'slides';
   edit({ ...(sample && { title }), media: { ...project.media, ...media }, tables: [...kept, ...tables.map(t => ({ ...t, name: now.get(t.name) }))], slides: [...(sample ? [] : project.slides), ...slides.map(s => ({ ...s, items: s.items.map(x => x.table ? { ...x, table: now.get(x.table) } : ids.has(x.media) ? { ...x, media: ids.get(x.media) } : x) }))] });
 }
 

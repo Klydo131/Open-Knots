@@ -17,7 +17,7 @@ export function stateOf(town) {
   if (!town) return 'unsaid';
   if (town.churches || town.companies) return 'church';
   if (town.groups || town.places?.length || town.reached) return 'group';
-  return town.none ? 'none' : 'unsaid';
+  return town.none || Object.keys(COUNTS).every(k => town[k] === 0) ? 'none' : 'unsaid';
 }
 // Named barangays and a bare count can both be known. The larger one is used, because names may be left out on purpose.
 export const reachedIn = town => Math.max(town?.places?.length ?? 0, town?.reached ?? 0);
@@ -35,10 +35,13 @@ export function townTable(towns, list, names = false) {
   const said = sorted(list).filter(p => stateOf(towns[p.code]) !== 'unsaid');
   return { name: 'Territory', columns: [...HEAD, ...(names ? ['Barangay names'] : [])], rows: said.map(p => { const t = towns[p.code]; return [p.code, p.name, p.province, p.field, p.people, STATES[stateOf(t)], ...Object.keys(COUNTS).map(k => t[k] ?? null), reachedIn(t) || null, p.barangays.length, ...(names ? [(t.places ?? []).join('; ')] : [])]; }) };
 }
+// Made-up answers must never be counted with real ones, whatever the file is called later.
+export const markSample = t => ({ ...t, columns: [...t.columns, 'Sample'], rows: t.rows.map(row => [...row, 'Made up']) });
 // Reads one table back, by code or by town and province, and says what it could not place.
 export function readTowns(table) {
   const heads = table.columns.map(key), at = (...names) => { for (const name of names) { const i = heads.indexOf(name); if (i >= 0) return i; } return -1; }, columns = { code: at('town code', 'code', 'psgc'), town: at('town', 'municipality', 'city municipality', 'municipality city'), province: at('province'), answer: at('answer', 'status'), churches: at('churches', 'church'), companies: at('companies', 'company'), groups: at('care groups', 'care group'), reached: at('barangays reached'), places: at('barangay names') };
   if (columns.code < 0 && columns.town < 0) throw new Error('This file has no Town code or Town column.');
+  if (at('sample') >= 0) throw new Error('This file is a sample. Its answers are made up, so they were not added.');
   const towns = {}, faults = [];
   table.rows.forEach((row, n) => {
     const cell = name => columns[name] < 0 ? null : row[columns[name]] ?? null, say = text => faults.push('Row ' + (n + 2) + ': ' + text);
@@ -55,8 +58,8 @@ export function readTowns(table) {
     const known = new Map(p.barangays.map(b => [key(b), b])), listed = String(cell('places') ?? '').split(';').map(s => s.trim()).filter(Boolean), places = listed.map(b => known.get(key(b))).filter(Boolean);
     if (places.length < listed.length) say('barangay names that are not in the list for ' + p.name + ': ' + (listed.length - places.length) + '.');
     if (places.length) town.places = [...new Set(places)].sort();
-    if (stateOf(town) === 'unsaid' && (answer.startsWith('none') || ['churches', 'companies'].every(k => town[k] === 0))) town.none = true;
-    if (stateOf(town) === 'unsaid' && answer && answer !== 'not answered yet') say('write how many churches, companies or care groups there are.');
+    if (stateOf(town) === 'unsaid' && answer.startsWith('none')) town.none = true;
+    if (stateOf(town) === 'unsaid' && (town.churches === 0 || answer && answer !== 'not answered yet')) say('write how many churches, companies or care groups there are.');
     if (stateOf(town) !== 'unsaid') towns[p.code] = p.code in towns ? join(towns[p.code], town) : town;
   });
   return { towns, faults };

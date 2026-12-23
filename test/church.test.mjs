@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { churchTable, findings, fullName, givingTable, newBook, openBook, remittance, sampleBook } from '../web/flock.mjs';
+import { churchTable, findings, fullName, givingTable, moved, newBook, openBook, remittance, sampleBook } from '../web/flock.mjs';
 import { churchDeck, territoryDeck } from '../web/layouts.mjs';
-import { merge, openTowns, reachedIn, readTowns, sampleTowns, stateOf, summary, townTable, within } from '../web/reach.mjs';
+import { markSample, merge, openTowns, reachedIn, readTowns, sampleTowns, stateOf, summary, townTable, within } from '../web/reach.mjs';
 import { PLACES } from '../web/places.mjs';
 import { buildHistory, recordsOf, reporting, totalsTable, valueOf } from '../web/history.mjs';
 import { makeTable, parseDelimited, toCsv } from '../web/table.mjs';
@@ -90,4 +90,46 @@ test('what was kept on the device is checked again when it is opened', () => {
   const code = PLACES[0].code;
   assert.deepEqual(openTowns({ [code]: { churches: 2, groups: -1, places: ['<img>', PLACES[0].barangays[0]], extra: 1 }, zzz: { churches: 1 } }), { [code]: { churches: 2, places: [PLACES[0].barangays[0]] } });
   assert.deepEqual(openTowns(sampleTowns()), sampleTowns()); assert.equal(stateOf(undefined), 'unsaid');
+});
+
+test('the groups are followed from quarter to quarter, and a shorter book is questioned', () => {
+  const at = (members, unknown, reclaim) => ({ members, unknown, reclaim }), said = (a, b) => findings({ quarters: { '2026 Q2': a, '2026 Q3': b } }, '2026 Q3').find(f => f.title.startsWith('Since last quarter'));
+  assert.match(said(at(200, 20, 10), at(200, 12, 10)).title, /Still to find 20 → 12$/);
+  assert.doesNotMatch(said(at(200, 20, 10), at(200, 12, 10)).text, /only taken off/); assert.match(said(at(200, 20, 10), at(190, 12, 10)).text, /only taken off/);
+  assert.equal(said(at(200, 20, 10), at(200, 20, 10)), undefined);
+});
+
+test('a church that moves keeps its past with the mission it had, and months without a kind send no zero', () => {
+  const money = { deposit: null, lines: [{ date: '2026-08-01', from: 1, to: 1, tithe: null, offering: 500, budget: null, other: null }] };
+  const book = { ...newBook(), church: 'Hope', town: 'T', parent: 'B Mission', quarters: { '2026 Q2': { members: 5 }, '2026 Q3': { members: 6 }, '2026 Q4': { members: 7 } }, months: { '2026-08': structuredClone(money), '2026-10': structuredClone(money) } };
+  moved(book, 'A Mission', '2026 Q4');
+  assert.deepEqual(churchTable(book).rows.map(r => r[3]), ['A Mission', 'A Mission', 'B Mission']);
+  assert.deepEqual(givingTable(book).rows.map(r => [r[3], r[4], r[5]]), [['A Mission', null, 500], ['B Mission', null, 500]]);
+  assert.deepEqual(openBook(JSON.stringify(book)), book);
+});
+test('a list in place of a date is not taken from a saved file, and lines keep their number', () => {
+  const line = { from: 1, to: 1, tithe: 1 }, odd = openBook(JSON.stringify({ ...newBook(), months: { '2026-01': { lines: [{ ...line, date: ['2026-01-03'] }] } } })).months['2026-01'];
+  assert.equal(odd.lines[0].date, ''); assert.match(remittance('2026-01', odd).faults[0], /Line 1/);
+  assert.match(remittance('2026-01', { deposit: null, lines: [{ date: '', from: null, to: null }, { date: '', ...line }] }).faults[0], /Line 2/);
+});
+test('slides stop at their own quarter, and the whole church sees no count of 1 to 4', () => {
+  const book = { ...newBook(), church: 'Hope', quarters: { '2026 Q1': { attendance: 80 }, '2026 Q2': { attendance: 90, baptism: 1, visitors: 12 }, '2026 Q3': { attendance: 150 }, '2026 Q4': { attendance: 3 } } };
+  const deck = churchDeck(book, '2026 Q2', 'plain', true), said = words(deck);
+  assert.doesNotMatch(said, /Q3|Q4|Baptized/); assert.match(said, /First visit",12/); assert.match(said, /Someone new belongs/); assert.match(deck.apart, /flock/);
+  assert.doesNotMatch(words(churchDeck(book, '2026 Q4', 'plain', true)), /"3"|people worship with us/);
+});
+test('made-up answers are refused, and zeros in every box mean none', () => {
+  const list = within('Cavite Mission'), sample = markSample(townTable(sampleTowns(), list));
+  assert.throws(() => readTowns(makeTable('S', parseDelimited(toCsv(sample)))), /made up/);
+  assert.equal(stateOf({ churches: 0, companies: 0, groups: 0 }), 'none');
+  const half = readTowns(makeTable('T', [['Town code', 'Churches', 'Companies', 'Care groups'], [list[0].code, 0, 0, null]]));
+  assert.deepEqual(half.towns, {}); assert.match(half.faults[0], /care groups/);
+});
+test('totals leave out the years before an organization began, and one month of three is only partly in', () => {
+  const rows = [['Period', 'Organization', 'Level', 'Parent', 'Membership'], ['2024 Q4', 'Field', 'Mission', 'Old Union', 50], ['2025 Q1', 'Field', 'Mission', 'New Union', 60], ['2024 Q4', 'Other', 'Mission', 'Old Union', 5]];
+  const h = buildHistory([file('a.csv', makeTable('A', rows))]);
+  assert.deepEqual(totalsTable(h, 'new_union', 'quarter', 'Division').rows.map(r => [r[0], r[5]]), [['2025 Q1', 60]]);
+  const m = buildHistory([file('m.csv', makeTable('M', [['Period', 'Organization', 'Parent', 'Tithes'], ['2026-10', 'Hope', 'North', 5]]))]);
+  assert.deepEqual([reporting(m, 'north', '2026 Q4', 'tithes')[0].state, reporting(m, 'north', '2026-10', 'tithes')[0].state], ['partly', 'reported']);
+  assert.equal(recordsOf(buildHistory([file('y.csv', makeTable('Y', [['Period', 'Organization', 'Membership', 'ACMS membership'], ...[900, 500, 400, 400].map((gap, i) => [String(2022 + i), 'N', 1000, 1000 - gap])]))]), 'n', ['2022', '2023', '2024', '2025']).left, null);
 });

@@ -79,7 +79,7 @@ Builder saves each change in this browser within a second and brings it back aft
 
 A photo or video you add loses the place, the date and the phone's name that were written inside it, so they do not travel with your slides. A GIF is kept as it is. A camera that records its route as a separate track inside the video, such as a dashcam or drone, still keeps that track. What was added with an older version is not changed: add it again. An Excel file holds each whole table, also the columns that no slide shows.
 
-On a web address, every page of the same address can read what this browser saved. Do not publish pages you do not trust beside Open Knots, or use the installed app.
+On a web address, every page of the same address can read what this browser saved. Do not publish pages you do not trust beside Open Knots, or use the installed app. **The same is true of the single file.** In Chrome and Edge, any other HTML file that you open on the computer can read what the single file keeps, even from another folder. Use it to try things and for slides. For a church's real figures, use the installed app, or save a locked file and press **Clear everything**.
 
 Studio does not save imported reports this way. Figures you choose to copy into Builder are saved with the project.
 
@@ -138,17 +138,25 @@ The rules behind the figures:
 - **The parent can change.** When fields move to a new union, each period counts under the union of that time. Years before a union began are drawn lighter and labeled.
 - **A field that splits, merges or closes** needs one last row with the status Closed. Until then the board waits for its report.
 - **Unknown columns are named, not guessed.** The board asks whether a new column adds up or is a count at a date, and remembers the answer on this device. Ratios and percentages are refused, because they cannot be added. To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning, where the kind is `adds up` or `count at a date`.
-- **Counts of 1 to 4 are hidden** in every view and table, with others until they cannot be worked out from the totals, the years or the membership. The more small counts a report has, the more is hidden. People who can open the folder still see them in reports that are not locked.
+- **Counts of 1 to 4 are hidden** in every view and table (a small difference between members and names in ACMS is shown, because both totals are), with others until they cannot be worked out from the totals, the years or the membership. The more small counts a report has, the more is hidden. People who can open the folder still see them in reports that are not locked.
 
 **Reported members and names in ACMS.** When reports have both figures, the board shows the difference for each quarter, how fast it is closing, and four ways to close it.
 
 **From one level to the next.** **Send the totals** makes a file of an organization's own totals for the level above. The organizations in it are not named, and a total that still waits for someone is marked Draft. So a church reports to its mission, and the union receives only the mission's totals. This file holds the real small counts, so lock it.
 
-**Mailbox.** A mission with 200 churches cannot manage 200 passwords. Under **Mailbox for locked files**, the office makes a mailbox and gives its file to every church. The file is not secret: it can only lock. A church chooses it once, and from then on its files are locked for that office with no password. The office opens all of them with the one password of its mailbox. Before the first file, compare the four words of the mailbox by phone, so nobody can swap it on the way. Keep the `KEEP-…` file and its password safe, because without both nobody can open what was sent. A mailbox shows who can read a file, not who sent it.
+**Mailbox.** A mission with 200 churches cannot manage 200 passwords. Under **Mailbox for locked files**, the office makes a mailbox and gives its file to every church. The file is not secret: it can only lock. A church chooses it once, and from then on its files are locked for that office with no password. The office opens all of them with the one password of its mailbox. Before the first file, call the office and type the four words they read to you. The app says whether they match, so nobody can swap the mailbox on the way. Keep the `KEEP-…` file and its password safe, because without both nobody can open what was sent. A mailbox shows who can read a file, not who sent it.
 
 **Locked reports.** **Lock a report** turns an Excel or CSV file into a `.locked.json` file for the shared folder, and **Download for the Union board** locks its file unless you untick it. A new password needs 15 characters or more, and **Make one for me** writes one. The board asks for the password and opens every report that it fits. It keeps typed passwords only until the page closes, so it asks again after a restart. Each mission can have its own password. Each locked file takes a moment to open, so send one file with many periods instead of many files.
 
 The board only reads the folder. It remembers which folder it was, not the figures. **Library & history, Download for the Union board** turns approved quarters into a file for the folder.
+
+## Feedback
+
+Press **Tell us** at the top of any page when something is hard, wrong or good. Choose how easy it was and write a few words. The form shows the whole note before you keep it.
+
+**Nothing is sent by the app.** Your notes wait under **More → Feedback** on your device. You can copy one into a message, share or download them all, or open one as a public post on GitHub. A note never takes names or figures by itself: buttons are named only from a fixed list, and a fault is recorded by its place in the code, not by its message.
+
+The person who gathers feedback opens the files on the same page. The notes are joined, the same note counts once, and the page where most people struggled comes first.
 
 ## Story mode
 

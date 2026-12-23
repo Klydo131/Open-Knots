@@ -58,17 +58,24 @@ export async function lockChoice({ element, action, text, select, toolbar }) {
   const show = async () => {
     line.replaceChildren(select('How to lock it', [['mailbox', box ? 'For the mailbox of ' + box.name : 'For the mailbox of an office'], ['password', 'With a password'], ['open', 'Do not lock it']], way, value => { way = value; show(); }));
     secret.boxes.hidden = way !== 'password'; sealing.hidden = way !== 'mailbox';
-    note.textContent = box ? 'Only ' + box.name + ' can open it, and no password is needed. Its four words are “' + await mailboxWords(box) + '”. Call the office and compare them once.' : 'Ask your mission or union for its mailbox file, then choose it here.';
+    note.textContent = box ? 'Only the owner of this mailbox, named “' + box.name + '”, can open it. No password is needed.' + (box.checked ? ' You checked its four words.' : '') : 'Ask your mission or union for its mailbox file, then choose it here.';
+    proof.hidden = !box || Boolean(box.checked);
   };
+  // The app compares, because people often do not. It never shows the words, so they cannot be copied from here.
+  const heard = Object.assign(element('input', 'action'), { autocomplete: 'off', spellcheck: false, autocapitalize: 'none' }), proof = element('div', 'locks', element('label', 'field', 'Call the office on a number you already know. Type the four words they read to you', heard), toolbar(action('Check the words', async () => {
+    const plain = value => value.toLowerCase().replace(/[^a-z]/g, '');
+    if (plain(heard.value) !== plain(await mailboxWords(box))) { wrong.textContent = 'These are not the words of this mailbox. Ask them to read the words again. If they still differ, do not use this mailbox file.'; wrong.hidden = false; return; }
+    box = { ...box, checked: true }; wrong.hidden = true; await keepMailbox('sendto', box); await show();
+  })));
   const pick = action('Choose a mailbox file', () => picker.click()), wrong = element('p', 'callout error');
   wrong.setAttribute('role', 'alert'); wrong.hidden = true;
   picker.onchange = async () => {
-    try { const file = picker.files[0]; if (!file) return; if (file.size > 5000) throw new Error('This is not a mailbox from Open Knots.'); box = await readMailbox(await file.text()); await keepMailbox('sendto', box); wrong.hidden = true; await show(); }
+    try { const file = picker.files[0]; if (!file) return; if (file.size > 5000) throw new Error('This is not a mailbox from Open Knots.'); const next = await readMailbox(await file.text()); box = next.key === box?.key && next.name === box.name ? box : next; heard.value = ''; await keepMailbox('sendto', box); wrong.hidden = true; await show(); }
     catch (error) { wrong.textContent = error.message; wrong.hidden = false; } finally { picker.value = ''; }
   };
-  sealing.append(note, wrong, toolbar(pick), picker);
+  sealing.append(note, proof, wrong, toolbar(pick), picker);
   await show();
-  return { boxes: element('div', 'locks', line, sealing, secret.boxes), told: () => way === 'mailbox' ? 'Locked file downloaded. Only ' + box.name + ' can open it.' : 'Locked file downloaded. Tell its password another way, such as by phone.',
+  return { boxes: element('div', 'locks', line, sealing, secret.boxes), told: () => way === 'mailbox' ? 'Locked file downloaded. Only ' + box.name + ' can open it.' + (box.checked ? '' : ' You have not checked the four words of this mailbox yet.') : 'Locked file downloaded. Tell its password another way, such as by phone.',
     async seal(name, bytes, when) {
       if (way === 'open') return null;
       if (way === 'password') return lockReport(name, bytes, secret.password(), when);

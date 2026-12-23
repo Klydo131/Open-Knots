@@ -89,18 +89,19 @@ export function parseDelimited(input) {
 }
 
 // Text that a spreadsheet would run as a formula gets a leading apostrophe.
+const FORMULA = /^\s*[=+\-@]|^\t/;
 export function toCsv(table) {
   const field = value => {
     let s = String(value ?? '');
-    if (typeof value === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s;
-    return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
+    if (typeof value === 'string' && FORMULA.test(s)) s = "'" + s;
+    return /[",;\t\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
   };
   return '\uFEFF' + [table.columns, ...table.rows].map(line => line.map(field).join(',')).join('\r\n') + '\r\n';
 }
 
 // The two forms a spreadsheet or slide app looks for when someone pastes.
 export function toClipboard(table) {
-  const safe = value => typeof value === 'string' && /^[=+\-@\t]/.test(value) ? "'" + value : String(value ?? '');
+  const safe = value => typeof value === 'string' && FORMULA.test(value) ? "'" + value : String(value ?? '');
   const html = value => safe(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>');
   const lines = [table.columns, ...table.rows];
   return { text: lines.map(line => line.map(value => safe(value).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'),

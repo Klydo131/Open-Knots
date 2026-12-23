@@ -142,19 +142,24 @@ export function deckFrom(project, table) {
 }
 
 // The quarter of a church as slides. The board sees the whole flock. The church sees only what everyone may see: no groups, no giving, no records.
+// Slides for the board and slides for everyone must not stand in one presentation, because a saved file or the Back key would show them.
+export const BOARD_TITLE = 'Do we know the state of our flock?', OPEN_TITLE = 'What God is doing among us';
 export function churchDeck(book, period, look, open) {
   const q = book.quarters[period] ?? {}, tables = [], slides = [], add = (notes, ...items) => slides.push({ notes, items: items.filter(Boolean) }), away = toVisit(q), rate = inHundred(q);
   const use = (name, grid) => { const table = makeTable(name, grid); tables.push(table); return table; }, under = (line, y = 6.4) => words(line, .7, y, 11.9, .7, 22);
   const name = book.church || 'Our church', fits = (text, w, h, most) => fit([{ text, bold: true }], w, h, most, 0) || 28;
-  add('', side(look), strong(open ? 'What God is doing among us' : 'Do we know the state of our flock?', .7, 1.4, 7.8, 3.8, 60), words(name + '\n' + periodName(period), .7, 5.7, 7.8, 1, 22, { color: 'accent' }));
-  if (q.attendance != null) add('', foot(look), strong(show(q.attendance), .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('people worship with us on a usual Sabbath', .7, 4.1, 11.9, .9, 36), !open && rate !== null && words('That is ' + show(rate) + ' for every 100 names in our book, visitors and children included.', .7, 5.1, 11.9, .6, 22));
-  const trend = trendTable(book, 'attendance', 'People at worship');
-  if (trend) { tables.push(trend); const item = { ...dataItem('chart', trend, { x: .7, y: 1.9, w: 11.9, h: 4.9 }), kind: 'line' }; add('', heading(headlines(chartData({ tables: [trend] }, item))[0] ?? 'People at worship'), item); }
+  add('', side(look), strong(open ? OPEN_TITLE : BOARD_TITLE, .7, 1.4, 7.8, 3.8, 60), words(name + '\n' + periodName(period), .7, 5.7, 7.8, 1, 22, { color: 'accent' }));
+  // One baptism or two visitors can point to a person, so the whole church sees no count of 1 to 4.
+  const few = n => open && n > 0 && n < 5;
+  if (q.attendance != null && !few(q.attendance)) add('', foot(look), strong(show(q.attendance), .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('people worship with us on a usual Sabbath', .7, 4.1, 11.9, .9, 36), !open && rate !== null && words('That is ' + show(rate) + ' for every 100 names in our book, visitors and children included.', .7, 5.1, 11.9, .6, 22));
+  const trend = trendTable(book, 'attendance', 'People at worship', period);
+  if (trend && !trend.rows.some(row => few(row[1]))) { tables.push(trend); const item = { ...dataItem('chart', trend, { x: .7, y: 1.9, w: 11.9, h: 4.9 }), kind: 'line' }; add('', heading(headlines(chartData({ tables: [trend] }, item))[0] ?? 'People at worship'), item); }
   if (open) {
-    const joys = [['baptism', 'Baptized'], ['visitors', 'First visit']].filter(([key]) => q[key]);
+    const joys = [['baptism', 'Baptized'], ['visitors', 'First visit']].filter(([key]) => q[key] && !few(q[key]));
+    if (few(q.baptism)) add('', strong('Someone new belongs to this family', .7, 1.4, 11.9, 3.2, 72), words('Thank God, and make them feel at home.', .7, 5, 11.9, .8, 28));
     if (joys.length) { const table = use('Welcome', [['Who', 'People'], ...joys.map(([key, label]) => [label, q[key]])]); add('', heading('Thank God for every one of them'), { ...dataItem('chart', table, { x: .7, y: 1.9, w: 11.9, h: 4.9 }), kind: 'people' }); }
     add('', strong('Who will you invite next Sabbath?', .7, 1, 11.9, 3, 80), block('accent', 0, 5, WIDTH, 2.5), strong('“Be not forgetful to entertain strangers.” Hebrews 13:2', .7, 5.75, 11.9, 1, 34, { color: 'bg' }));
-    return { title: name + ' ' + period, tables, slides };
+    return { title: name + ' ' + period, tables, slides, apart: BOARD_TITLE };
   }
   if (grouped(q)) {
     const table = use('Our flock', [['Group', 'Members'], ...Object.entries(GROUPS).map(([key, [label]]) => [label, q[key] ?? 0])]);
@@ -171,7 +176,7 @@ export function churchDeck(book, period, look, open) {
   }
   const promise = q.what || 'One thing we will do for them.', by = [q.who, q.when].filter(Boolean).join(' · ');
   add('', strong('This quarter we will', .7, .8, 11.9, .8, 36), strong(promise, .7, 1.7, 11.9, 3, fits(promise, 11.9, 3, 66)), block('accent', 0, 5, WIDTH, 2.5), strong(by || 'Which team, and by when?', .7, 5.75, 11.9, 1, fits(by || 'Which team, and by when?', 11.9, 1, 34), { color: 'bg' }));
-  return { title: name + ' ' + period, tables, slides };
+  return { title: name + ' ' + period, tables, slides, apart: OPEN_TITLE };
 }
 
 // What a territory looks like, with the towns that nobody has answered for said out loud.

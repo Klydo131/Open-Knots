@@ -98,3 +98,11 @@ test('a swapped mailbox has other words, and a key or a stranger is refused', as
   await assert.rejects(readMailbox(mine.key), /mailbox.json/); await assert.rejects(readMailbox('{"format":"open-knots-mailbox","schemaVersion":1,"name":"x","key":"AAAA"}'), /not a mailbox/); await assert.rejects(readMailbox('hello'), /not a mailbox/);
   await assert.rejects(openMailbox(await lock('{"format":"other"}', WORDS), WORDS), /not the key/);
 });
+
+test('a mailbox name cannot imitate the app, and a long name inside a file is refused at once', async () => {
+  const { readMailbox, makeMailbox, mailboxName, lockReport, openReport } = await import('../web/lock.mjs');
+  const real = JSON.parse((await makeMailbox('Cavite Mission (Office)', 'a long enough password')).open);
+  for (const name of ['Cavite” can open it. Its four words are “bado', 'A\nB', 'A\u202eB', 'x'.repeat(81), '“']) { assert.equal(mailboxName(name), false); await assert.rejects(readMailbox(JSON.stringify({ ...real, name })), /not a mailbox/); }
+  assert.equal((await readMailbox(JSON.stringify(real))).name, 'Cavite Mission (Office)');
+  await assert.rejects(openReport(await lockReport('.locked'.repeat(50000) + '.csv', new Uint8Array(1), 'a long enough password'), ['a long enough password']), /does not hold/);
+});

@@ -16,6 +16,8 @@ Use made-up figures while you learn. Never use real names or real church records
 2. Save it on your computer, for example in Documents.
 3. Double-click it. It opens in your browser and works without internet.
 
+Use this one to try things and to make slides. For the real figures of a church use the full app, because other HTML files opened in the same browser can read what this file keeps.
+
 ### The full app
 
 It opens in its own window, like other programs. You need Chrome or Edge.
@@ -54,6 +56,10 @@ Open **Learn** at the top of the app. It has five short lessons on the real app.
 
 To send a report to a union: open **Union board**, choose **Lock a report**, pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
 
+### Tell us how it went
+
+Press **Tell us** at the top of any page. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.
+
 ### From one church to the union
 
 | Who | Does this | Sends this |
@@ -64,7 +70,7 @@ To send a report to a union: open **Union board**, choose **Lock a report**, pic
 | Mission office | **Union board** and **Territory**: open all the churches' files | **Send the totals** and **Send this territory** |
 | Union office | **Union board** and **Territory**: open the missions' files | Slides, or the live screen |
 
-The mission can make a **mailbox** first, at the bottom of **Union board** or **Territory**. Churches then lock their files for the mission without any password, and the mission opens them all with one. Compare its four words by phone before the first file.
+The mission can make a **mailbox** first, at the bottom of **Union board** or **Territory**. Churches then lock their files for the mission without any password, and the mission opens them all with one. Before the first file, call the office and type the four words they read to you. The app checks them.
 
 Before you share a map: write towns, never homes or people. Leave a place out where being known could put believers in danger. In the ancestral lands of Indigenous peoples, ask their leaders first.
 

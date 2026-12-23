@@ -60,26 +60,36 @@ export async function writeFile(target, content, force = false) {
 
 // Keeps one page's figures on this device. One tab owns them, so two tabs cannot overwrite each other. A sample is never handed to it.
 export function keeper(name, title) {
-  let owner = false, timer = 0, next = null;
+  let owner = false, mine = false, timer = 0, next = null, busy = 0;
+  // A page from a file shares its storage with every other page from a file.
+  const kept = globalThis.location?.protocol === 'file:' ? 'Kept in this browser. Another HTML file opened here could read it, so use the installed app for real figures.' : 'Kept on this device';
   const k = { note: '', tell: () => {},
     async open(read) {
       if (!globalThis.indexedDB || !navigator.locks) { k.note = 'This browser cannot keep your figures. Download a file before you close the page.'; return null; }
-      await new Promise(done => navigator.locks.request('open-knots-' + name, { ifAvailable: true }, lock => { owner = Boolean(lock); done(); return lock && new Promise(() => {}); }));
+      await new Promise(done => navigator.locks.request('open-knots-' + name, { ifAvailable: true }, lock => { owner = mine = Boolean(lock); done(); return lock && new Promise(() => {}); }));
       if (!owner) { k.note = title + ' is open in another tab. Changes here are not kept.'; return null; }
-      try { const text = await readKey(name); k.note = text ? 'Kept on this device' : ''; return text ? read(text) : null; }
+      try { const text = await readKey(name); k.note = text ? kept : ''; return text ? read(text) : null; }
       catch { owner = false; k.note = 'The kept copy could not be opened, so it was left alone and changes here are not kept. Download a file instead.'; return null; }
     },
     again: async read => { const text = owner && await readKey(name).catch(() => null); return text ? read(text) : null; },
-    later(value) { next = value; if (owner) k.note = 'Keeping…'; k.tell(); clearTimeout(timer); timer = setTimeout(k.now, 400); },
+    later(value) { next = value; if (owner) k.note = 'Keeping…'; k.tell(); timer ||= setTimeout(k.now, 400); },
     async now() {
       clearTimeout(timer); timer = 0;
       if (!owner || !next) return;
-      const make = next; next = null;
-      try { await writeKey(name, make()); k.note = 'Kept on this device'; } catch { k.note = 'Could not be kept on this device. Download a file.'; }
+      const make = next; next = null; busy++;
+      try { await writeKey(name, make()); k.note = kept; } catch { k.note = 'Could not be kept on this device. Download a file.'; }
+      busy--;
       k.tell();
     },
-    async forget() { clearTimeout(timer); timer = 0; next = null; if (owner) { await writeKey(name, null); k.note = ''; } },
+    // Also removes a copy that could not be read. Another tab's figures are not touched, and the person is told.
+    async forget() {
+      clearTimeout(timer); timer = 0; next = null;
+      if (!globalThis.indexedDB || !navigator.locks) return;
+      if (!mine) throw new Error(title + ' is open in another tab, so the figures kept on this device are still there. Clear them in that tab.');
+      await writeKey(name, null); owner = true; k.note = '';
+    },
   };
   if (globalThis.document) for (const [target, type] of [[document, 'visibilitychange'], [globalThis, 'pagehide']]) target.addEventListener(type, () => { if (next) k.now(); });
+  globalThis.document && addEventListener('beforeunload', event => { if (owner && (next || busy)) { event.preventDefault(); if (next) k.now(); } });
   return k;
 }

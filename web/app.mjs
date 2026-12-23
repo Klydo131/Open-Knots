@@ -20,6 +20,7 @@ import {
 import { chartCanvas } from './chart.mjs';
 import { ask, handOver, newPassword, passwordBox, showBox } from './ask.mjs';
 import { learn } from './learn.mjs';
+import { feedback, sawPage, tellUs, watchSteps } from './feedback.mjs';
 import { MAX_LOCKED_BYTES, lock, lockedParts, unlock } from './lock.mjs';
 import { mappedOffices, officeMap } from './directory-map.mjs';
 
@@ -128,12 +129,15 @@ function navigate(next) {
   const canceled = Boolean(activeImport);
   activeImport = null;
   view = next;
+  sawPage(next);
   status(canceled ? 'Import canceled. Return to Import data to select the file again.' : '');
   render();
   page.querySelector('h1')?.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
+watchSteps();
+$('#feedback').addEventListener('click', () => tellUs({ element, action, text, toolbar, select, check, status, download, navigate }, view));
 for (const button of navigation) {
   button.addEventListener('click', () => navigate(button.dataset.view));
 }
@@ -1319,6 +1323,7 @@ function render() {
     board: () => board({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'board' }),
     church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
     territory: () => territory({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'territory' }),
+    feedback: () => feedback({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'feedback' }),
     learn: () => learn({ element, action, text, toolbar, card, render, navigate }),
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());

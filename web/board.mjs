@@ -156,7 +156,7 @@ function keepLooking() {
   timer = setTimeout(async () => { if (onPage() || screen) await look(); if (onPage() || screen) keepLooking(); }, EVERY);
 }
 const remember = () => writeKey('board', source?.kind === 'folder' ? { handle: source.handle, name: source.name, org: at.org, shown: at.shown, own } : null).catch(() => {});
-function begin(next) { typing = ''; stale = false; files.clear(); history = null; news = []; fresh = new Set(); at = { org: '', measure: '', step: '', period: '', shown: [] }; source = next; }
+function begin(next) { typing = ''; stale = false; files.clear(); history = null; news = []; fresh = new Set(); at = { org: '', measure: '', step: '', period: '', shown: [] }; own = []; source = next; }
 
 function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
   const all = periods(history, at.step), level = history.measures[at.measure].kind === 'level';
@@ -418,7 +418,7 @@ export function board(ui) {
     const { now, left, time, rows } = records, known = rows.filter(row => row.gap !== undefined), ranked = known.length > 15 ? [...known].sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)) : known, high = Math.max(1, ...time.flatMap(x => [x.reported, x.named]));
     const bar = (kind, value) => { const node = element('i', kind); node.style.width = value / high * 100 + '%'; return node; };
     const box = card(element('h2', '', 'Reported members and names in ACMS'),
-      text(!now ? 'The total waits until every report has both counts.' : now.gap ? say(Math.abs(now.gap)) + (now.gap > 0 ? ' members are reported without a name in ACMS.' : ' names in ACMS are not among the reported members.') : 'Every reported member has a name in ACMS.'),
+      text(!now ? 'The total waits until every report has both counts.' : now.gap ? 'In ' + periodName(now.period) + ', ' + say(Math.abs(now.gap)) + (now.gap > 0 ? ' members are reported without a name in ACMS.' : ' names in ACMS are not among the reported members.') : 'In ' + periodName(now.period) + ', every reported member has a name in ACMS.'),
       ...(left ? [text('At the pace of the last year, this closes in about ' + say(left) + ' more ' + quarters + (left === 1 ? '.' : 's.'))] : []),
       ...(time.length ? [element('div', 'record-bars', ...time.slice(-8).map(x => element('div', '', element('span', '', periodName(x.period)), element('div', '', bar('reported', x.reported), bar('named', x.named)), element('span', '', say(x.named) + ' of ' + say(x.reported))))), text('Pale: members reported. Dark: names in ACMS.', 'hint')] : []),
       ...(known.length ? [table(['Organization', 'Reported', 'In ACMS', 'Difference'], ranked.slice(0, all ? known.length : 15).map(row => [row.name, say(row.reported), say(row.named), say(row.gap)]), true), ...(known.length > 15 && !all ? [button('Show all ' + known.length, () => { all = true; box.replaceWith(recordsCard()); })] : [])] : []),
@@ -430,7 +430,7 @@ export function board(ui) {
     box.classList.add('record-card');
     return box;
   };
-  const waiting = reporting(h, at.org, at.last, at.measure).filter(x => x.state === 'waiting');
+  const waiting = reporting(h, at.org, at.last, at.measure).filter(x => x.state === 'waiting' || x.state === 'partly');
   const line = element('p', 'board-source', element('span', source.state === 'live' ? 'dot live' : 'dot'),
     source.kind === 'sample' ? 'Sample data. Every figure is fictional.' : source.kind === 'files' ? source.name + ' open in this tab. Connect a folder to keep it live.' :
       source.state === 'gone' ? (source.error || 'The folder “' + source.name + '” cannot be reached.') + ' The last figures stay on screen.' : 'Live from “' + source.name + '”, ' + files.size + (files.size === 1 ? ' file. ' : ' files. '),
@@ -458,7 +458,7 @@ export function board(ui) {
       ...(ring ? [card(element('h2', '', 'Side by side'), fields, text('Counts of 1 to 4 are hidden, with others so they cannot be worked out from the totals, the years or the membership.', 'hint'))] : [])),
     element('div', 'board-grid',
       card(element('h2', '', 'What is happening'),
-        ...(waiting.length ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': ' + waiting.length + ' not in yet. ' + waiting.slice(0, 12).map(x => x.name).join('; ') + (waiting.length > 12 ? '; and ' + (waiting.length - 12) + ' more' : '') + '.'), button('Copy a reminder', async () => { await navigator.clipboard.writeText('Peace to you. We are still waiting for this figure: ' + h.measures[at.measure].label + ', ' + periodName(at.last) + '\n\n' + waiting.map(x => '- ' + x.name).join('\n') + '\nThank you for your faithful service.'); status('Reminder copied. Paste it in your group chat.'); }), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': every report is in.')] : []),
+        ...(waiting.length ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': ' + waiting.length + ' not all in yet. ' + waiting.slice(0, 12).map(x => x.name).join('; ') + (waiting.length > 12 ? '; and ' + (waiting.length - 12) + ' more' : '') + '.'), button('Copy a reminder', async () => { await navigator.clipboard.writeText('Peace to you. We are still waiting for this figure: ' + h.measures[at.measure].label + ', ' + periodName(at.last) + '\n\n' + waiting.map(x => '- ' + x.name).join('\n') + '\nThank you for your faithful service.'); status('Reminder copied. Paste it in your group chat.'); }), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': every report is in.')] : []),
         ...(news.length ? [element('ul', 'board-news', ...news.slice(0, 8).map(item => element('li', '', element('time', '', clock.format(item.time)), ' ' + item.text + '.')))] : [text(source.kind === 'folder' ? 'New and changed reports are listed here while this board is open.' : 'Changes are listed here when a report arrives.', 'hint')]),
         ...movesOf(h, at.org).map(move => text(periodName(move.period) + ': ' + move.text)))),
     ...(records ? [recordsCard()] : []),
@@ -484,6 +484,7 @@ export function board(ui) {
   function meaning() {
     return element('details', 'tool', element('summary', '', 'What each measure means'), table(['Measure', 'Over time', 'Meaning'], Object.entries(history.measures).filter(([m]) => measures.includes(m) || !Object.hasOwn(MEASURES, m)).map(([, m]) => [m.label, m.kind === 'flow' ? 'Adds up' : 'Count at a date', m.meaning]), true),
       text('To add a measure, put a CSV in the folder with the columns Measure, Kind and Meaning. Write “adds up” or “count at a date” as the kind. Averages and percentages cannot be added together, so leave them out.', 'hint'),
+      ...own.map(([name]) => element('div', 'ask-line', element('strong', '', name), button('Change how it is counted', async () => { own = own.filter(x => x[0] !== name); rebuild(); await remember(); redraw(); }))),
       toolbar(button('Download the template', template), lockTool, reportFile));
   }
 }

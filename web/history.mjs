@@ -110,6 +110,7 @@ export function buildHistory(files) {
     // "Organization" itself comes before "Name", wherever the two columns stand.
     heads.forEach((head, i) => { if (Object.hasOwn(HEADS, head)) { if (HEADS[head] === head && heads.indexOf(head) === i) at[head] = i; else at[HEADS[head]] ??= i; } else if (named.has(head)) columns.push([named.get(head), i]); });
     if ((at.period ?? at.year ?? at.quarter ?? at.month) === undefined || at.organization === undefined) { issue(where, 'Not read. A sheet needs a Period and an Organization column.'); continue; }
+    if (heads.length > 200) { issue(where, 'Not read. A report can have up to 200 columns.'); continue; }
     const strange = t.columns.filter((_, i) => heads[i] && !Object.hasOwn(HEADS, heads[i]) && !named.has(heads[i]) && !OPENING.has(heads[i]));
     // A ratio of one organization and a ratio of another do not add up to anything.
     const figures = name => { const i = t.columns.indexOf(name), full = t.rows.filter(row => row[i] != null && row[i] !== ''); return full.length && full.every(row => typeof cellValue(row[i]) === 'number'); };
@@ -434,8 +435,8 @@ export function reporting(h, id, period, measure) {
   const [at] = span(period), till = end(period);
   return members(h, id, period).ids.map(kid => {
     const o = h.orgs.get(kid), facts = (measure ? [o.figures.get(measure) ?? []] : [...o.figures.values()]).flatMap(list => [...list].filter(([p]) => span(p)[0] >= at && end(p) <= till).map(([, fact]) => fact));
-    const under = facts.length ? [] : reporting(h, kid, period, measure);
-    return { id: kid, name: o.name, state: facts.some(f => f.draft) ? 'draft' : facts.length || under.length && under.every(x => ['reported', 'draft'].includes(x.state)) ? 'reported' : under.some(x => x.state !== 'waiting') ? 'partly' : 'waiting' };
+    const under = facts.length ? [] : reporting(h, kid, period, measure), part = measure && facts.length && !valueOf(h, kid, measure, period)?.complete;
+    return { id: kid, name: o.name, state: part ? 'partly' : facts.some(f => f.draft) ? 'draft' : facts.length || under.length && under.every(x => ['reported', 'draft'].includes(x.state)) ? 'reported' : under.some(x => x.state !== 'waiting') ? 'partly' : 'waiting' };
   });
 }
 
@@ -556,7 +557,7 @@ export function recordsOf(h, id, list) {
   const rows = last ? members(h, id, last).ids.map(kid => ({ id: kid, name: h.orgs.get(kid).name, ...both(kid, last) })) : [];
   if (!time.length && !rows.some(row => row.gap !== undefined)) return null;
   // The pace is what the last year really did. It is a sum, not a promise.
-  const now = time.at(-1), then = time.slice(-5)[0], steps = now && then !== now ? (span(now.period)[0] - span(then.period)[0]) / span(now.period)[1] : 0, pace = steps ? (Math.abs(then.gap) - Math.abs(now.gap)) / steps : 0;
+  const now = time.at(-1), then = now && time.find(x => span(x.period)[0] >= span(now.period)[0] - 12), steps = now && then !== now ? (span(now.period)[0] - span(then.period)[0]) / span(now.period)[1] : 0, pace = steps ? (Math.abs(then.gap) - Math.abs(now.gap)) / steps : 0;
   return { time, rows, now, left: now?.gap && pace > 0 ? Math.ceil(Math.abs(now.gap) / pace) : null };
 }
 export const recordsTable = (h, id, records) => ({ name: h.orgs.get(id).name + ' records', columns: ['Period', 'Members reported', 'Names in ACMS', 'Difference'], rows: records.time.map(x => [periodName(x.period), x.reported, x.named, x.gap]) });
@@ -570,7 +571,8 @@ export function historyTable(h, id, measure, step) {
 export function totalsTable(h, id, step, parent) {
   const measures = measuresOf(h, id), rows = [], o = h.orgs.get(id);
   for (const p of periods(h, step)) {
-    const all = measures.map(m => valueOf(h, id, m, p));
+    // Years before it began are the history of its fields under another union, which reports them itself.
+    const early = members(h, id, p).before, all = measures.map(m => { const x = valueOf(h, id, m, p); return early && !x?.own ? null : x; });
     for (const draft of [false, true]) {
       const cells = all.map(x => x && (!x.complete || Boolean(x.draft)) === draft ? x.value : null);
       if (cells.some(v => v !== null)) rows.push([p, o.name, o.level || null, parent || null, draft ? 'Draft' : 'Final', ...cells]);

@@ -242,6 +242,25 @@ export function saveProject(project) {
 }
 
 // A project file may come from someone else, so every field is checked and rebuilt.
+// A phone writes the place, the date and its own name into a video. This empties those parts of an MP4 and leaves every other byte where it was, because the file points at them.
+export function plainVideo(bytes) {
+  const out = bytes.slice(), view = new DataView(out.buffer);
+  const walk = (from, end) => {
+    for (let at = from; at + 8 <= end;) {
+      let size = view.getUint32(at), head = 8;
+      const kind = String.fromCharCode(...out.subarray(at + 4, at + 8));
+      if (size === 1 && at + 16 <= end) { size = Number(view.getBigUint64(at + 8)); head = 16; } else if (size === 0) size = end - at;
+      if (size < head || at + size > end) return;
+      if (kind === 'moov' || kind === 'trak' || kind === 'mdia') walk(at + head, at + size);
+      else if (kind === 'udta' || kind === 'meta' || kind === 'uuid') { out.set([102, 114, 101, 101], at + 4); out.fill(0, at + head, at + size); } // “free” is the name for unused room.
+      else if (/^(mvhd|tkhd|mdhd)$/.test(kind) && size >= head + 20) out.fill(0, at + head + 4, at + head + (out[at + head] === 1 ? 20 : 12));
+      at += size;
+    }
+  };
+  walk(0, out.length);
+  return out;
+}
+
 export function openProject(input) {
   const bad = () => { throw new Error('This file is not an Open Knots presentation, or it is damaged.'); };
   let data;

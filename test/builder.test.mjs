@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { parseDelimited, makeTable, figured, cellValue, toCsv, toClipboard, sortRows, filterRows, groupRows, notNumbers, columnsToRows, move } from '../web/table.mjs';
-import { MAX_ITEMS, figureOf, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions } from '../web/project.mjs';
+import { MAX_ITEMS, figureOf, saveProject, openProject, chartData, dataItem, renameColumn, slideTable, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from '../web/project.mjs';
 import { sampleProject, headlines, arrangements, deckFrom, finished, freeSpot, settled, sizeFor, isSample, tall, LAYOUTS } from '../web/layouts.mjs';
 import { clicks } from '../web/show.mjs';
 import { makeWorkbook, makePowerPoint, sheetNames } from '../web/office.mjs';
@@ -365,4 +365,15 @@ test('nothing claims a total for a column of percentages', () => {
   const table = figured(makeTable('Rates', [['Church', 'Attendance'], ['Hope', '70%'], ['Grace', '80%']]));
   assert.ok(!headlines(chartData({ tables: [table] }, dataItem('chart', table))).some(line => line.includes('total')));
   assert.ok(!deckFrom({ look: 'plain' }, table).flatMap(s => s.items).some(x => x.kind === 'people'));
+});
+test('a video loses its place, date and phone, and nothing else moves', () => {
+  const word = text => [...text].map(c => c.charCodeAt(0)), box = (kind, ...parts) => { const inside = parts.flat(), size = inside.length + 8; return [size >> 24, size >> 16, size >> 8, size, ...word(kind), ...inside]; };
+  const bytes = Uint8Array.from([box('ftyp', word('isom')), box('moov', box('mvhd', [0, 0, 0, 0, 9, 9, 9, 9, 8, 8, 8, 8, 0, 0, 3, 232], word('KEEPTIME')), box('trak', box('udta', word('SECRETNAME')), box('stbl', word('KEEPTABLE'))), box('meta', word('+14.5995+120.9842/'))), box('uuid', word('SECRETXMP')), box('mdat', word('KEEPudtaPICTURE'))].flat());
+  const words = value => String.fromCharCode(...value), plain = plainVideo(bytes);
+  assert.equal(plain.length, bytes.length);
+  assert.doesNotMatch(words(plain), /SECRET|14\.5995|\x09\x09/);
+  for (const kept of ['KEEPTIME', 'KEEPTABLE', 'KEEPudtaPICTURE']) assert.equal(words(plain).indexOf(kept), words(bytes).indexOf(kept));
+  assert.match(words(bytes), /SECRETNAME/);
+  // A damaged size stops the reading instead of running on.
+  assert.deepEqual(plainVideo(Uint8Array.from([0, 0, 0, 2, ...word('udta'), 1])), Uint8Array.from([0, 0, 0, 2, ...word('udta'), 1]));
 });

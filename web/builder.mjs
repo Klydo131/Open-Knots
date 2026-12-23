@@ -2,7 +2,7 @@ import { parseDelimited, makeTable, figured, toCsv, toClipboard, sortRows, filte
   FILTERS, TOTALS, MAX_COLUMNS, MAX_ROWS, MAX_CELL } from './table.mjs';
 import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, MAX_VIDEO, MAX_MEDIA, MAX_PROJECT, MAX_SERIES, MAX_ITEMS,
   palette, onBox, drawing, BUILDS, chartColors, textItem, artItem, dataItem, newId, LOOKS, chartData, slideTable, describe, renameColumn, saveProject, openProject, show,
-  MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions } from './project.mjs';
+  MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from './project.mjs';
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
 import { LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
@@ -235,13 +235,15 @@ async function readImage(file) {
   if (file.size > MAX_IMAGE) throw new Error('Pictures can be up to 15 MB.');
   let image;
   try { image = await createImageBitmap(file); } catch { throw new Error('This picture could not be opened.'); }
-  // Older Office and Keynote versions cannot read WebP.
-  const blob = file.type === 'image/webp' ? await picture(image, image.width, image.height, 'image/png', c => c.drawImage(image, 0, 0)) : file;
+  // A photo carries the place it was taken and the phone's name. Drawing it again leaves only the picture, the right way up. A GIF would stop moving, and older Office and Keynote versions cannot read WebP.
+  const blob = file.type === 'image/gif' ? file : await picture(image, image.width, image.height, file.type === 'image/jpeg' ? file.type : 'image/png', c => c.drawImage(image, 0, 0));
+  if (!blob) throw new Error('This picture is too large. Make it smaller and try again.');
   return { name: file.name, type: blob.type, data: await toBase64(blob), w: image.width, h: image.height };
 }
 async function readVideo(file) {
   if (file.type !== 'video/mp4') throw new Error('Choose an MP4 video. MP4 with H.264 plays on Windows, Mac and Linux.');
   if (file.size > MAX_VIDEO) throw new Error('Videos can be up to 80 MB.');
+  file = new File([plainVideo(new Uint8Array(await file.arrayBuffer()))], file.name, { type: file.type });
   const video = document.createElement('video'), url = URL.createObjectURL(file);
   const media = { name: file.name, type: file.type, data: await toBase64(file), w: 1280, h: 720 };
   video.muted = true; video.preload = 'auto'; video.src = url;
@@ -1400,7 +1402,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       way('PowerPoint (.pptx)', 'For PowerPoint, Keynote, LibreOffice Impress and Google Slides. Words, charts and tables stay editable, and videos are inside the file.',
         'Google Slides may drop embedded videos or turn charts into pictures. Add videos there from Google Drive.',
         busy('PowerPoint', async () => download(fileName('.pptx'), await MAKE.pptx(project)), true), ...connect('pptx')),
-      way('Excel (.xlsx)', 'For Excel, Google Sheets, Numbers, LibreOffice Calc and Power BI. Each table is a sheet with a named table, and each slide is a sheet with its words, pictures and live charts.',
+      way('Excel (.xlsx)', 'For Excel, Google Sheets, Numbers, LibreOffice Calc and Power BI. Each whole table is a sheet with a named table, also the columns that no slide shows, and each slide is a sheet with its words, pictures and live charts.',
         'Spreadsheets cannot play video, so its first picture is used. Google Sheets may leave out words and pictures placed over cells.',
         busy('Excel', async () => download(fileName('.xlsx'), await MAKE.xlsx(project)), true), ...connect('xlsx')),
       way('Power BI', 'In Power BI choose Get data, then Excel workbook, open the Excel file and tick the tables named Table_1, Table_2 and so on.',

@@ -77,6 +77,10 @@ Videos can have captions from a .vtt or .srt file. They show when you present he
 
 Builder saves each change in this browser within a second and brings it back after a shutdown. In Chrome or Edge, **Keep a cloud copy** also writes the project to a file you choose. Put it in your Google Drive, OneDrive, Dropbox or iCloud folder and that service uploads it; Open Knots itself sends nothing. **Open cloud copy** gets it back on any computer. If the file changed somewhere else, Open Knots asks before replacing it. A cloud copy is locked with a password unless you untick it, and **File, Save locked project** makes a locked file by hand. The cloud service then sees only the file's name and size. This browser remembers the key of the cloud copy, not the password, so it can keep saving; the copy in the browser itself is not locked. Older versions that the service kept from before stay readable there until you delete them. In Firefox and Safari, use **File, Save locked project** and store the file yourself. Clearing browser data removes the copy in the browser. Builder asks the browser not to clear it when the disk gets full, and tells you if the browser says no.
 
+A photo or video you add loses the place, the date and the phone's name that were written inside it, so they do not travel with your slides. A GIF is kept as it is. A camera that records its route as a separate track inside the video, such as a dashcam or drone, still keeps that track. What was added with an older version is not changed: add it again. An Excel file holds each whole table, also the columns that no slide shows.
+
+On a web address, every page of the same address can read what this browser saved. Do not publish pages you do not trust beside Open Knots, or use the installed app.
+
 Studio does not save imported reports this way. Figures you choose to copy into Builder are saved with the project.
 
 ## Union board

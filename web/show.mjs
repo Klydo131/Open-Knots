@@ -82,8 +82,8 @@ export function change(project, screen, next) {
     screen.replaceChildren(next); playing.forEach(video => video.play().catch(() => {}));
   };
   if (!last || calm(project)) { keep(); return; }
-  for (const piece of last.children) if (!('wait' in piece.dataset)) old.set(piece.dataset.same, { piece, box: piece.getBoundingClientRect(), font: parseFloat(getComputedStyle(piece).fontSize),
-    marks: new Map(marksOf(piece).map(([key, x]) => [key, { box: x.getBoundingClientRect(), fill: x.getAttribute('fill') }])) });
+  for (const piece of last.children) if (!('wait' in piece.dataset)) old.set(piece.dataset.same, { piece, seen: Number(getComputedStyle(piece).opacity), box: piece.getBoundingClientRect(), font: parseFloat(getComputedStyle(piece).fontSize) * (piece.getBoundingClientRect().width / piece.offsetWidth || 1),
+    marks: new Map(marksOf(piece).map(([key, x]) => [key, { box: x.getBoundingClientRect(), fill: x.getAttribute('fill') === 'none' ? 'none' : getComputedStyle(x).fill }])) });
   keep();
   const timing = { duration: MOVE, easing: EASE };
   for (const piece of next.children) {
@@ -98,16 +98,16 @@ export function change(project, screen, next) {
         const from = was.marks.get(key), to = x.getBoundingClientRect();
         if (!from) { grow(x); continue; }
         // The colors change together with the places.
-        const fill = from.fill && from.fill !== 'none' && x.getAttribute('fill') !== from.fill ? [{ fill: from.fill }, { fill: x.getAttribute('fill') }] : [{}, {}];
+        const fill = from.fill && from.fill !== 'none' && getComputedStyle(x).fill !== from.fill ? [{ fill: from.fill }, { fill: x.getAttribute('fill') }] : [{}, {}];
         x.style.transformBox = 'fill-box'; x.style.transformOrigin = '0 0';
         const words = x.tagName === 'text';
         x.animate([{ ...fill[0], transform: 'translate(' + (from.box.left - to.left) / scale + 'px,' + (from.box.top - to.top) / scale + 'px)' + (words || !to.width || !to.height ? '' : ' scale(' + from.box.width / to.width + ',' + from.box.height / to.height + ')') }, { ...fill[1], transform: 'none' }], timing);
       }
       if (moved || svg.textContent !== was.piece.textContent) svg.querySelectorAll(':scope > :not([data-row])').forEach(x => x.animate([{ opacity: 0 }, {}], timing));
-    } else if (moved) {
+    } else if (moved || was.seen < 1) {
       const size = piece.classList.contains('text') ? was.font / parseFloat(getComputedStyle(piece).fontSize) + '' : was.box.width / box.width + ',' + was.box.height / box.height;
       piece.style.transformOrigin = '0 0';
-      piece.animate([{ transform: shift + ' scale(' + size + ')' }, { transform: 'none' }], timing);
+      piece.animate([{ transform: shift + ' scale(' + size + ')', opacity: was.seen }, { transform: 'none', opacity: 1 }], timing);
     }
   }
   const gone = [...old.values()].filter(x => !x.kept);

@@ -116,6 +116,14 @@ export function freeSpot(items, w, h) {
   const { x, y } = clearest(items, places.length ? places : [{ x: .7, y: .6, w, h }]);
   return { x, y };
 }
+// The first of these places that nothing stands on yet, then any free place for a smaller size. Null when the slide is full.
+const CHART_SIZES = [[11.9, 4.9], [11.9, 3.6], [7.4, 4.9], [5.8, 4.9], [7.4, 3.6], [5.8, 3.4], [4.6, 3]];
+export function openPlace(items, it, sizes = it.type === 'chart' || it.type === 'table' ? CHART_SIZES : [1, .8, .6, .45].map(k => [it.w * k, it.h * k])) {
+  const free = p => items.every(i => Math.min(p.x + p.w, i.x + i.w) - Math.max(p.x, i.x) < .02 || Math.min(p.y + p.h, i.y + i.h) - Math.max(p.y, i.y) < .02);
+  if (free(it)) return it;
+  for (const [w, h] of sizes) { const next = { ...it, w, h, ...freeSpot(items, w, h) }; if (free(next)) return next; }
+  return null;
+}
 // New words at a free place. When they start on a color block they stay inside it, in the color that can be read there.
 export function settled(items, it) {
   const next = { ...it, ...freeSpot(items, it.w, it.h) }, x = next.x + .1, y = next.y + next.h / 2;

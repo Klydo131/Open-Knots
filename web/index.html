@@ -21,13 +21,13 @@
       </button>
       <nav aria-label="Workspace">
         <button type="button" data-view="home" aria-current="page">Home</button>
-        <button type="button" data-view="studio">Studio</button>
-        <button type="button" data-view="builder">Builder</button>
-        <button type="button" data-view="church">My church</button>
+        <button data-first type="button" data-view="church">My church</button>
         <button type="button" data-view="territory">Territory</button>
-        <button type="button" data-view="board">Union board</button>
         <button type="button" data-view="sources">Import data</button>
-        <button type="button" data-view="learn">Learn</button>
+        <button data-first type="button" data-view="board">Union board</button>
+        <button data-first type="button" data-view="studio">Studio</button>
+        <button type="button" data-view="builder">Builder</button>
+        <button data-first type="button" data-view="learn">Learn</button>
         <details class="tools">
           <summary>More</summary>
           <div class="tools-menu">
@@ -43,6 +43,7 @@
       </nav>
       <div class="app-end">
         <button type="button" class="action" id="install" hidden>Install app</button>
+        <button type="button" class="action" id="find" title="Find anything (Ctrl or Command and K)" aria-keyshortcuts="Control+K Meta+K"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span>Find</span></button>
         <button type="button" class="action" id="theme" aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
         <button type="button" class="action" id="comfort" aria-label="Comfort: themes, movement and colors">Comfort</button>
         <button type="button" class="action" id="account" aria-label="Account"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg></button>

@@ -891,7 +891,7 @@ body[data-day] { }
 #page.enter > :not(.page-title,.home,.builder),#page.enter .learn-grid > * { animation:day-page .42s cubic-bezier(.2,.8,.3,1) backwards; }
 #page.enter > :nth-child(3),#page.enter .learn-grid > :nth-child(2) { animation-delay:60ms; } #page.enter > :nth-child(n+4),#page.enter .learn-grid > :nth-child(3) { animation-delay:120ms; } #page.enter .learn-grid > :nth-child(n+4) { animation-delay:180ms; }
 @keyframes day-page { from { opacity:0; translate:0 18px; } }
-@media(min-width:671px) and (max-width:1060px) {
+@media(min-width:671px) and (max-width:1240px) {
   .app-bar { grid-template-columns:auto 1fr; gap:.5rem 1rem; padding-block:.625rem; } .app-bar .app-end { grid-area:1 / 2; justify-self:end; }
   .app-bar nav { grid-area:2 / 1 / auto / -1; gap:0; justify-content:space-between; flex-wrap:nowrap; } .app-bar nav > button,.app-bar .tools summary { min-height:40px; padding-inline:.5rem; white-space:nowrap; }
   .app-bar .tools summary { display:flex; align-items:center; }
@@ -1173,3 +1173,39 @@ textarea { background:var(--paper); color:var(--ink); border-color:var(--edge); 
 @media(max-width:540px) { .scopebar:has(.church-when) > :is(:first-child,:last-child) { grid-column:1/-1; } }
 .review-item .help > summary::before { content:none; }
 body:not([data-day="1"]) .page-title > .toolbar > .action:not(.primary):disabled { background:#ffffff0d; border-color:#ffffff26; color:#ffffff8c; }
+/* Find, the three steps, and all slides at once. */
+#find { display:inline-flex; align-items:center; gap:8px; }
+@media(min-width:1241px) { .app-bar nav > button[data-first] { position:relative; margin-left:9px; } .app-bar nav > button[data-first]::before { content:''; position:absolute; left:-5px; top:28%; bottom:28%; width:1px; background:var(--line); } }
+@media(max-width:1760px) { #comfort { font-size:0; gap:0; } }
+@media(max-width:1660px) { .app-end #feedback { display:none; } }
+@media(max-width:560px) { #find span { display:none; } }
+body[data-gate] #find { display:none; }
+.home-find { display:inline-flex; align-items:center; gap:10px; min-height:48px; min-width:min(320px,100%); padding:0 16px; margin-left:auto; justify-content:flex-start; color:var(--muted); font-weight:500; } .home-find svg { width:18px; height:18px; }
+.home-head:has(.home-find) { align-items:center; }
+.find { width:min(860px,calc(100vw - 24px)); max-height:min(720px,calc(100dvh - 24px)); margin:max(12px,8dvh) auto auto; padding:0; border:0; border-radius:16px; overflow:hidden; box-shadow:0 24px 70px #14142b66; }
+.find[open] { display:grid; grid-template-rows:auto minmax(0,1fr); } .find::backdrop { background:#14142b80; }
+.find-top { display:flex; gap:8px; padding:14px; border-bottom:1px solid var(--line); } .find-top input { flex:1; min-width:0; min-height:48px; font-size:17px; font-weight:500; } .find-top .action { min-height:48px; }
+.find-list { overflow:auto; padding:10px 14px 16px; overscroll-behavior:contain; } .find-list.steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 14px; align-content:start; }
+.find-group { min-width:0; } .find-group h3 { margin:8px 10px 6px; font-size:15px; } .find-group h3 small { display:block; margin-top:2px; color:var(--muted); font-size:13px; font-weight:400; line-height:1.4; }
+.steps .find-group:nth-child(4) { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 14px; border-top:1px solid var(--line); margin-top:8px; padding-top:4px; } .steps .find-group:nth-child(4) h3 { grid-column:1/-1; }
+.find-row { display:grid; gap:1px; width:100%; min-height:52px; padding:7px 10px; border:0; border-radius:10px; background:none; color:var(--ink); text-align:left; align-content:center; cursor:pointer; } .find-row strong { font-size:15px; font-weight:600; } .find-row span { color:var(--muted); font-size:13px; }
+.find-row:hover,.find-row:focus-visible,.find-list:not(.steps) > .find-row:first-child { background:var(--wash); }
+@media(max-width:640px) { .find { margin-top:12px; } .find-list.steps,.steps .find-group:nth-child(4) { grid-template-columns:minmax(0,1fr); } }
+.path { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:28px; border:1px solid var(--line); border-radius:16px; background:var(--paper); overflow:hidden; }
+.path-step { padding:18px 20px 20px; min-width:0; } .path-step + .path-step { border-left:1px solid var(--line); } .path-step[data-here] { background:var(--wash); }
+.path-step h2 { margin:0; font-size:17px; } .path-step p { margin:2px 0 12px; color:var(--muted); font-size:14px; } .path-tools { display:flex; flex-wrap:wrap; gap:8px; } .path-tools .action { min-height:44px; } .path-tools [aria-current] { border-color:var(--accent); color:var(--accent-dark); }
+@media(max-width:760px) { .path { grid-template-columns:minmax(0,1fr); } .path-step { padding:14px 16px 16px; } .path-step + .path-step { border-left:0; border-top:1px solid var(--line); } }
+@media print { .path { display:none; } }
+.slide-map { position:absolute; inset:0; z-index:3; overflow:auto; background:#040810; } .slide-map[hidden] { display:none; }
+.slide-grid { display:grid; grid-template-columns:repeat(var(--across),minmax(0,1fr)); gap:clamp(10px,1.6vw,28px); width:min(100%,calc((100dvh - 60px - 50px*var(--rows))*16/9*var(--across)/var(--rows) + 80px)); min-height:100%; margin:auto; padding:clamp(14px,2.4vw,40px); align-content:center; transform-origin:0 0; will-change:transform; }
+.slide-tile { position:relative; display:grid; gap:4px; padding:0; border:0; background:none; color:#c9d2f0; text-align:left; cursor:pointer; font-size:14px; } .slide-face { position:relative; aspect-ratio:16/9; overflow:hidden; border-radius:4px; background:#0e1736; pointer-events:none; }
+.slide-tile[data-on] .slide-face,.slide-tile:hover .slide-face { box-shadow:0 0 0 3px #ffd166; } .slide-tile:focus { outline:none; } .slide-tile[data-on] span { color:#ffd166; font-weight:700; }
+@media(max-width:560px) { .theater [data-second] { display:none; } }
+@media(max-width:340px) { .app-end #theme { display:none; } }
+/* "Install app" and "Download" need room. What gives way is also in Comfort and in Find. */
+@media(max-width:2100px) { .app-end:has(.get,#install:not([hidden])) :is(#environment,#feedback) { display:none; } }
+@media(max-width:1560px) { .app-end:has(.get,#install:not([hidden])) #theme { display:none; } }
+@media(min-width:1241px) and (max-width:1460px) { .app-end:has(.get,#install:not([hidden])) #find { font-size:0; gap:0; } .app-bar { gap:.75rem; } .app-bar nav > button,.app-bar .tools summary { padding-inline:.45rem; white-space:nowrap; } .app-bar nav { flex-wrap:nowrap; } }
+@media(min-width:671px) and (max-width:740px) { .app-bar nav > button,.app-bar .tools summary { padding-inline:.3rem; font-size:.82rem; } }
+@media(max-width:440px) { .app-end:has(.get,#install:not([hidden])) #comfort { display:none; } }
+@media(max-width:340px) { .app-bar .brand strong { display:none; } }

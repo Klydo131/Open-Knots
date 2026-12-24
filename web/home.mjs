@@ -76,9 +76,11 @@ export function home(ui) {
     const last = element('button', 'home-start mine', mine.picture(), element('span', '', mine.title));
     last.type = 'button'; last.firstChild.setAttribute('aria-hidden', 'true'); last.onclick = () => navigate('builder'); starts.prepend(last);
   }
+  const seek = action('Find a tool, a task or a lesson', () => ui.find());
+  seek.classList.add('home-find'); seek.prepend(document.querySelector('#find svg').cloneNode(true));
   const page = element('div', 'home', hero,
     element('div', 'home-rest',
-      element('h2', '', 'Where do you want to start?'), doors, quarter,
+      element('div', 'home-head', element('h2', '', 'Where do you want to start?'), seek), doors, quarter,
       element('div', 'home-head', element('h2', '', 'Start from a slide'), text(mine?.title ? 'It is added after your slides.' : 'Pick one, then replace the sample figures with yours.')), starts,
       element('div', 'home-foot',
         element('div', '', element('h2', '', 'New here?'), text('A short lesson points at the real buttons and waits for you.'), toolbar(action('Start the lesson', () => start(LESSONS[0], ui)), go('All lessons', 'learn'))),

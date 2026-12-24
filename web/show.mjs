@@ -170,9 +170,9 @@ export function present({ project, draw, from, element, action, toolbar, status,
   let index = from, done = 0, lit = null, typed = '', presenter = null;
   cover.hidden = true;
   counter.setAttribute('aria-live', 'polite');
-  const total = () => clicks(project, slides[index]).length;
+  const total = (i = index) => clicks(project, slides[i]).length;
   // Figures that change while people watch. The things on the slide move to their new place by themselves.
-  function renew(next) { if (!next || !dialog.isConnected) return; project = next; slides = next.slides; index = Math.min(index, slides.length - 1); done = Math.min(done, total()); paint(); }
+  function renew(next) { if (!next || !dialog.isConnected || !map.hidden || moving) return; project = next; slides = next.slides; index = Math.min(index, slides.length - 1); done = Math.min(done, total()); paint(); }
   function paint() {
     if (!sheet.hidden) fillSheet();
     change(project, screen, frame(project, draw, slides[index], done, lit));
@@ -185,6 +185,7 @@ export function present({ project, draw, from, element, action, toolbar, status,
     next.replaceChildren(...(after ? [after] : []));
   }
   function go(act) {
+    if (!map.hidden) { if (['next', 'previous'].includes(act)) markTile(marked + (act === 'next' ? 1 : -1)); return; }
     if (act === 'black' || act === 'white') { cover.hidden = !cover.hidden && cover.dataset.shade === act; cover.dataset.shade = act; return; }
     cover.hidden = true;
     const before = [index, done, lit].join();
@@ -202,16 +203,59 @@ export function present({ project, draw, from, element, action, toolbar, status,
   // The names that charts on this slide could bring forward, in the order of the first chart.
   const names = () => [...new Set(slides[index].items.flatMap(it => it.type === 'chart' && chartData(project, { ...it, mark: undefined })?.labels.filter(name => chartData(project, { ...it, mark: name })?.mark >= 0) || []))];
   function keys(event) {
+    if (!map.hidden) {
+      const way = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across(), ArrowUp: -across(), PageDown: 1, PageUp: -1 }[event.key], back = event.key === 'Escape' || event.key.toLowerCase() === 'g';
+      if (way) markTile(marked + way); else if (back) closeMap(); else if (['Enter', ' '].includes(event.key) && !event.target.closest?.('.toolbar')) closeMap(marked); else return;
+      event.preventDefault(); return;
+    }
     if (event.key === 'Escape' && event.currentTarget !== dialog) { dialog.close(); return; }
     if (event.ctrlKey || event.metaKey || event.altKey || (event.target.closest?.('.live-sheet') && (event.target.tagName === 'INPUT' || [' ', 'Enter'].includes(event.key)))) return;
     // A number and then Enter goes to that slide, as in other slide shows.
     if (/^\d$/.test(event.key)) { typed = (typed + event.key).slice(-3); return; }
     if (event.key === 'Enter' && typed) { event.preventDefault(); const to = Number(typed); typed = ''; go(to); return; }
     typed = '';
+    if (event.key.toLowerCase() === 'g') { event.preventDefault(); openMap(); return; }
     if (event.key.toLowerCase() === 'h') { const list = names(), at = list.indexOf(lit) + 1; if (list.length) light(at < list.length ? list[at] : lit); return; }
     const act = keyAction(event);
     if (act) { event.preventDefault(); go(act); }
   }
+  // All slides at once, like a table seen from above. The screen shrinks to its place on it, and the slide that is chosen grows until it fills the screen.
+  const map = element('div', 'slide-map'), grid = element('div', 'slide-grid');
+  let marked = 0, moving = null;
+  map.hidden = true; map.append(grid); map.setAttribute('role', 'group'); map.setAttribute('aria-label', 'All slides');
+  const across = () => Math.min(slides.length, innerWidth < innerHeight ? 2 : 6, Math.max(2, Math.ceil(Math.sqrt(slides.length))));
+  function markTile(i) { marked = Math.min(slides.length - 1, Math.max(0, i)); [...grid.children].forEach((tile, k) => tile.toggleAttribute('data-on', k === marked)); grid.children[marked].focus({ preventScroll: true }); grid.children[marked].scrollIntoView({ block: 'nearest' }); }
+  // Where the grid has to stand for one tile to lie exactly over the screen.
+  function over(i) {
+    const tile = grid.children[i].firstChild.getBoundingClientRect(), all = grid.getBoundingClientRect(), full = screen.getBoundingClientRect(), k = full.width / tile.width;
+    return 'translate(' + (full.left - all.left - (tile.left - all.left) * k) + 'px,' + (full.top - all.top - (tile.top - all.top) * k) + 'px) scale(' + k + ')';
+  }
+  const glide = (from, to) => grid.animate([{ transform: from }, { transform: to }], { duration: calm(project) ? 1 : 520, easing: 'cubic-bezier(.35,.05,.2,1)', fill: 'both' });
+  function openMap() {
+    if (!map.hidden || moving) return;
+    cover.hidden = true; map.hidden = false; map.style.setProperty('--across', across()); map.style.setProperty('--rows', Math.min(4, Math.ceil(slides.length / across())));
+    grid.replaceChildren(...slides.map((_, i) => { const tile = element('button', 'slide-tile', element('div', 'slide-face'), element('span', '', String(i + 1))); tile.type = 'button'; tile.setAttribute('aria-label', 'Slide ' + (i + 1)); tile.onclick = () => closeMap(i); return tile; }));
+    // The slide on the screen is drawn first, as far as it has come. The others follow a few at a time, so nothing waits for them.
+    const draw1 = i => grid.children[i]?.firstChild.replaceChildren(frame(project, draw, slides[i], i === index ? done : total(i)));
+    draw1(index); markTile(index);
+    const rest = slides.map((_, i) => i).filter(i => i !== index).sort((a, b) => Math.abs(a - index) - Math.abs(b - index)), mine = grid.firstChild;
+    const more = () => { const until = performance.now() + 5; while (rest.length && performance.now() < until) draw1(rest.shift()); if (rest.length && grid.firstChild === mine) requestAnimationFrame(more); };
+    requestAnimationFrame(more);
+    moving = glide(over(index), 'none'); moving.onfinish = () => { moving?.cancel(); moving = null; };
+    mapButton.setAttribute('aria-pressed', 'true');
+  }
+  function closeMap(to = index) {
+    if (map.hidden || moving) return;
+    if (to !== index) { index = to; done = total(); lit = null; }
+    // What was chosen is already whole on the map, so it arrives whole, without coming in again.
+    screen.replaceChildren(frame(project, draw, slides[index], done, lit)); paint();
+    grid.children[index].scrollIntoView({ block: 'nearest' });
+    moving = glide('none', over(index));
+    moving.onfinish = () => { moving = null; map.hidden = true; grid.replaceChildren(); player.focus(); };
+    mapButton.setAttribute('aria-pressed', 'false');
+  }
+  const mapButton = action('All slides', () => map.hidden ? openMap() : closeMap());
+  mapButton.title = 'See every slide at once (G)';
   let following = false, asking = false;
   const heart = live && setInterval(async () => { if (!following || asking) return; asking = true; try { renew(await live.follow()); } catch (error) { following = false; status(error.message, true); fillSheet(error.message); } finally { asking = false; } }, 2000);
   function fillSheet(problem) {
@@ -245,17 +289,19 @@ export function present({ project, draw, from, element, action, toolbar, status,
   };
   function openPresenter() {
     if (presenter?.open) { presenter.view.focus(); return; }
-    presenter = presenterWindow(keys, { notes: 'p', live: 'div', label: 'p', next: 'div' }, 'Keys work in either window: arrows, Page Up and Page Down to move, a number and Enter for a slide, H to highlight, B for a black screen, Esc to finish.');
+    presenter = presenterWindow(keys, { notes: 'p', live: 'div', label: 'p', next: 'div' }, 'Keys work in either window: arrows, Page Up and Page Down to move, a number and Enter for a slide, H to highlight, G for all slides, B for a black screen, Esc to finish.');
     if (!presenter) { status('Your browser blocked the presenter window. Allow pop-ups for this page.', true); return; }
     presenter.nodes.next.className = 'next-slide';
     paint();
   }
-  const player = element('div', 'player', screen, cover, toolbar(action('← Previous', () => go('previous')), counter, action('Next →', () => go('next')), action('Presenter view', openPresenter), ...(live ? [liveButton] : []), action('Exit', () => dialog.close())));
+  const second = action('Presenter view', openPresenter); second.dataset.second = '';
+  const player = element('div', 'player', screen, cover, map, toolbar(action('← Previous', () => go('previous')), counter, action('Next →', () => go('next')), mapButton, second, ...(live ? [liveButton] : []), action('Exit', () => dialog.close())));
   player.tabIndex = -1;
   // After a mouse click the keys go back to the show, so Space moves on instead of pressing that button again.
-  player.addEventListener('click', event => { if (event.detail && !event.target.closest('video') && !event.composedPath().includes(sheet)) player.focus(); });
+  player.addEventListener('click', event => { if (event.detail && map.hidden && !event.target.closest('video') && !event.composedPath().includes(sheet)) player.focus(); });
   dialog.setAttribute('aria-label', 'Presentation');
   dialog.append(player);
+  dialog.oncancel = event => { if (!map.hidden) { event.preventDefault(); closeMap(); } };
   dialog.onclose = () => { clearInterval(heart); presenter?.close(); dialog.remove(); closed(); };
   document.body.append(dialog);
   dialog.showModal();

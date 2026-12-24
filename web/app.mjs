@@ -22,7 +22,8 @@ import {
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
 import { ask, handOver, newPassword, passwordBox, showBox } from './ask.mjs';
-import { learn } from './learn.mjs';
+import { LESSONS, learn, start } from './learn.mjs';
+import { isFindKey, openFind, pathFor } from './find.mjs';
 import { feedback, sawPage, tellUs, watchSteps } from './feedback.mjs';
 import { keeper } from './store.mjs';
 import { account, enter } from './account.mjs';
@@ -36,6 +37,9 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 const page = $('#page');
 const notice = $('#notice');
 const tools = $('.tools');
+const find = () => openFind({ element, navigate, extra: [...LESSONS.map(lesson => ({ name: lesson.title, about: 'Lesson, ' + lesson.minutes + ' minutes', words: 'learn how tutorial', run: () => start(lesson, { element, action, navigate }) })),
+  { name: 'Themes, movement and colors', about: 'Comfort', words: 'dark day night light animation contrast tema', run: () => $('#comfort').click() }, { name: 'Tell us what went wrong', about: 'Feedback', words: 'problem bug idea help', run: () => $('#feedback').click() }] });
+$('#find').onclick = find;
 useComfort();
 const themeButton = $('#theme'), sayTheme = () => themeButton.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'));
 themeButton.onclick = () => choose('theme', document.documentElement.dataset.theme === 'dark' ? 'day' : 'dark');
@@ -166,6 +170,9 @@ for (const button of navigation) {
 }
 document.addEventListener('click', event => {
   if (tools.open && !tools.contains(event.target)) tools.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (isFindKey(event)) { event.preventDefault(); find(); }
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !tools.open || event.defaultPrevented) return;
@@ -1347,7 +1354,7 @@ function render() {
   $('#environment').textContent = directoryView ? 'Public directory' :
     mode === 'demo' ? 'Demo data' : 'On this device';
   page.replaceChildren(...({ studio,
-    home: () => home({ element, action, text, toolbar, status, navigate, card, render }),
+    home: () => home({ element, action, text, toolbar, status, navigate, card, render, find }),
     builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures }),
     board: () => board({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'board' }),
     church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
@@ -1357,6 +1364,8 @@ function render() {
     learn: () => learn({ element, action, text, toolbar, card, render, navigate }),
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
+  const path = pathFor(view, { element, navigate });
+  if (path) page.append(path);
   page.querySelector('h1').tabIndex = -1;
   wear(view, $('#main'));
   keepReports();

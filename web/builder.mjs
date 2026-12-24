@@ -6,7 +6,7 @@ import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, 
   MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from './project.mjs';
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
 import { ROADS, ROAD_ROWS, THINGS, drawnRoad, roadFrame } from './road.mjs';
-import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
+import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, openPlace, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
 import { abandoned, place as spot, readKey, waiting, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
@@ -1151,14 +1151,23 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       edit({ ...(media && { media: { ...project.media, ...media } }), slides: project.slides.with(slideAt, { ...slide(), items: [...slide().items, next] }) });
       chosen = next.id; typeNow = next.type === 'text' && !sheet; redraw('.stage [aria-pressed=true]');
     };
+    // A chart, table or picture never lands on the words. When the slide has no room for it, it gets a slide of its own.
+    const addInRoom = (it, media, what) => {
+      const place = slide().items.length < MAX_ITEMS && openPlace(slide().items, it);
+      if (place) return add(place, media);
+      if (project.slides.length >= 200) throw new Error('A presentation can have up to 200 slides.');
+      edit({ ...(media && { media: { ...project.media, ...media } }), slides: project.slides.toSpliced(slideAt + 1, 0, { notes: '', items: [it] }) });
+      slideAt++; chosen = it.id; redraw('.stage [aria-pressed=true]');
+      status('That slide had no room left, so the ' + what + ' is on a new slide after it. Undo takes it away.');
+    };
     const roomFor = media => { if ([media, ...inUse()].reduce((sum, m) => sum + m.data.length * .75, 0) > MAX_MEDIA) throw new Error('Pictures and videos in one project can add up to 120 MB.'); };
     function addMedia(media, type) {
       roomFor(media);
       const id = newId(), fit = Math.min(8 / media.w, 5 / media.h), w = media.w * fit, h = media.h * fit;
-      add({ id: newId(), type, media: id, alt: '', x: (WIDTH - w) / 2, y: (HEIGHT - h) / 2, w, h }, { [id]: media });
+      addInRoom({ id: newId(), type, media: id, alt: '', x: (WIDTH - w) / 2, y: (HEIGHT - h) / 2, w, h }, { [id]: media }, type === 'video' ? 'video' : 'picture');
     }
     const again = it => add({ ...it, id: newId(), x: it.x + .3, y: it.y + .3 }), twice = () => again(item());
-    const needTable = type => { if (!project.tables.length) throw new Error('Add a table in Data first.'); add(dataItem(type, table())); };
+    const needTable = type => { if (!project.tables.length) throw new Error('Add a table in Data first.'); addInRoom(dataItem(type, table()), null, type); };
 
     // One control bound to one property. Typing redraws the slide and leaves the panel alone.
     function inspect() {

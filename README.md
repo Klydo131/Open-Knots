@@ -30,6 +30,8 @@ The web and single-file editions carry a rule that stops the page from sending d
 
 Open Knots opens on **Home**, with its sign: seven threads for the days of the week, and the seventh is gold. **Gather** shows them far apart, as reports from many places. **Connect** ties them into one open knot, which from the side is also the old Christian sign of the fish. **Present** lets them rise as land. Drag to turn them.
 
+**Find** opens every tool, task, lesson and button on the page from one box. Press **Find**, or Ctrl and K (Command and K on a Mac), and type a word such as chart, map, tithe or ikapu. Nothing you type there is kept. Before you type, it shows the tools in the same three steps as the sign: **Gather, Connect, Present**. The menu follows that order too, and the three steps stand under every tool, with the one you are in marked.
+
 Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Every tool lays the same seven threads in its own way: arcs, waves, hills, orbits, stems and a braid. The points on them light up as towns are answered, as you fill in the page, or as you finish lessons. The threads stand still when your device asks for less motion, or when you choose Still in **Comfort**.
 
 **See the shape, then read the figures** is a picture you can turn. In 3D the figures stand up like land. In 2D the same picture lies down as a table with every figure. **Put this on a slide** carries it into Builder.
@@ -207,7 +209,7 @@ The person who gathers feedback opens the files on the same page. The notes are 
 
 ## Presenting
 
-Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. In a Builder show, a slide number and Enter goes to that slide. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, what comes next and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
+Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. In a Builder show, a slide number and Enter goes to that slide, and G or **All slides** shows the whole deck at once: the slide shrinks into its place, and the one you choose grows until it fills the screen. Esc goes back to where you were. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, what comes next and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
 
 ## Review service boundaries
 

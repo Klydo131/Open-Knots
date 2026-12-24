@@ -54,6 +54,16 @@ def look(size):
                     lines.append(f'{w}x{h} {view}: COLUMNS the window over the page is split')
                 lines += [f'{w}x{h} {view} window: {x}' for x in page.evaluate(FIND) if not x.startswith(('NARROW', 'OVER'))]
                 page.keyboard.press('Escape')
+            if view == 'home':
+                page.wait_for_timeout(100)
+                # The browser offers to install the app, which puts one more button at the top.
+                page.evaluate("document.querySelector('#install').hidden = false")
+                lines += [f'{w}x{h} with Install app: {x}' for x in page.evaluate(FIND) if not x.startswith(('NARROW', 'OVER'))]
+                page.evaluate("document.querySelector('#install').hidden = true")
+                page.click('#find')
+                page.wait_for_timeout(200)
+                lines += [f'{w}x{h} find: {x}' for x in page.evaluate(FIND) if not x.startswith(('NARROW', 'OVER'))]
+                page.keyboard.press('Escape')
             if view == 'board':
                 page.get_by_role('button', name='Show on screen', exact=True).click()
                 page.wait_for_timeout(600)

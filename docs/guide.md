@@ -56,6 +56,8 @@ Your work stays on your device in every tool until you clear it. The Union board
 
 ## Learn to use it
 
+Three words are enough to remember: **Gather** (count, or bring in a file), **Connect** (put many reports together) and **Present** (show it). The menu, **Find** and the foot of every tool follow them. When you do not know where something is, press **Find** and type one word.
+
 Open **Learn** at the top of the app. It has five short lessons on the real app. Each one points at a button and waits for you to press it.
 
 | Lesson | You will |

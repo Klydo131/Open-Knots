@@ -67,7 +67,11 @@ def look(size):
             if view == 'board':
                 page.get_by_role('button', name='Show on screen', exact=True).click()
                 page.wait_for_timeout(600)
-                for scene in ['tour', 'explore']:
+                for scene in ['tour', 'shape', 'history', 'explore']:
+                    if scene in ('shape', 'history'):
+                        for _ in range(1 if scene == 'shape' else 3):
+                            page.keyboard.press('ArrowRight')
+                        page.wait_for_timeout(250)
                     if scene == 'explore':
                         page.get_by_role('button', name='Explore', exact=True).click()
                         page.wait_for_timeout(400)

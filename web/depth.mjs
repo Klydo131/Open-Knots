@@ -14,11 +14,11 @@ const step = (v, from, to) => { const t = clamp((v - from) / (to - from), 0, 1);
 const shape = (points, open) => [...points.map((p, i) => [i ? 'L' : 'M', ...p]), ...(open ? [] : [['Z']])];
 
 // Shapes and words in inches, as every drawing here. "cells" holds one list for each row; a cell is a number, null for no figure, or 'hidden'.
-export function depthParts({ rows, columns, cells, turn, tilt, w, h, title = '', colors, show, cut, mark = -1, size = Math.min(14, Math.max(10, h * 2.6)) }) {
+export function depthParts({ rows, columns, cells, turn, tilt, w, h, title = '', colors, show, cut, mark = -1, floor = .5, size = Math.min(14, Math.max(10, h * 2.6)) }) {
   const paths = [], texts = [], many = columns.length, a = turn * RAD, e = tilt * RAD, known = cells.flat().filter(v => typeof v === 'number'), top = Math.max(0, ...known);
   const rough = (top || 1) / 3, power = 10 ** Math.floor(Math.log10(rough)), gap = [1, 2, 5, 10].find(n => n * power >= rough) * power, high = Math.max(top, gap) || 1;
-  // The floor is about half as deep as it is wide, whatever the table.
-  const deep = clamp(many * .5 / rows.length, .55, 2.4), across = many, back = deep * rows.length, tall = across * .32, from = step(tilt, 55, 88);
+  // The floor is about half as deep as it is wide, whatever the table. A place that is taller than wide asks for more.
+  const deep = clamp(many * floor / rows.length, .55, 2.4), across = many, back = deep * rows.length, tall = across * .32, from = step(tilt, 55, 88);
   const wide = .66 + .29 * from, thick = Math.min(deep * wide, 1.1 + (deep * wide - 1.1) * from), see = ([x, y, z]) => [x * Math.cos(a) + z * Math.sin(a), (z * Math.cos(a) - x * Math.sin(a)) * Math.sin(e) - y * Math.cos(e)];
   const letter = size * .0079, longest = list => Math.max(0, ...list.map(t => t.length)), solo = rows.length === 1;
   const names = solo ? 0 : Math.min(w * (w < 6 ? .34 : .26), longest(rows) * letter + .2), walls = tilt < 62, ticks = [], room = Math.max(names, walls ? longest([show(high)]) * letter + .2 : .1), right = turn > 6, share = step(turn, 0, 12);

@@ -662,7 +662,7 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 @keyframes grow { from { transform:scaleY(0); } }
 @keyframes draw { from { stroke-dashoffset:2400; } }
 
-.theater.board-screen[open] { --edge:clamp(14px,2.4vw,96px); background:var(--ground); color:var(--ink); grid-template-rows:auto minmax(0,1fr) auto auto auto; row-gap:8px; place-content:stretch; padding:clamp(12px,1.8vw,56px) var(--edge) clamp(10px,1.2vw,40px); box-sizing:border-box; overflow:hidden; transition:background .8s,color .8s; }
+.theater.board-screen[open] { --edge:clamp(14px,2.4vw,96px); background:var(--ground); color:var(--ink); grid-template-rows:auto auto minmax(0,1fr) auto auto auto; row-gap:8px; place-content:stretch; padding:clamp(12px,1.8vw,56px) var(--edge) clamp(10px,1.2vw,40px); box-sizing:border-box; overflow:hidden; transition:background .8s,color .8s; }
 .board-live { margin:0; font-size:clamp(14px,1.05vw,3rem); color:var(--words); }
 .board-live .dot { width:.7em; height:.7em; }
 .board-live .dot.live { background:#d3126b; border-color:#d3126b; animation:beat 2.4s ease-in-out infinite; }
@@ -1076,7 +1076,6 @@ h1,h2,h3 { text-wrap:balance; } p { text-wrap:pretty; }
 .board-screen .board-tile { background:#ffffff0d; color:var(--ink); } .board-screen .board-tile:hover { border-color:var(--mark); }
 .board-screen .board-tile[aria-pressed=true] { border-color:var(--mark); box-shadow:inset 0 0 0 1px var(--mark); }
 .board-screen .board-spark rect,.board-screen .board-tile[aria-pressed=true] .board-spark rect:not(.partly) { fill:var(--mark); } .board-screen .board-spark path,.board-screen .board-tile[aria-pressed=true] .board-spark path { stroke:var(--mark); }
-@media(orientation:portrait) { .board-stage > .board-depth .depth { max-height:calc(90vw + 44px); } }
 .threads > svg { left:auto; right:12%; width:min(46%,420px); } .threads > svg rect { display:none; }
 @media(min-width:541px) and (max-width:900px) { .board-tiles:has(> :nth-child(5):last-child) { grid-template-columns:repeat(6,minmax(0,1fr)); } .board-tiles:has(> :nth-child(5):last-child) > * { grid-column:span 2; } .board-tiles:has(> :nth-child(5):last-child) > :nth-child(-n+2) { grid-column:span 3; } }
 @media(min-width:761px) { .board-main .board-world[data-kind] .board-ring { margin-top:46px; height:calc(100% - 46px) !important; } }
@@ -1209,3 +1208,22 @@ body[data-gate] #find { display:none; }
 @media(min-width:671px) and (max-width:740px) { .app-bar nav > button,.app-bar .tools summary { padding-inline:.3rem; font-size:.82rem; } }
 @media(max-width:440px) { .app-end:has(.get,#install:not([hidden])) #comfort { display:none; } }
 @media(max-width:340px) { .app-bar .brand strong { display:none; } }
+
+/* The live screen for people who look at it: how far the tour is, what the picture says, and a size that fits a wall. */
+.board-parts { display:flex; gap:clamp(4px,.4vw,14px); } .board-screen > .board-parts { grid-row:1; } .board-screen > .board-live { grid-row:2; } .board-screen > .board-stage { grid-row:3; } .board-screen > .board-banner { grid-row:4; } .board-screen > .board-rail { grid-row:5; } .board-screen > .toolbar { grid-row:6; }
+.board-parts i { flex:1; height:clamp(3px,.26vw,9px); border-radius:99px; background:color-mix(in srgb,var(--ink) 20%,transparent); overflow:hidden; }
+.board-parts b { display:block; height:100%; border-radius:inherit; background:var(--mark); transform:scaleX(0); transform-origin:0 50%; }
+.board-parts .done b { transform:none; } .board-parts .now b { transform:none; animation:part-fill linear backwards; }
+@keyframes part-fill { from { transform:scaleX(0); } }
+.board-say { margin:.35em 0 0; max-width:46em; font-size:clamp(1.05rem,1.75vw,4.8rem); font-weight:700; line-height:1.25; color:var(--ink); font-variant-numeric:tabular-nums; text-wrap:balance; }
+.board-stage > :is(.board-story,.board-depth) .board-label { font-size:clamp(1rem,1.45vw,4rem); }
+@media(min-width:1500px) {
+  .board-screen .action { font-size:clamp(1rem,.95vw,2.6rem); min-height:clamp(48px,2.7vw,120px); padding-inline:1em; } .board-screen .toolbar span { font-size:clamp(1rem,.95vw,2.6rem); }
+  .explore .board-tile { font-size:clamp(1rem,.95vw,2.6rem); } .explore .board-tile :is(small,span) { font-size:clamp(.95rem,.85vw,2.2rem); } .explore .board-tile strong { font-size:clamp(1.7rem,1.8vw,4.6rem); }
+  .explore-list .action { font-size:clamp(1.1rem,1.15vw,3rem); } .explore-when strong { font-size:clamp(1rem,1.05vw,2.8rem); }
+}
+@media(max-width:700px),(orientation:portrait) { .board-say { font-size:clamp(1.05rem,3.4vw,5rem); } }
+@media(orientation:portrait) { .theater .board-stage > :is(.board-story,.board-depth) .board-label { font-size:clamp(1rem,2.8vw,4.4rem); } }
+@media(max-height:480px) and (orientation:landscape) { .board-say { font-size:.95rem; } .board-screen .board-notes > :nth-child(n+3) { display:none; } }
+.board-stage > .board-depth .depth { padding-top:calc(clamp(44px,2.7vw,120px) + 8px); }
+@media(orientation:portrait) and (min-width:900px) { .board-screen .action,.board-screen .toolbar span { font-size:clamp(1rem,1.7vw,2.6rem); } .board-screen .action { min-height:clamp(48px,5vw,120px); } }

@@ -135,7 +135,7 @@ The Union board brings the figures of many missions and conferences together, ke
 2. Each one saves its totals there as Excel or CSV. **Template by quarter** and **Template by date** are Excel files with a sheet to fill in and a sheet that explains it. [The standard](docs/data-standard.md) has the rules.
 3. Choose **Connect a folder** in Chrome or Edge. The board looks for new and changed files every five seconds. A report arrives as soon as the sync app has brought it to this computer, so this is not instant.
 4. Look at the figures by **Day, Week, Month, Quarter** or **Year**. The app adds up counts such as baptisms and averages attendance. A step that the reports do not reach is gray.
-5. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures.
+5. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures. The line at the top has one part for each picture, and the present one fills while it lasts. Under the title, one sentence says what the picture shows. It is worked out from complete reports only, it never uses or hints at a hidden count, and it names nobody who has less than others.
 
 | Column | Meaning |
 | --- | --- |

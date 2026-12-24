@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeTable } from '../web/table.mjs';
 import { buildHistory, valueOf, members, breakdown, reporting, comparison, movesOf, changesBetween, periodOf, periods, stepsIn, topOrgs, measuresOf,
-  approvedTable, historyTable, membersTable, sampleFiles, bandsOf, changeOf, latestChange, gapsIn, changeTable, correctionsOf, TEMPLATE } from '../web/history.mjs';
+  approvedTable, historyTable, membersTable, sampleFiles, bandsOf, changeOf, latestChange, gapsIn, changeTable, correctionsOf, TEMPLATE, inWords, togetherInWords } from '../web/history.mjs';
 import { createState, ingest, HEADER } from '../web/model.mjs';
 
 const file = (name, when, columns, ...rows) => ({ name, when, tables: [{ name: 'Sheet', columns, rows }] });
@@ -298,4 +298,19 @@ test('the headings of the Annual Statistical Report are read, and corrected reco
   assert.equal(changeOf(buildHistory([{ name: 'report.csv', when: 1, tables: [{ name: 'Report', columns, rows: report.rows }] }]), 'north', '2026').gap, 0);
   // One column named Adjustments could be either, so it is not guessed.
   assert.match(buildHistory([{ name: 'a.csv', when: 1, tables: [makeTable('A', [['Period', 'Organization', 'Adjustments'], ['2026', 'North', 5]])] }]).issues[0].text, /Not read: Adjustments/);
+});
+
+test('the sentence under a live picture says only what complete and open figures say', () => {
+  const list = ['2025 Q1', '2025 Q2', '2025 Q3', '2025 Q4', '2026 Q1'], rows = (a, b) => list.flatMap((p, i) => [[p, 'A', 'U', a[i][0], a[i][1]], ...(b[i] ? [[p, 'B', 'U', b[i][0], b[i][1]]] : [])]);
+  const say = (a, b) => { const h = buildHistory([file('a', 1, HEAD, ...rows(a, b))]), u = topOrgs(h)[0]; return ['membership', 'baptism'].flatMap(m => [inWords(h, u, m, list), togetherInWords(h, u, m, list)]); };
+  const a = [[100, 10], [110, 30], [120, 12], [130, 14], [140, 20]], b = [[200, 20], [210, 25], [220, 22], [230, 24], [190, 40]];
+  assert.deepEqual(say(a, b), ['330 in 2026 Q1, 30 more than 2025 Q1.', '1 of 2 had more in 2026 Q1 than in 2025 Q1.', '60 in 2026 Q1, 30 more than 2025 Q1. That is the highest here.', 'All 2 had more in 2026 Q1 than in 2025 Q1.']);
+  // The last report of B is not in: the sentence keeps to the time before, and does not call an open race.
+  const open = say(a, [...b.slice(0, 4), null]);
+  assert.match(open[0], /^360 in 2025 Q4/); assert.match(open[2], /^38 in 2025 Q4.* The highest was 55 in 2025 Q2\.$/);
+  // A count of 1 to 4 is hidden, and so is its neighbor that would give it away. The sentence stops before it and calls nothing the highest.
+  const h = buildHistory([file('a', 1, HEAD, ...rows(a.map(([m, n], i) => [m, i === 4 ? 3 : n]), b))]);
+  assert.deepEqual(['a', 'b'].map(id => inWords(h, id, 'baptism', list)), ['14 in 2025 Q4.', '24 in 2025 Q4.']);
+  assert.equal(togetherInWords(h, 'u', 'baptism', list), '');
+  assert.equal(inWords(buildHistory([file('a', 1, HEAD, ['2025 Q1', 'A', 'U', 100, 10])]), 'a', 'baptism', []), '');
 });

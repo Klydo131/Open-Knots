@@ -607,6 +607,28 @@ export function comparison(h, id, measure, period) {
   }
   return '';
 }
+// One plain sentence for people who look at a picture for a moment. It uses only figures that are complete and may be shown,
+// and it never names who has less than others.
+const newest = (h, id, measure, list) => list.findLast(p => { const x = shown(h, id, measure, p); return x?.complete && !x.hidden; });
+export function inWords(h, id, measure, list) {
+  const last = newest(h, id, measure, list);
+  if (!last) return '';
+  const value = shown(h, id, measure, last).value, change = comparison(h, id, measure, last), all = list.map(p => [p, shown(h, id, measure, p)]).filter(([, x]) => x);
+  let said = say(value) + ' in ' + periodName(last) + (change ? ', ' + change[0].toLowerCase() + change.slice(1) : '') + '.';
+  // The highest is told only when no hidden or unfinished figure could be higher.
+  if (h.measures[measure].kind === 'flow' && all.length > 3 && !all.some(([, x]) => x.hidden)) {
+    const high = Math.max(...all.map(([, x]) => x.value)), top = all.filter(([, x]) => x.value === high);
+    if (top.length === 1 && top[0][1].complete) said += top[0][0] === last ? ' That is the highest here.' : ' The highest was ' + say(high) + ' in ' + periodName(top[0][0]) + '.';
+  }
+  return said;
+}
+export function togetherInWords(h, id, measure, list) {
+  const last = newest(h, id, measure, list), before = last && shift(last, -12);
+  if (!last) return '';
+  const ids = members(h, id, last).ids, pairs = ids.map(kid => [shown(h, kid, measure, last), shown(h, kid, measure, before)]).filter(pair => pair.every(x => x?.complete && !x.hidden)), more = pairs.filter(([now, then]) => now.value > then.value).length;
+  if (pairs.length < 2) return '';
+  return (pairs.length < ids.length ? 'Of the ' + pairs.length + ' that can be compared, ' + (more || 'none') : more === ids.length ? 'All ' + more : (more || 'None') + ' of ' + ids.length) + ' had more in ' + periodName(last) + ' than in ' + periodName(before) + '.';
+}
 // How the membership went from one count to the next, in the order of the church's own report form: the count before, what was added, what was subtracted, the count now.
 export const ADDED = ['baptism', 'former_member_baptism', 'profession_of_faith', 'transfer_in', 'adjustment_added'], SUBTRACTED = ['transfer_out', 'death', 'dropped', 'missing', 'adjustment_subtracted', 'membership_removed'];
 // Who is counted, down to the organizations that report their own membership. Two counts can be compared only when this is the same.

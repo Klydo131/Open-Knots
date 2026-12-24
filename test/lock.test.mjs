@@ -63,7 +63,9 @@ test('a locked report for the Union board opens with one of several passwords', 
   assert.equal(lockedName('East Q3.xlsx'), 'East Q3.locked.json');
 });
 test('passwords that are easy to guess are refused, and made ones are long and different', async () => {
-  for (const easy of [SAMPLE_PASSWORD, 'Mangga Ulan Bato Bangka!', 'aaaaaaaaaaaaaaaaaaaa', 'abcabcabcabcabcabc', '123456789012345678', 'openknots openknots', 'Password12345678', 'Adventist-Church-2026']) assert.ok(tooEasy(easy), easy);
+  for (const easy of [SAMPLE_PASSWORD, 'Mangga Ulan Bato Bangka!', 'aaaaaaaaaaaaaaaaaaaa', 'abcabcabcabcabcabc', '123456789012345678', 'openknots openknots', 'Password12345678', 'Adventist-Church-2026', 'The Lord is my shepherd', 'Ang Panginoon ay aking pastol 23', 'Jesus loves me this I know!', 'iloveyou-iloveyou', 'Mission Treasurer 2026']) assert.ok(tooEasy(easy), easy);
+  assert.ok(tooEasy('Hope Church Davao 2026', 'Hope Church Davao'));
+  assert.equal(tooEasy('Hope mangga tinapay dagat', 'Hope Church Davao'), '');
   for (const fine of [WORDS, 'tatlong pusang tulog sa bubong', '七つの海と青い空を渡る白い鳥の歌声']) assert.equal(tooEasy(fine), '', fine);
   const made = Array.from({ length: 200 }, madePassword);
   assert.equal(new Set(made).size, 200);

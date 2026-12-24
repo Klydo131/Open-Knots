@@ -29,7 +29,7 @@ export const LESSONS = [
     { at: named('Play history'), say: 'Press this to watch the years go by.', click: true },
     { at: named('Try a locked report'), say: 'A careful mission locks its report before sending it. Press this to receive one.', click: true, maybe: true },
     { at: find('.board-locked'), say: 'Nobody can read it without the password. The sample’s password is written here. Type it and press Open it.', until: () => !document.querySelector('.board-locked'), maybe: true },
-    { at: find('.board-news'), say: 'Reports that just came in are listed here.', maybe: true },
+    { at: find('.board-happening'), say: 'Reports that just came in are listed here.', maybe: true },
     { at: named('Show on screen'), say: 'Press this to fill the whole screen, for a meeting or a wall display. Close brings you back.', click: true },
   ] },
   { id: 'church', title: 'Count your church for a quarter', about: 'Type totals, see what they say and make slides for the church board.', minutes: 3, steps: [
@@ -54,7 +54,7 @@ export const LESSONS = [
   ] },
   { id: 'safe', title: 'Keep your work safe', about: 'Lock files with a password and get them back.', minutes: 2, steps: [
     page('builder', 'Press Builder first.'),
-    { at: find('.saving'), say: 'Your slides are saved on this computer as you go. In Chrome or Edge you can also keep a locked copy in Google Drive, OneDrive or Dropbox from here.' },
+    { at: find('.saving'), say: 'Your slides are saved on this device as you go. In Chrome or Edge you can also keep a locked copy in Google Drive, OneDrive or Dropbox from here.' },
     { at: named('File'), say: 'Press File.', click: true },
     { at: named('Save locked project'), say: 'This makes a file that opens only with your password. Nobody can recover a forgotten password, so keep it somewhere safe.' },
     page('sources', 'Now press Import data.'),

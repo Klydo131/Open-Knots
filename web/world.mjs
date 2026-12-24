@@ -3,8 +3,9 @@
 // Crossing: what was added to the membership and what was subtracted, with what is left as the growth.
 // Motion follows the figures, stops with still(), and is left out when the device asks for less motion.
 import { say, periodName } from './history.mjs';
+import { calm, pace } from './comfort.mjs';
 
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export { calm };
 export function svg(tag, attributes = {}, ...children) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
@@ -14,8 +15,8 @@ export function svg(tag, attributes = {}, ...children) {
 export const shownValue = row => row.hidden ? 'Hidden' : row.value === null || row.value === undefined ? 'Not in yet' : say(row.value);
 
 // Eight colors that stay apart for color-blind viewers. Every band also carries its name.
-const COLORS = [['#2b45e0', '#fff'], ['#ff5638', '#1a0a06'], ['#ffb81c', '#241800'], ['#078a63', '#fff'], ['#9a3bd6', '#fff'], ['#2ba0e0', '#04121e'], ['#d3126b', '#fff'], ['#a05a00', '#fff']], REST = ['#8b8ba0', '#14142b'];
-const paint = (path, band) => { const [color] = colorOf(band); path.style.setProperty('--band', color); path.style.setProperty('--pale', tone(color, 255, .6)); };
+const COLORS = ['#5674ff', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'].map(color => [color, '#070c20']), REST = ['#8b93b8', '#070c20'];
+const paint = (path, band) => { const [color] = colorOf(band); path.style.setProperty('--band', color); path.style.setProperty('--pale', tone(color, 22, .58)); };
 const colorOf = band => band.color < 0 ? REST : COLORS[band.color % COLORS.length];
 const mix = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
 const tone = (color, to, t) => 'rgb(' + [1, 3, 5].map(i => Math.round(mix(parseInt(color.slice(i, i + 2), 16), to, t))).join() + ')';
@@ -72,8 +73,12 @@ export const crowdUnit = (total, most) => { for (let unit = 1; ; unit *= 10) for
 // Places round crowds side by side as large as they fit. The same crowds always get the same places.
 export function layCrowds(sizes, width, height, hole) {
   const order = sizes.map((_, i) => i).sort((a, b) => sizes[b] - sizes[a]), total = Math.max(1, sizes.reduce((a, b) => a + b, 0));
-  for (let area = Math.min(520, width * height * .9 / total); ; area *= .95) for (let start = 0; start < 8; start++) {
-    const radii = sizes.map(n => Math.sqrt(n * area / Math.PI + hole * hole) + 19), spots = [], ratio = width / height;
+  for (let area = Math.min(520, width * height * .9 / total); ; area *= .95) {
+    const radii = sizes.map(n => Math.sqrt(n * area / Math.PI + hole * hole) + 19);
+    // Equal circles never fill more than 91 percent of a space, and these must fit its edges too, so larger ones need no try.
+    if (area >= 1 && radii.reduce((sum, r) => sum + Math.PI * r * r, 0) > width * height * .91) continue;
+    for (let start = 0; start < 8; start++) {
+    const spots = [], ratio = width / height;
     order.forEach((k, i) => { const turn = i * 2.4 + start * .8, far = Math.sqrt(i / Math.max(1, sizes.length)) * Math.min(width, height) * .5; spots[k] = [width / 2 + Math.cos(turn) * far * Math.sqrt(ratio), height / 2 + Math.sin(turn) * far / Math.sqrt(ratio)]; });
     let worst = 0;
     for (let n = 0; n < 160; n++) {
@@ -86,7 +91,16 @@ export function layCrowds(sizes, width, height, hole) {
       if (worst < .5) break;
     }
     if (worst < .5 || area < 1) return { spots, area, radius: n => Math.sqrt(Math.max(0, n) * area / Math.PI + hole * hole), fits: worst < .5 };
+    }
   }
+}
+const sheet = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+const stamps = new Map();
+function stamp(radius, color) {
+  const key = radius.toFixed(2) + color;
+  if (stamps.size > 200) stamps.clear();
+  if (!stamps.has(key)) { const wide = Math.ceil(radius) * 2 + 4, x = sheet(wide, wide), g = x.getContext('2d'); g.fillStyle = color; g.beginPath(); g.arc(wide / 2, wide / 2, radius, 0, 7); g.fill(); stamps.set(key, x); }
+  return stamps.get(key);
 }
 const noise = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 // The rope runs round all crowds, like a string pulled tight.
@@ -98,22 +112,26 @@ function hull(circles) {
 
 export function makeWorld(element, { onPick, tip } = {}) {
   const owner = element('h2', 'board-owner'), label = element('p', 'board-label'), number = element('p', 'board-number'), compare = element('p', 'board-compare'), notes = element('div', 'board-notes'), marks = element('p', 'board-reports'), legend = element('p', 'board-note board-legend'), caption = element('p', 'board-caption');
-  const drawing = svg('svg', { class: 'board-drawing', role: 'img', 'font-family': FONT }), canvas = element('canvas', 'board-people'), ring = element('div', 'board-ring', canvas, drawing);
-  canvas.setAttribute('aria-hidden', 'true');
+  const drawing = svg('svg', { class: 'board-drawing', role: 'img', 'font-family': FONT }), canvas = element('canvas'), resting = element('canvas'), coming = element('canvas'), people = element('div', 'board-people', resting, coming, canvas), ring = element('div', 'board-ring', people, drawing);
+  people.setAttribute('aria-hidden', 'true');
   const node = element('div', 'board-world', element('div', 'board-hero', element('div', 'board-who', owner, label), element('div', 'board-sum', number, compare), element('div', 'board-rest', marks, notes, legend)), ring, caption);
   let view = null, picture = null, made = '', frame = 0, stopped = false, counting = 0, count = null, width = 0, height = 0, scale = 1;
 
   function roll(value, words, time) {
+    time *= pace();
     cancelAnimationFrame(counting);
     const from = count;
     count = value;
     if (value === null || from === null || from === value || calm() || stopped) { number.textContent = words; return; }
     const start = performance.now(), whole = Number.isInteger(value) && Number.isInteger(from);
-    const step = now => { const t = Math.min(1, (now - start) / time), x = mix(from, value, ease(Math.max(0, t))); number.textContent = t < 1 ? say(whole ? Math.round(x) : x) : words; if (t < 1 && number.isConnected) counting = requestAnimationFrame(step); };
+    // Twenty new figures a second are as many as anyone can see, and large letters are slow to lay out.
+    let written = 0;
+    const step = now => { if (now - written < 50 && now - start < time) { counting = requestAnimationFrame(step); return; } written = now; const t = Math.min(1, (now - start) / time), x = mix(from, value, ease(Math.max(0, t))); number.textContent = t < 1 ? say(whole ? Math.round(x) : x) : words; if (t < 1 && number.isConnected) counting = requestAnimationFrame(step); };
     counting = requestAnimationFrame(step);
   }
   // Runs one drawing from where it is to where it should be. Without motion it is there at once.
   function run(draw, time) {
+    time *= pace();
     cancelAnimationFrame(frame);
     if (calm() || stopped || !time) return draw(1, 1);
     const start = performance.now(), step = now => { const t = Math.min(1, Math.max(0, (now - start) / time)); draw(t, ease(t)); if (t < 1 && node.isConnected) frame = requestAnimationFrame(step); };
@@ -202,7 +220,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
         name.textContent = widthOf(full, 17, 600) <= room ? full : short(band.name, 17, 600, room);
         group.setAttribute('class', 'field ' + (cell?.kind ?? '') + (before[now] ? ' before' : '') + (row?.fresh ? ' fresh' : ''));
         line.setAttribute('class', 'band ' + (cell?.kind ?? '') + (before[now] ? ' before' : ''));
-        group.style.setProperty('--on', before[now] || late ? '#14142b' : colorOf(band)[1]);
+        group.style.setProperty('--on', before[now] || late ? '#eef2ff' : colorOf(band)[1]);
         answers(group, () => [band.name, words || 'Together', row?.compare], row?.opens && band.id);
       });
     }
@@ -250,7 +268,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
     // Only shown figures are added, so a hidden count stays hidden.
     const totals = list.map(({ cells }) => { let sum = 0; return cells.map(cell => sum += joined(cell)); }), since = periodName(view.list[Math.max(0, view.list.findIndex((_, i) => list.some(band => joined(band.cells[i]))))]);
     const sizes = totals.map(total => total.at(-1)), hole = Math.min(54, Math.sqrt(width * height) / (list.length > 5 ? 11 : 9)), unit = crowdUnit(sizes.reduce((a, b) => a + b, 0), Math.min(1100, width * height / 330)), plan = layCrowds(sizes.map(n => n / unit), width, height, hole), size = Math.sqrt(plan.area) * .47;
-    const looks = list.map(band => { const [color] = colorOf(band); return [color, tone(color, 255, .2), tone(color, 0, .18)]; });
+    const looks = list.map(band => { const [color] = colorOf(band); return [color, tone(color, 22, .6)]; });
     const g = canvas.getContext('2d'), usual = Math.max(11, Math.min(15, hole * .3)), rope = svg('path', { class: 'board-rope', pathLength: 1 });
     const fields = list.map((band, k) => {
       const longest = Math.max(...band.name.split(' ').map(word => widthOf(word, usual, 650))), name = Math.max(usual * .72, Math.min(usual, usual * hole * 1.75 / longest));
@@ -262,12 +280,6 @@ export function makeWorld(element, { onPick, tip } = {}) {
     });
     drawing.replaceChildren(rope, ...fields.map(field => field.group));
     let old = list.map(() => ({ all: 0, late: false })), tied = false;
-    const person = (x, y, color, turn, large) => {
-      const c = Math.cos(turn), s = Math.sin(turn), k = canvas.width / width * large;
-      g.setTransform(c * k, s * k, -s * k, c * k, x * canvas.width / width, y * canvas.width / width);
-      g.fillStyle = color; g.beginPath(); g.ellipse(0, 0, size, size * .58, 0, 0, 7); g.fill();
-      g.fillStyle = '#6b4430'; g.beginPath(); g.arc(0, 0, size * .37, 0, 7); g.fill();
-    };
     return {
       go(ms, from) {
         if (from?.old.length === old.length) ({ old, tied } = from);
@@ -289,25 +301,31 @@ export function makeWorld(element, { onPick, tip } = {}) {
         value.style.fontSize = Math.min(usual * 1.6, usual * 1.6 * hole * 1.65 / widthOf(words, usual * 1.6, 800)) + 'px';
         answers(group, () => [band.name, words, row?.compare], row?.opens && band.id);
       });
-      legend.textContent = (unit === 1 ? 'Each figure is one person.' : 'One figure stands for about ' + say(unit) + ' people.') + ' In white: ' + view.period + '.' + (since === view.period ? '' : ' In color: everyone before, since ' + since + '.');
+      legend.textContent = (unit === 1 ? 'Each dot is one person.' : 'One dot stands for about ' + say(unit) + ' people.') + ' Strong color: ' + view.period + '.' + (since === view.period ? '' : ' Pale: everyone before, since ' + since + '.');
       const around = goal.map((field, k) => field.here && [...plan.spots[k], plan.radius(field.all) + 13]).filter(Boolean), tie = !view.loose && around.length > 1;
       rope.setAttribute('d', tie ? 'M' + hull(around).map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z' : '');
       rope.classList.toggle('tie', tie && !tied && !stopped); tied = tie;
+      // The people already here stand still, so they are drawn once, on layers of their own. Only those who join are drawn for every frame.
+      // One finished dot is stamped for each person, because a thousand outlines take too long.
+      const k = canvas.width / width, near = Math.min(width, height) * .3, dot = size * .84 * k, still = resting.getContext('2d'), arriving = coming.getContext('2d'), joining = [];
+      resting.width = coming.width = canvas.width; resting.height = coming.height = canvas.height;
+      goal.forEach((field, n) => {
+        if (!field.here) return;
+        const [cx, cy] = plan.spots[n], first = field.all - field.fresh, strong = field.late ? .38 : 1, pale = stamp(dot, looks[n][1]), own = stamp(dot * 1.08, looks[n][0]);
+        still.globalAlpha = arriving.globalAlpha = strong;
+        for (let j = 0; j < field.all; j++) {
+          const across = Math.cos(j * 2.39996), down = Math.sin(j * 2.39996), far = plan.radius(j + .5);
+          if (j >= first) joining.push([own, cx, cy, across, down, far, noise(j + n * 999) * .6]);
+          else { const x = (cx + across * far) * k - pale.width / 2, y = (cy + down * far) * k - pale.width / 2; (j < from[n].all ? still : arriving).drawImage(pale, x, y); }
+        }
+      });
       run(t => {
-        g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
-        // The people already here first, so the ones who join walk in over them.
-        for (const white of [false, true]) goal.forEach((field, k) => {
-          if (!field.here) return;
-          const [cx, cy] = plan.spots[k], first = field.all - field.fresh;
-          for (let j = white ? first : 0, end = white ? field.all : first; j < end; j++) {
-            const turn = j * 2.39996, far = plan.radius(j + .5), sway = Math.sqrt(plan.area) * .2, seed = j + k * 999;
-            let walk = 0, seen = 1;
-            if (white) { const own = Math.min(1, Math.max(0, t * 1.6 - noise(seed) * .6)); walk = (1 - ease(own)); seen = Math.min(1, own * 3); } else if (j >= from[k].all) seen = t;
-            g.globalAlpha = seen * (field.late && !white ? .38 : 1);
-            const out = far + walk * Math.min(width, height) * .3;
-            person(cx + Math.cos(turn) * out + (noise(seed) - .5) * sway, cy + Math.sin(turn) * out + (noise(seed + .5) - .5) * sway, white ? '#fff' : looks[k][Math.floor(noise(seed * 7) * 3)], noise(seed + 5) * 6.28, white ? 1.3 : 1);
-          }
-        });
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, canvas.width, canvas.height);
+        coming.style.opacity = t;
+        for (const [own, cx, cy, across, down, far, late] of joining) {
+          const part = Math.min(1, Math.max(0, t * 1.6 - late)), out = far + (1 - ease(part)) * near;
+          g.globalAlpha = Math.min(1, part * 3); g.drawImage(own, (cx + across * out) * k - own.width / 2, (cy + down * out) * k - own.width / 2);
+        }
         g.globalAlpha = 1;
       }, ms);
     }
@@ -319,7 +337,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
     if (!same) {
       const from = made === key ? picture.rows() : null;
       cancelAnimationFrame(frame);
-      canvas.hidden = view.kind !== 'gathering';
+      people.hidden = view.kind !== 'gathering';
       drawing.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
       picture = Object.assign(({ gathering, crossing })[view.kind]?.() ?? ribbons(), { series: view.series });
       made = key;
@@ -327,7 +345,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
     } else picture.go(ms);
   }
   // The drawing is made for the space it has, so words keep their size on a phone and on a wall.
-  const measure = () => {
+  const measure = time => {
     const w = ring.clientWidth, h = ring.clientHeight;
     if (!w || !h) return;
     scale = Math.max(.9, Math.min(w / (w > h * 1.3 ? 980 : 560), h / 430));
@@ -336,9 +354,10 @@ export function makeWorld(element, { onPick, tip } = {}) {
     width = w / scale; height = h / scale;
     const sharp = Math.min(2, devicePixelRatio || 1);
     canvas.width = Math.round(w * sharp); canvas.height = Math.round(h * sharp);
-    draw(first ? 1700 : 0);
+    draw(time ?? (first ? 1700 : 0));
+    return true;
   };
-  new ResizeObserver(measure).observe(ring);
+  new ResizeObserver(() => { measure(); }).observe(ring);
 
   function show(next) {
     view = next;
@@ -353,8 +372,8 @@ export function makeWorld(element, { onPick, tip } = {}) {
     caption.textContent = view.caption ?? '';
     node.dataset.kind = view.kind;
     drawing.setAttribute('aria-label', view.label + ', ' + view.period + '. ' + view.rows.map(row => row.name + ': ' + shownValue(row)).join('; '));
-    measure();
-    draw(view.pace ?? (view.kind === 'gathering' ? 1700 : 600));
+    const time = view.pace ?? (view.kind === 'gathering' ? 1700 : 600);
+    if (!measure(time)) draw(time);
   }
   return { node, show, still(on) { stopped = on; node.classList.toggle('still', on); if (on) draw(0); } };
 }

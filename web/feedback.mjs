@@ -48,7 +48,7 @@ export function feedback(ui) {
       text('Read them once more. They are kept only on this device until you send them.'),
       list(notes, n => toolbar(button('Copy', async () => { await navigator.clipboard.writeText(noteText(n)); status('Copied. Paste it in a message.'); }), publicLink(n), button('Remove', async () => { await writeKey('feedback', (await saved()).filter(x => JSON.stringify(x) !== JSON.stringify(n))); await show(); }))),
       toolbar(...(share ? [button('Share all', () => navigator.share({ files: [sending], title: 'Open Knots feedback' }), true)] : []), button('Download all', () => download(sending.name, sending), !share)),
-    ] : [text('No notes yet. Press “Tell us” at the top of any page when something is hard, wrong or good.')])));
+    ] : [text('No notes yet. Press “Tell us” here or at the top of a page when something is hard, wrong or good.')])));
   };
   function publicLink(n) {
     const words = noteText(n), at = ISSUES + '?' + new URLSearchParams({ title: '[' + (n.page || 'App') + '] ' + (n.happened || n.wanted || n.ease).split('\n')[0].slice(0, 70), body: words.slice(0, 3000) });

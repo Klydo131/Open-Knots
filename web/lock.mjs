@@ -8,22 +8,30 @@ const write = bytes => { if (bytes.toBase64) return bytes.toBase64(); const part
 const read = text => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text); const raw = atob(text), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i); return bytes; };
 
 // Whoever has the file can guess for as long as they like, so a password that is easy to guess is refused.
-export function tooEasy(password) {
-  const plain = password.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+// Verses, songs and sayings that many of us know by heart are among the first things that somebody would try. So are the name of the app and of the office.
+const KNOWN = ['thelordismyshepherd', 'ishallnotwant', 'forgodsolovedtheworld', 'inthebeginningwastheword', 'inthebeginninggodcreated', 'jesuslovesme', 'thisiknow', 'amazinggrace', 'howsweetthesound', 'icandoallthings', 'throughchrist', 'bestillandknowthatiamgod', 'godislove', 'godisgood', 'allthetime', 'jesusiscoming', 'jesussaves', 'comingsoon', 'hallelujah', 'lifteduptrumpets', 'wehavethishope', 'praisethelord', 'praisegod', 'godbless', 'ourfather', 'whoartinheaven', 'amanamin', 'sumasalangitka', 'angpanginoonayakingpastol', 'angpanginoonangakingpastol', 'diyosaypagibig', 'salamatsadiyos', 'salamatpanginoon', 'purihinangpanginoon', 'mahalkita', 'iloveyou', 'correcthorsebatterystaple',
+  'seventhdayadventist', 'seventhday', 'openknots', 'password', 'adventist', 'qwertyuiop', 'qwerty', 'asdfghjkl', 'zxcvbnm', 'letmein', 'welcome', 'sabbath', 'church', 'mission', 'union', 'conference', 'district', 'treasurer', 'clerk', 'pastor', 'secretary', 'philippines', 'pilipinas', 'jesus', 'christ', 'abcdefgh', 'admin'];
+export function tooEasy(password, around = '') {
+  const letters = value => value.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), plain = letters(password);
   if ([...password].length < MIN_PASSWORD) return 'Use at least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember.';
-  if (plain === SAMPLE_PASSWORD.replaceAll(' ', '')) return 'This is the password of the sample, so everyone knows it. Choose another one.';
-  if (new Set(plain).size < 6 || /^(.{1,8})\1+$/u.test(plain) || /^(open ?knots|password|adventist|qwerty(uiop)?|sabbath|church|mission|union|conference|\d)+$/.test(plain)) return 'This password is easy to guess. Four or more unrelated words are better.';
+  if (plain === letters(SAMPLE_PASSWORD)) return 'This is the password of the sample, so everyone knows it. Choose another one.';
+  // What is left when everything that can be guessed is taken out, digits too.
+  let rest = plain;
+  for (const known of [...around.split(/\s+/).map(letters).filter(x => x.length > 3), ...KNOWN]) rest = rest.replaceAll(known, '');
+  if (rest !== plain && rest.replace(/\d/g, '').length < 8) return 'This password is easy to guess, because it is built from words that many people would try first. Four or more unrelated words are better.';
+  if (new Set(plain).size < 6 || /^(.{1,8})\1+$/u.test(plain) || /^\d+$/.test(plain)) return 'This password is easy to guess. Four or more unrelated words are better.';
   return '';
 }
 // Each syllable is as likely as any other: a random byte that is not a place in the list is thrown away.
-const SYLLABLES = [...'aeiou'].flatMap(v => [...'bdfghklmnprstv'].map(c => c + v));
+export const SYLLABLES = [...'aeiou'].flatMap(v => [...'bdfghklmnprstv'].map(c => c + v));
 const anySyllable = () => { for (;;) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < SYLLABLES.length) return SYLLABLES[n]; } };
 // Four made-up words that can be read out over the phone, such as “bakodu simela rotuni genavo”. 70 syllables to the power of 12 is about 2 to the power of 73.
+// Some made-up words are rude ones in Filipino or English.
+export const isRude = words => /puta|puki|pepe|titi|tite|suso|bobo|gago|tanga|kiki|tae|shit|fuk|dik|kok|negro|rape/.test(words.replaceAll(' ', ''));
 export function madePassword() {
   for (;;) {
     const words = Array.from({ length: 4 }, () => Array.from({ length: 3 }, anySyllable).join('')).join(' ');
-    // Some made-up words are rude ones in Filipino or English.
-    if (!/puta|puki|pepe|titi|tite|suso|bobo|gago|tanga|kiki|tae|shit|fuk|dik|kok|negro|rape/.test(words.replaceAll(' ', ''))) return words;
+    if (!isRude(words)) return words;
   }
 }
 
@@ -46,6 +54,7 @@ export async function unlockWith({ key }, { iv, data }) {
 }
 export const lock = async (text, password) => lockWith(await keyFor(password), text);
 export const unlock = async (parts, password) => unlockWith(await keyFor(password, parts.salt), parts);
+export { write as toText, read as fromText };
 export const sameSalt = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
 
 // The locked parts of a file, or null when it is not a locked file. The format comes first, so a large project is not read twice to find out.
@@ -67,17 +76,25 @@ export function lockedParts(text) {
 // Browsers and synced folders add words to a second copy, such as “North.locked (1).json”.
 export const LOCKED_REPORT = /\.locked\b[^/]*\.json$/i;
 export const lockedName = name => name.replace(/\.(csv|xlsx)$/i, '') + '.locked.json';
-export const lockReport = async (name, bytes, password, when) => lock(JSON.stringify({ name, when, data: write(new Uint8Array(bytes)) }), password);
+// "sign" is there when somebody is signed in. The signature is inside, so only who opens the report learns who sent it.
+const packed = async (name, bytes, when, sign, to) => {
+  const data = new Uint8Array(bytes);
+  if (sign) when ??= Date.now();
+  return JSON.stringify({ name, when, data: write(data), ...(sign && { signed: await sign({ name, when, to, data }) }) });
+};
+export const lockReport = async (name, bytes, password, when, sign) => lock(await packed(name, bytes, when, sign, ''), password);
 // Tries the passwords in turn, or the opened mailboxes. Null means that none of them opens it.
+// A moment that a calendar can show. The number comes from a file, so it may be anything.
+export const isTime = when => Number.isInteger(when) && when >= 0 && when <= 8.64e15;
 export async function openReport(text, secrets) {
   const sealed = text.slice(0, 200).includes(SEALED), parts = sealed ? null : lockedParts(text);
   if (!parts && !sealed) throw new Error('This is not a locked report from Open Knots.');
   for (const password of sealed ? [0] : secrets.filter(x => typeof x === 'string')) {
-    const plain = sealed ? await openSealed(text, secrets.filter(x => x.secret)) : await unlock(parts, password).catch(() => null);
+    const [plain, to] = sealed ? await openSealed(text, secrets.filter(x => x.secret)) : [await unlock(parts, password).catch(() => null), ''];
     if (plain === null) continue;
     try {
-      const { name, when, data } = JSON.parse(plain);
-      if (typeof name === 'string' && name.length <= 255 && /\.(csv|xlsx)$/i.test(name)) return { name, bytes: read(data), ...(Number.isFinite(when) && { when }) };
+      const { name, when, data, signed } = JSON.parse(plain);
+      if (typeof name === 'string' && name.length <= 255 && /\.(csv|xlsx)$/i.test(name)) return { name, bytes: read(data), ...(isTime(when) && { when }), ...(signed && { signed, to }) };
     } catch { /* Said below. */ }
     throw new Error('This locked file does not hold an Excel or CSV report.');
   }
@@ -86,7 +103,7 @@ export async function openReport(text, secrets) {
 
 // A mailbox. Everyone may have its open half, which can only lock. Only the office has the other half, which opens, and that one is kept behind a password.
 // So many churches can send to one mission without a password for each. This uses P-256 key agreement with a new key for every file, HKDF (SHA-256) and AES-256-GCM.
-// It proves who can read a file. It does not prove who sent it.
+// It proves who can read a file. Who sent it is only known when the sender was signed in: see card.mjs.
 export const MAILBOX = 'open-knots-mailbox', SEALED = 'open-knots-sealed';
 const CURVE = { name: 'ECDH', namedCurve: 'P-256' }, SEALED_HEAD = new TextEncoder().encode(SEALED + ' 1');
 const join = (...parts) => { const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } return all; };
@@ -121,17 +138,17 @@ export async function openMailbox(text, password) {
   if (box?.format !== MAILBOX || !box.secret) throw new Error('This is not the key of a mailbox.');
   return { name: box.name, key: box.key, secret: await crypto.subtle.importKey('pkcs8', read(box.secret), CURVE, false, ['deriveBits']) };
 }
-export async function sealReport(name, bytes, box, when) {
+export async function sealReport(name, bytes, box, when, sign) {
   const to = read(box.key), pair = await crypto.subtle.generateKey(CURVE, false, ['deriveBits']), from = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)), iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await sharedKey(pair.privateKey, await crypto.subtle.importKey('raw', to, CURVE, false, []), from, to, 'encrypt');
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: SEALED_HEAD }, key, new TextEncoder().encode(JSON.stringify({ name, when, data: write(new Uint8Array(bytes)) })));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: SEALED_HEAD }, key, new TextEncoder().encode(await packed(name, bytes, when, sign, box.key)));
   return JSON.stringify({ format: SEALED, schemaVersion: 1, from: write(from), iv: write(iv), data: write(new Uint8Array(data)) }) + '\n';
 }
 async function openSealed(text, boxes) {
   let from, iv, data, theirs;
   try { const file = JSON.parse(text); if (file.schemaVersion !== 1) throw 0; [from, iv, data] = [file.from, file.iv, file.data].map(read); theirs = await crypto.subtle.importKey('raw', from, CURVE, false, []); if (iv.length !== 12) throw 0; } catch { throw new Error('This locked file is damaged, or was made by a newer Open Knots.'); }
   for (const box of boxes) try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: SEALED_HEAD }, await sharedKey(box.secret, theirs, from, read(box.key), 'decrypt'), data));
+    return [new TextDecoder('utf-8', { fatal: true }).decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: SEALED_HEAD }, await sharedKey(box.secret, theirs, from, read(box.key), 'decrypt'), data)), box.key];
   } catch { /* Another mailbox may open it. */ }
-  return null;
+  return [null, ''];
 }

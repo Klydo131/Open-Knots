@@ -2,7 +2,7 @@
 // The road can be one of ours or drawn with a finger. Everything is in inches from the corner of the chart.
 export const ROAD_ROWS = 8; // People can follow about eight slow things and only one fast one (Alvarez and Franconeri, 2007).
 export const ROADS = { lanes: 'A road for each', hill: 'Up a hill', river: 'Along a river' };
-export const THINGS = { walker: 'Person', boat: 'Boat', bus: 'Bus', bird: 'Bird', dot: 'Dot' };
+export const THINGS = { dot: 'Dot', walker: 'Person', boat: 'Boat', bus: 'Bus', bird: 'Bird' };
 const SHAPES = { hill: [[2, 90], [22, 84], [40, 62], [58, 55], [76, 30], [97, 14]], river: [[2, 28], [18, 20], [34, 48], [50, 74], [66, 50], [80, 24], [97, 40]] };
 const MOST = 60;
 
@@ -87,8 +87,8 @@ export function roadParts({ labels, values, goals, mark = -1, title, road = 'lan
   texts.push({ text: fit(title, w, 18), x: 0, y: .04, w, size: 18, bold: true, align: 'center' });
   const top = .5, foot = h - .32, same = new Set(steps.map(s => s.goal)).size === 1 && steps[0].goal !== null;
   if (!Object.hasOwn(SHAPES, road) && road === 'lanes') {
-    const band = (foot - top) / n, size = Math.min(18, Math.max(9, band * 72 * .28)), body = Math.min(band * .74, 1.1);
-    const side = Math.min(w * .28, .25 + Math.max(...labels.map(l => l.length)) * size * .0082), end = Math.min(w * .3, .3 + Math.max(...steps.map((_, i) => say(i).length)) * size * .0082);
+    const band = (foot - top) / n, told = Math.max(...steps.map((_, i) => say(i).length)), size = Math.min(18, Math.max(9, band * 72 * .28), Math.max(8, w * .34 / told / .0082)), body = Math.min(band * .74, 1.1);
+    const side = Math.min(w * .28, .25 + Math.max(...labels.map(l => l.length)) * size * .0082), end = Math.min(w * .5, .3 + told * size * .0082);
     steps.forEach((s, i) => {
       const y = top + band * (i + .5) + body / 2, box = { x: side + body * .5, y: y - band * .05, w: Math.max(.3, w - side - end - body), h: band * .1 }, own = route([[0, 50], [25, 12], [50, 50], [75, 88], [100, 50]], box), words = top + band * (i + .5) - size / 120;
       roads.push(own);
@@ -110,7 +110,8 @@ export function roadParts({ labels, values, goals, mark = -1, title, road = 'lan
       stood.push({ i, at, here: [Math.min(w - body * .5, Math.max(body * .5, at[0] - near * body * .45)), at[1]] });
     }
     for (const { i, here } of stood) {
-      const lines = [labels[i], say(i)].map(t => fit(t, w * .3, size)), wide = Math.min(w, Math.max(...lines.map(t => t.length)) * size * .0082), first = here[1] - body - high, best = { cost: Infinity };
+      // A name can be shortened. A figure never is.
+      const lines = [fit(labels[i], w * .3, size), say(i)], wide = Math.min(w, Math.max(...lines.map(t => t.length)) * size * .0082), first = here[1] - body - high, best = { cost: Infinity };
       const cover = (x, y) => used.some(b => b.x < x + wide + .06 && b.x + b.w + .06 > x && Math.abs(b.y - y) < high) || stood.some(p => p.i !== i && p.here[0] - body * .32 < x + wide && p.here[0] + body * .32 > x && p.here[1] > y && p.here[1] - body < y + high);
       for (let up = -14; up <= 14; up++) for (const side of [0, -1, 1]) {
         const x = Math.min(w - wide, Math.max(0, here[0] - wide / 2 + side * (wide / 2 + body * .4))), y = first + up * high * .3, cost = Math.abs(up) * (up > 0 ? 1.6 : 1) + Math.abs(side) * 2;

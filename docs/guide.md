@@ -42,6 +42,18 @@ After that, open Open Knots from your programs. It works when the terminal is cl
 
 Phones: there is no phone app. The pages fit a phone screen, but installing on a phone needs the web edition, which is not published yet.
 
+## Choose how it looks
+
+The half circle at the top of every page turns **Dark** on and off. **Comfort**, beside it, holds the rest: follow your device, six colors, quieter movement and softer colors. Your choice stays on this device. Slides keep the colors that you give them, and paper is always printed light.
+
+## What you may type in
+
+- **Totals, never names.** My church, Territory, the Union board and Builder work with totals.
+- **Practice figures only in Import data and Studio.** A row there can stand for one person, so do not import a real register.
+- **Ask first.** Before you use the real totals of a church, ask the person who is responsible for its records.
+
+Your work stays on your device in every tool until you clear it. The Union board remembers only which folder you chose and reads the reports again.
+
 ## Learn to use it
 
 Open **Learn** at the top of the app. It has five short lessons on the real app. Each one points at a button and waits for you to press it.
@@ -54,11 +66,29 @@ Open **Learn** at the top of the app. It has five short lessons on the real app.
 | Tell the story of a quarter | Go through one measure in four steps |
 | Keep your work safe | Lock files with a password |
 
-To send a report to a union: open **Union board**, choose **Lock a report**, pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
+To send a report to a union: open **Union board**, choose **Lock a report** (under **More** when the board shows figures), pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
+
+### Make an account
+
+An account is optional. Use one when other people use the same device, or when your mission or union wants to know who sent a report.
+
+1. Press the person at the top of the page, then **Make an account**.
+2. Choose your work and your level, and type the name of your church or office. Do not type your own name.
+3. Type a password, or press **Make one for me**.
+4. Print the recovery paper or write its four words by hand, then type back the one word that the app asks for. They are shown once.
+5. Keep the file that is downloaded, then sign in.
+
+Then open **Account** and press **Make the cards**. Give one card to each of three people you trust. If you forget your password, any two of them can read their words to you over the phone.
+
+If you forget your password: press **I forgot my password** on the sign-in page, type the words of your paper or of two helpers, choose a new password and keep the new paper. Twice a year the app asks you to try your paper.
+
+To be confirmed: press **Download the request** and send the file to your mission. When they call, read them your four words. Open the file that they send back with **Open the confirmation**.
+
+For a mission or union: open **Account**, press **Confirm an account** and choose the request. Call the church on a number that you already know, and type the four words that you hear. Choose the end of their term as the last day. When somebody leaves the work early, press **Stop trusting** and tell the other offices.
 
 ### Tell us how it went
 
-Press **Tell us** at the top of any page. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.
+Press **Tell us** at the top of the page, or open **More → Feedback** on a small screen. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.
 
 ### From one church to the union
 
@@ -71,6 +101,8 @@ Press **Tell us** at the top of any page. Choose how easy it was, say what you w
 | Union office | **Union board** and **Territory**: open the missions' files | Slides, or the live screen |
 
 The mission can make a **mailbox** first, at the bottom of **Union board** or **Territory**. Churches then lock their files for the mission without any password, and the mission opens them all with one. Before the first file, call the office and type the four words they read to you. The app checks them.
+
+**One way to fill in a file.** Every church and office uses the same template, from **Union board**, so the figures fit together. [The data standard](data-standard.md) has the columns, the rules and the steps for Excel, Google Sheets and Power BI.
 
 Before you share a map: write towns, never homes or people. Leave a place out where being known could put believers in danger. In the ancestral lands of Indigenous peoples, ask their leaders first.
 

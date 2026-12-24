@@ -14,6 +14,8 @@ export function cellValue(raw) {
 }
 
 // Cuts long text without leaving half an emoji, which would damage an Office file.
+// A name that is too long ends with a sign that says so.
+export const clip = (text, max) => text.length > max ? cut(text, Math.max(1, max - 1)).trimEnd() + '…' : text;
 export const cut = (value, max) => value.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 export function uniqueName(wanted, taken, fallback, max = 255) {
   const base = cut(String(wanted ?? '').replace(/\s+/g, ' ').trim(), max) || fallback;
@@ -24,6 +26,11 @@ export function uniqueName(wanted, taken, fallback, max = 255) {
 }
 
 // Empty lines are dropped, except from a saved table ("exact"), where they are rows someone added on purpose.
+// Power BI and many reports put a title or a note above the headings: rows with one filled cell over a wider table. Gives the row where the table begins.
+export function headingRow(grid) {
+  const lines = grid.slice(0, 20).map(line => line.map(cellValue).filter(value => value !== null)), filled = lines.map(line => line.length), at = filled.findIndex(n => n > 1);
+  return at > 0 && lines[at].every(value => typeof value === 'string') && filled[at + 1] > 1 && filled[at] >= Math.max(...filled) / 2 ? at : 0;
+}
 export function makeTable(name, grid, exact = false) {
   const kept = exact ? grid : grid.filter(line => line.some(value => cellValue(value) !== null)), lines = kept.map(line => line.map(cellValue));
   if (!lines.length) throw new Error('There is no data in that table.');

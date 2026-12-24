@@ -7,6 +7,8 @@ import { palette, MAX_ITEMS, figureOf, saveProject, openProject, chartData, data
 import { sampleProject, headlines, arrangements, deckFrom, finished, freeSpot, settled, sizeFor, isSample, tall, LAYOUTS } from '../web/layouts.mjs';
 import { clicks } from '../web/show.mjs';
 import { makeWorkbook, makePowerPoint, sheetNames } from '../web/office.mjs';
+import { DAY_TEMPLATE, STANDARD, templateBook } from '../web/history.mjs';
+import { headingRow } from '../web/table.mjs';
 import { makeDeck } from '../web/story.mjs';
 
 globalThis.window = globalThis; // The vendored bundle attaches itself to window, as in the browser.
@@ -377,4 +379,20 @@ test('a video loses its place, date and phone, and nothing else moves', () => {
   assert.match(words(bytes), /SECRETNAME/);
   // A damaged size stops the reading instead of running on.
   assert.deepEqual(plainVideo(Uint8Array.from([0, 0, 0, 2, ...word('udta'), 1])), Uint8Array.from([0, 0, 0, 2, ...word('udta'), 1]));
+});
+
+test('downloads carry the mark, and the template says how to fill it in', async () => {
+  const book = await JSZip.loadAsync(await makeWorkbook(templateBook(DAY_TEMPLATE), 'nodebuffer')), deck = await JSZip.loadAsync(await makePowerPoint(sampleProject(), 'nodebuffer'));
+  assert.ok(book.file('xl/media/open-knots.png')); assert.match(await book.file('xl/workbook.xml').async('string'), /name="Data".*name="About"/);
+  const words = await book.file('xl/sharedStrings.xml').async('string');
+  for (const [column] of STANDARD) assert.ok(words.includes(column), column);
+  assert.match(await book.file('xl/worksheets/sheet1.xml').async('string'), /<dataValidation type="list"[^>]*sqref="C2:C5000"><formula1>"Church,/);
+  const layouts = await Promise.all(deck.file(/slideLayouts\/slideLayout\d+\.xml$/).map(file => file.async('string')));
+  assert.ok(layouts.some(x => x.includes('<p:pic>')), 'the mark is on the layout, not among the user’s own things');
+});
+test('a title above the headings is left out, and a table without one stays whole', () => {
+  assert.equal(headingRow([['Attendance 2026'], [], ['Church', 'People'], ['Hope', 10], ['Grace', 20]]), 2);
+  assert.equal(headingRow([['Church', 'People'], ['Hope', 10]]), 0);
+  assert.equal(headingRow([['Church'], ['Hope', 10], ['Grace', 20]]), 0);
+  assert.equal(headingRow([['Only one'], ['column'], ['here']]), 0);
 });

@@ -3,6 +3,8 @@ import { COUNTS, STATES, fieldsOf, markSample, merge, openTowns, placeOf, provin
 import { philippines } from './philippines.mjs';
 import { territoryDeck } from './layouts.mjs';
 import { keepPlace, lookNow, takeDeck } from './builder.mjs';
+import { confirmed } from './account.mjs';
+import { STANDING, checkReport, nameOf, session, standing } from './card.mjs';
 import { ask, handOver, passwordBox, showBox } from './ask.mjs';
 import { LOCKED_REPORT, openReport } from './lock.mjs';
 import { MAX_FILE } from './history.mjs';
@@ -16,33 +18,36 @@ const UNION = 'Southern Luzon Philippine Union Mission', keep = keeper('territor
 let towns = {}, field = '', province = '', chosen = '', sample = false, opened = null, notes = [], undo = null;
 export function showTown(p) { field = p.field; province = p.province; chosen = p.code; }
 
-const COLOR = { church: '#2b45e0', group: '#0b7f6b', none: '#c8451b', unsaid: '#7d8799' };
+// A map that is saved into slides is always the light one.
+const DAY = { church: '#2b45e0', group: '#0b7f6b', none: '#c8451b', unsaid: '#7d8799', sea: '#dcebf5', land: '#fbfcfa', coast: '#a9bccb', words: '#33425c', mark: '#14142b' };
+const DARK = { church: '#7f97ff', group: '#35b48f', none: '#ff8a5c', unsaid: '#98a3bb', sea: '#10192c', land: '#2a3450', coast: '#4d5a7c', words: '#c3cce0', mark: '#ffffff' };
 // One drawing for the page and for the slide. Shape and color both tell the answer, so it can be read without color.
-function draw(canvas, list, width, scale, mark) {
+function draw(canvas, list, width, scale, mark, COLOR = DAY) {
   // One town far out at sea would shrink all the others, so it stands at the edge with its name.
   const lone = p => list.length > 9 && list.every(q => q === p || Math.hypot(q.lat - p.lat, q.lon - p.lon) > 2), near = list.filter(p => !lone(p));
   const lats = near.map(p => p.lat), lons = near.map(p => p.lon), pad = Math.max(.12, (Math.max(...lats) - Math.min(...lats)) * .06), [south, north, west, east] = [Math.min(...lats) - pad, Math.max(...lats) + pad, Math.min(...lons) - pad, Math.max(...lons) + pad];
   const shrink = Math.cos((south + north) / 2 * Math.PI / 180), unit = Math.min(width / ((east - west) * shrink), width * 1.05 / (north - south)), height = Math.round((north - south) * unit), side = (width - (east - west) * shrink * unit) / 2;
   const xy = (lon, lat) => [side + (lon - west) * shrink * unit, (north - lat) * unit], pen = canvas.getContext('2d');
   canvas.width = width * scale; canvas.height = height * scale;
-  pen.scale(scale, scale); pen.fillStyle = '#dcebf5'; pen.fillRect(0, 0, width, height);
-  pen.fillStyle = '#fbfcfa'; pen.strokeStyle = '#a9bccb'; pen.lineWidth = 1;
+  pen.scale(scale, scale); pen.fillStyle = COLOR.sea; pen.fillRect(0, 0, width, height);
+  pen.fillStyle = COLOR.land; pen.strokeStyle = COLOR.coast; pen.lineWidth = 1;
   for (const polygon of philippines) { pen.beginPath(); for (const ring of polygon) { ring.forEach((c, i) => pen[i ? 'lineTo' : 'moveTo'](...xy(...c))); pen.closePath(); } pen.fill('evenodd'); pen.stroke(); }
   const base = Math.min(9, Math.max(3.2, width / 26 / Math.sqrt(list.length) * 2.6)), spots = [...list].sort((a, b) => b.people - a.people).map(p => { const [x, y] = xy(p.lon, p.lat), far = lone(p); return { p, far, x: far ? 14 : x, y, r: base * Math.min(2, Math.max(.75, Math.sqrt(p.people / 70000))) }; });
   for (const { p, far, x, y, r } of spots) {
-    if (far) { pen.fillStyle = '#33425c'; pen.font = '600 12px sans-serif'; pen.fillText(p.name + ', farther out', x + 14, y + 4); }
+    if (far) { pen.fillStyle = COLOR.words; pen.font = '600 12px sans-serif'; pen.fillText(p.name + ', farther out', x + 14, y + 4); }
     const state = stateOf(towns[p.code]), dot = (radius, from = 0, to = Math.PI * 2) => { pen.beginPath(); pen.arc(x, y, radius, from, to); };
     pen.strokeStyle = pen.fillStyle = COLOR[state]; pen.lineWidth = 2;
     if (state === 'unsaid') { dot(2); pen.fill(); }
-    else { pen.fillStyle = '#fff'; dot(r); pen.fill(); pen.fillStyle = COLOR[state]; if (state === 'church') { dot(r); pen.fill(); } else { dot(r - 1); pen.stroke(); if (state === 'group') { dot(r - 1, Math.PI / 2, Math.PI * 1.5); pen.fill(); } } }
-    if (p.code === mark) { pen.strokeStyle = '#14142b'; pen.lineWidth = 2.5; dot(r + 5); pen.stroke(); }
+    else { pen.fillStyle = COLOR.land; dot(r); pen.fill(); pen.fillStyle = COLOR[state]; if (state === 'church') { dot(r); pen.fill(); } else { dot(r - 1); pen.stroke(); if (state === 'group') { dot(r - 1, Math.PI / 2, Math.PI * 1.5); pen.fill(); } } }
+    if (p.code === mark) { pen.strokeStyle = COLOR.mark; pen.lineWidth = 2.5; dot(r + 5); pen.stroke(); }
   }
   return { spots, height };
 }
 
 async function readFile(file, passwords) {
   if (file.size > MAX_FILE * 2) throw new Error('This file is too large.');
-  if (LOCKED_REPORT.test(file.name)) { const inside = await openReport(await file.text(), [...passwords, ...openedMailboxes()]); if (!inside) throw Object.assign(new Error('That password does not open this file.'), { locked: true }); return readFile(new File([inside.bytes], inside.name), passwords); }
+  if (LOCKED_REPORT.test(file.name)) { const inside = await openReport(await file.text(), [...passwords, ...openedMailboxes()]); if (!inside) throw Object.assign(new Error('That password does not open this file.'), { locked: true }); const signed = inside.signed && await checkReport(inside.signed, { name: inside.name, when: inside.when, to: inside.to, data: inside.bytes });
+    return Object.assign(await readFile(new File([inside.bytes], inside.name), passwords), { signed }); }
   if (/\.xlsx$/i.test(file.name)) { if (!globalThis.JSZip) await new Promise(done => addEventListener('load', done, { once: true })); return readWorkbook(await file.arrayBuffer()); }
   if (/\.csv$/i.test(file.name)) return [makeTable('Territory', parseDelimited(await file.text()))];
   throw new Error('Choose an Excel (.xlsx) or CSV file.');
@@ -69,7 +74,7 @@ export function territory(ui) {
   function paint() {
     const width = Math.max(260, Math.min(760, canvas.parentElement?.clientWidth || 640)), sum = summary(towns, list);
     drawn = width;
-    spots = draw(canvas, list, width, Math.min(3, devicePixelRatio || 1), chosen).spots;
+    spots = draw(canvas, list, width, Math.min(3, devicePixelRatio || 1), chosen, document.documentElement.dataset.theme === 'dark' ? DARK : DAY).spots;
     canvas.setAttribute('aria-label', 'Map of ' + name + '. ' + Object.entries(STATES).map(([key, label]) => label + ': ' + sum.count[key]).join('. '));
     slides.disabled = send.disabled = sum.count.unsaid === sum.total;
     if (active()) grown(1 - sum.count.unsaid / (sum.total || 1));
@@ -113,10 +118,11 @@ export function territory(ui) {
       const wait = [];
       for (const file of list) try {
         let more = {};
-        for (const sheet of await readFile(file, passwords)) { const { towns: some, faults } = readTowns(sheet); more = merge(more, some).towns; found.push(...faults.map(f => file.name + ', ' + f)); }
+        const sheets = await readFile(file, passwords); const signer = sheets.signed ? ', signed by ' + nameOf(sheets.signed.chain[0]) + ' (' + STANDING[standing(sheets.signed, session.me, await confirmed())].toLowerCase() + ')' : '';
+        for (const sheet of sheets) { const { towns: some, faults } = readTowns(sheet); more = merge(more, some).towns; found.push(...faults.map(f => file.name + ', ' + f)); }
         if (sample) { sample = false; towns = await keep.again(value => openTowns(JSON.parse(value))) ?? {}; }
         const fresh = Object.keys(more).filter(code => !(code in towns)).length, both = merge(towns, more); towns = both.towns;
-        if (Object.keys(more).length) read.push(file.name + ': ' + towns_(Object.keys(more).length) + ', ' + say(fresh) + ' new');
+        if (Object.keys(more).length) read.push(file.name + ': ' + towns_(Object.keys(more).length) + ', ' + say(fresh) + ' new' + signer);
         if (both.differ.length) found.push(file.name + ' has other figures for ' + both.differ.slice(0, 6).join(', ') + (both.differ.length > 6 ? ' and ' + (both.differ.length - 6) + ' more' : '') + '. The higher count is shown. Ask which one is right.');
       } catch (error) { if (error.locked) wait.push(file); else found.push(file.name + ': ' + error.message); }
       return wait;

@@ -2,7 +2,7 @@
 
 A local reporting prototype for reconciling organization submissions, reviewing evidence and exporting approved totals. The first workflow is Adventist membership reporting.
 
-This is release candidate 1.0.0-rc.1, with the quarterly presentation Studio. Use synthetic records only, and keep the MIT and third-party notices with any copy.
+This is release candidate 1.0.0-rc.1, with the quarterly presentation Studio. Practise with made-up figures, never enter names or member records, and keep the MIT and third-party notices with any copy.
 
 New here? Read [the guide](docs/guide.md): install it, learn it, and make an app like it with AI or by hand. Inside the app, **Learn** has short lessons on the real buttons.
 
@@ -10,7 +10,7 @@ New here? Read [the guide](docs/guide.md): install it, learn it, and make an app
 
 Use a supported, patched Node runtime. From this folder run `node --test` and `node server.mjs`, then open http://127.0.0.1:4876. The offline HTML edition works independently and omits shared review and live directory calls.
 
-1. Start with the fictional Q3 report. Choose an organization and a reporting level. Import CSV replaces the built-in example. Reload clears the editor session, including notes.
+1. Start with the fictional Q3 report. Choose an organization and a reporting level. Import CSV replaces the built-in example. Imported reports, notes and slide order stay on this device until you press **Clear these reports** on **Import data**.
 2. Select a thumbnail, drag it to a new position or use Move earlier and Move later. Choose Briefing, Focus or Ledger in Design. The layout, chart, color and animation settings apply across the deck. Each measure has its own presenter notes.
 3. Show quarter differences only for two approved consecutive periods with visible counts and records in each month. This cannot certify every expected weekly submission. The default comparison uses absolute differences. No percentage or causal claim is generated.
 4. Use Notes for suggested talking points. Custom notes are optional in PowerPoint. The PowerPoint version uses a consistent editable layout, 2D charts, text for incomplete data and no embedded chart for suppressed values. Use PDF for closer visual fidelity and 4K PNG for a single slide. The Philippines map uses six office points and an extruded Natural Earth outline. It is independent of register totals and excluded from exports.
@@ -28,11 +28,13 @@ The web and single-file editions carry a rule that stops the page from sending d
 
 ## Home
 
-Open Knots opens on **Home**. Four sample churches walk toward a chapel on a hill. Drag one along the road or change its number, and when it reaches its goal a window of the chapel lights up. **Draw your own road** takes a line from your finger or mouse, and **Put this on a slide** carries the road and the figures into Builder.
+Open Knots opens on **Home**, with its sign: seven threads for the days of the week, and the seventh is gold. **Gather** shows them far apart, as reports from many places. **Connect** ties them into one open knot, which from the side is also the old Christian sign of the fish. **Present** lets them rise as land. Drag to turn them.
 
-The sky follows the clock of your device: morning, day, sunset or night. Press the sun to change it.
+Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Every tool lays the same seven threads in its own way: arcs, waves, hills, orbits, stems and a braid. The points on them light up as towns are answered, as you fill in the page, or as you finish lessons. The threads stand still when your device asks for less motion, or when you choose Still in **Comfort**.
 
-Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Each tool keeps the colors and living things of its day. Palms grow in Territory as towns are answered, people arrive in My church as you fill in the page, a bird joins for each lesson you finish, and a star comes out on the Union board for each period. The movement is short, happens when you arrive, and is off when your device asks for less motion.
+**See the shape, then read the figures** is a picture you can turn. In 3D the figures stand up like land. In 2D the same picture lies down as a table with every figure. **Put this on a slide** carries it into Builder.
+
+[docs/brand.md](docs/brand.md) says how the sign, the colors and the letters are used.
 
 Then come six slides to begin from, and the lessons. When a presentation is saved on this device, Home shows its first slide and a button to continue. **Open a file** takes Excel, CSV, PowerPoint or a saved project, and a file can also be dropped on the page. The name Open Knots always leads back here. **Review** is now under **More**.
 
@@ -51,13 +53,19 @@ Builder turns tables, words, pictures and video into a presentation.
 | CSV | Almost any data tool | One table |
 | PDF | Any device | Video becomes a picture |
 
+Every download is named after Open Knots and carries its small mark: in the corner of slides, pictures and printed pages, and on the last sheet of a workbook. A CSV or project file is plain text and cannot hold a picture, so there only the file name says it.
+
+**Comfort**, at the top of every page, makes the app easier on the eyes. Pick **Day** or **Dark** (one tap at the top of the page does the same), or let the app follow your device. Six colors work in both: Ocean, River, Garden, Vineyard, Sunrise and Stone. Slides keep their own colors. Movement can be Full, Gentle or Still, and the strength of colors Bright or Soft. The choice stays in this browser and also counts while presenting. A device that asks for less motion always gets still pictures.
+
 Exports were checked in LibreOffice, and the Excel files against the Office file format rules. They have not been opened in Microsoft Office, Power BI, Google or Apple apps yet.
 
 **Make slides from this table**, in **Data**, writes a first presentation: a title, the figure that stands out, one chart for each column, dots to count and a last slide for you to finish. Each headline says only what the figures prove, or just names what is shown. **Headline** offers more of these for any chart, and **Highlight** brings one bar forward. **Try a layout** puts the same words and figures in other places. **Design** changes the colors and the drawing of every slide at once.
 
 **Dashboard**, under **New slide**, puts up to three figures and two charts from one table on a slide. While presenting, press a bar to light up that row in every chart and figure on the slide, and press it again to go back. H does the same from the keyboard. A figure shows the total of its column. It shows the latest period when the rows are periods, and the highest value when the column's name says it is a percentage, average, rate or ratio, because those cannot be added up. Check that the name of the column says so.
 
-**Things that move.** Choose **Chart, Type, Things that move**. Each row of the table becomes a person, a boat, a bus, a bird, a dot or your own picture, and it goes along a road as far as its figure is toward its goal. The goal can be a column, so every church walks to its own. Use a road for each, a hill, a river, or **Draw it with your finger**. A chart holds up to 8 rows, because people cannot follow many moving things. The figure and the goal are always written beside each one, because a place on a winding road is hard to read exactly.
+**3D and 2D.** Choose **Chart, Type, 3D and 2D**, or the layout of that name. Up to three columns of a table become rows of columns that can be turned. **3D shape** shows where figures rise and fall. **2D figures** lays the same picture flat and prints each figure, because heights in 3D are harder to compare exactly. There is no perspective, so equal figures are equally tall wherever they stand. A missing figure is an empty place, and figures below zero are refused. In the show, drag the picture or use the arrow keys on it. PowerPoint and Excel get shapes that can be edited, seen from the side you chose, but they cannot be turned there, and Open Knots does not read them back as a chart.
+
+**Things that move.** Choose **Chart, Type, Things that move**. Each row of the table becomes a dot, a person, a boat, a bus, a bird or your own picture, and it goes along a road as far as its figure is toward its goal. The goal can be a column, so every church walks to its own. Use a road for each, a hill, a river, or **Draw it with your finger**. A chart holds up to 8 rows, because people cannot follow many moving things. The figure and the goal are always written beside each one, because a place on a winding road is hard to read exactly.
 
 **Live figures.** While you present, **Live figures** lets you type a new figure or press + and −, and the slide moves to it. **Follow the connected file** brings in changes from a connected CSV or Excel file (Chrome and Edge) until you pause it. With **Presenter view** open, these controls are on your own screen. Nothing is sent anywhere: the file is read from your computer. PowerPoint and Excel get the last position as shapes that can be edited, without the movement along the road.
 
@@ -69,7 +77,7 @@ Sample words that you did not replace look faint while you edit. They are left o
 
 ### Saving
 
-**Work with Excel, Google Sheets, PowerPoint and Power BI.** Open Knots connects through files, so it needs no sign-in and sends nothing itself.
+**Work with Excel, Google Sheets, PowerPoint and Power BI.** Open Knots connects through files, so it needs no Google or Microsoft account and sends nothing itself.
 
 | You want to | Do this | Needs |
 | --- | --- | --- |
@@ -122,24 +130,32 @@ Names and codes of places come from the Philippine Standard Geographic Code thro
 The Union board brings the figures of many missions and conferences together, keeps their history and shows it live on a big screen. It starts with **See a sample**, where every figure is fictional.
 
 1. Make one folder that Google Drive, OneDrive or Dropbox syncs to the computer behind the screen. Give each mission or conference its own folder inside it.
-2. Each one saves its totals there as Excel or CSV. **Download the template** gives the columns.
+2. Each one saves its totals there as Excel or CSV. **Template by quarter** and **Template by date** are Excel files with a sheet to fill in and a sheet that explains it. [The standard](docs/data-standard.md) has the rules.
 3. Choose **Connect a folder** in Chrome or Edge. The board looks for new and changed files every five seconds. A report arrives as soon as the sync app has brought it to this computer, so this is not instant.
-4. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures.
+4. Look at the figures by **Day, Week, Month, Quarter** or **Year**. The app adds up counts such as baptisms and averages attendance. A step that the reports do not reach is gray.
+5. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures.
 
 | Column | Meaning |
 | --- | --- |
-| Period | `2019`, `2026 Q3` or `2026-07` |
+| Period | `2019`, `2026 Q3` or `2026-07`. For days, a column named Date with `2026-10-03`. For weeks, Week ending |
 | Organization, Level, Parent | Who reports, what it is, and what it belonged to in that period |
 | Code, Status, Reported | Optional. A short code, which keeps two organizations with one name apart. Approved, Draft or Closed. The report date as 2026-10-06 |
 | Any measure | Membership, Baptisms, Professions of faith, Transfers in, Transfers out, Adjustments added, Adjustments subtracted, Deaths, Dropped, Missing, Church attendance, Sabbath School attendance, Churches, Companies |
 
+**Touch the live screen.** Touch or click any organization on the big screen, or press **Explore**, to open it: its figures, its history and the churches in it. Anyone at the screen can go from the union to one church and back. After 90 seconds without a touch the tour goes on. It works on the screen that shows it. People cannot join from their own phones, because nothing leaves this computer.
+
+**Check what was read.** **What was read** lists the rows, organizations, time and figures of every file. **Needs attention** says what was left out and why.
+
 The headings of the General Conference's Annual Statistical Report are read too, such as Letters Received, Church Membership at End of Year and its two columns named Adjustments. Add a Period column. Adjustments are corrected records, so **Added and subtracted** shows them apart from people who joined or left. The membership at the beginning of the year is not read, because it is the count at the end of the period before.
 
-There are three pictures:
+The board reads from top to bottom. One row holds the organization, the measure and the period. Five figures follow, each with its last three years; press one to open it below. A figure that still waits for reports shows the last full one beside it, so a part is never mistaken for a fall. Then comes the picture of the open figure beside the list of who has reported. **More** connects a folder, opens files, locks a report and sends the totals to the next office.
+
+There are four pictures:
 
 - **Ribbons** show the history of a measure. Each field is one band, as thick as its figure from zero. A dashed outline is a report that is not in yet, drawn at the last figure for up to a year. When there are many fields, the largest have a band each and the rest share one.
-- **Gathering** shows people who join, such as baptisms. The newest are in white, and everyone before them is in color. One figure stands for a round number of people, written beside the picture. Hidden counts are left out of the crowd.
+- **Gathering** shows people who join, such as baptisms. Strong color is this period, pale is everyone before. One dot stands for a round number of people, written beside the picture. Hidden counts are left out of the crowd.
 - **Added and subtracted** shows how the membership went from one count to the next over a year, in the order of the church's own report form: baptisms, professions of faith and transfers in on one side, transfers out, deaths, dropped and missing on the other. What is left is the growth.
+- **3D and 2D** shows every field over the last twelve periods. Turn it to see the shape, or lay it flat to read the figures. On the big screen it starts in 3D and lies down by itself after a few seconds. Hidden counts are marked and never get a height.
 
 **Do the figures add up?** Members before, plus added, less subtracted, should give members now. The board checks this for each field and period, and lists the ones to ask about. It never corrects a figure by itself.
 
@@ -163,6 +179,19 @@ The rules behind the figures:
 **Locked reports.** **Lock a report** turns an Excel or CSV file into a `.locked.json` file for the shared folder, and **Download for the Union board** locks its file unless you untick it. A new password needs 15 characters or more, and **Make one for me** writes one. The board asks for the password and opens every report that it fits. It keeps typed passwords only until the page closes, so it asks again after a restart. Each mission can have its own password. Each locked file takes a moment to open, so send one file with many periods instead of many files.
 
 The board only reads the folder. It remembers which folder it was, not the figures. **Library & history, Download for the Union board** turns approved quarters into a file for the folder.
+
+## Accounts
+
+An account is optional and stays on the device. There is no server, so there is nothing to pay and nobody else who knows your password. Press the person at the top of any page.
+
+- **It protects your work here.** Figures, slides, pictures and notes are encrypted (AES-256-GCM) with a key that only your password or one of your ways back in opens. Two people can share one computer without seeing each other's work. The app signs you out after 30 minutes without a touch, but never during a presentation.
+- **It has three ways back in.** A recovery paper with four words, three helper cards of which any two work over the phone, and in the web edition the fingerprint, face or PIN of your device. The paper and the cards are replaced after use, and **Try it** tests them before you need them. **Check my protection** shows what is locked and what is left for you to do. [How Open Knots protects your work](docs/how-we-protect-your-work.md) explains it for leaders and for IT staff.
+- **It signs your reports.** A report that you lock carries your signature inside. The office that opens it sees which office signed it, on **Union board** under **What was read** or in the list of **Territory**.
+- **An office can confirm it.** A church sends its request file to the mission. The mission calls, types the four words that it hears, chooses a last day and sends a confirmation back. The union can confirm the mission in the same way, and then sees that the churches of that mission are confirmed too.
+- **It names an office and a kind of work,** such as "Church clerk, Hope Church". It never asks for a person's name, an email or a phone number.
+- **It can move.** **Download my account file** makes one encrypted file for a USB stick or your own cloud folder. Open it on the other device. The two devices do not follow each other by themselves.
+
+What it does not do: it cannot stop a harmful program, or somebody who uses the device while you are signed in. The office and kind of work show on the sign-in page. Names of connected files and folders are not encrypted, and the app cannot take them back: an unlocked copy in a connected folder can still be read there. If the password, the paper and the cards are all lost, the work is lost. No security specialist outside the project has reviewed it yet. An office that stops trusting an account does so on its own device only and must tell the others.
 
 ## Feedback
 
@@ -190,7 +219,7 @@ The server cannot attest to the accuracy or approval of client-supplied snapshot
 
 ## Rebuilding the offline edition and checking it
 
-The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file and the web edition in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
+The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file and the web edition in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`, `python3 tools/account_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
 
 ## Reporting workflow
 
@@ -210,7 +239,7 @@ The overview banner is an original composition rendered locally with [Shaders 4.
 
 ## Keep a session
 
-Reloading the page clears the workspace. On **Import data**, type a password of 15 characters or more twice, or press **Make one for me**, and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. Imported reports are not kept in browser storage. **Download without a password** writes every imported row in plain text.
+Imported reports, reviews, approvals, notes and snapshots stay on this device, and **Clear these reports** on **Import data** removes them. For a second copy, or to go on with another device, type a password of 15 characters or more twice, or press **Make one for me**, and use **Download locked backup** to save the imported rows, reviews, field submissions, approvals and history, and **Restore backup** to continue later. The file is encrypted in the browser (AES-256-GCM, with a key from the password by PBKDF2 and 600,000 rounds). Nobody can open it without the password, and a forgotten password cannot be recovered. Older backups without a password still open. Restoring checks every row again and reopens any review or approval the rows no longer support. **Download without a password** writes every imported row in plain text.
 
 ## Data contract
 
@@ -222,7 +251,7 @@ Reloading the page clears the workspace. On **Import data**, type a password of 
 
 ## Scope
 
-The server binds to loopback. The browser keeps imports, activity and approvals in the current tab. The app records practice checks in one tab with manual coverage attestations. Weekly intake and calendar quarters are this pilot’s cadence. Official filing follows the applicable field calendar and reporting rules. See the [2025 Church Manual](https://gc.adventist.org/wp-content/uploads/2025/10/Seventh-day_Adventist_Church_Manual-2025-10-13.pdf) and [Adventist Statistics](https://www.adventiststatistics.org/). Durable storage, role-based access, vendor adapters and telemetry are future work.
+The server binds to loopback. The browser keeps imports, activity and approvals on the device until you clear them. One tab at a time can change them. The app records practice checks with manual coverage attestations. Weekly intake and calendar quarters are this pilot’s cadence. Official filing follows the applicable field calendar and reporting rules. See the [2025 Church Manual](https://gc.adventist.org/wp-content/uploads/2025/10/Seventh-day_Adventist_Church_Manual-2025-10-13.pdf) and [Adventist Statistics](https://www.adventiststatistics.org/). Durable storage, role-based access, vendor adapters and telemetry are future work.
 
 The directory refresh requests public organization records from [Adventist OrgMast](https://orgmast.adventist.info/) on demand. When a refresh fails, the latest result retained in memory is marked with its earlier check time. Office points use separately dated address-derived coordinates from the [Adventist Directory](https://www.adventistdirectory.org/). The basemap uses [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). Directory records have no membership totals and are independent of imported reports. Institution records use the same on-demand pattern. The pilot lists selected education, healthcare and publishing records. Locations cite institution sources separately from the OrgMast directory listing.
 
@@ -234,7 +263,7 @@ Open **Studio** for a fictional example, or import a CSV. Select a calendar quar
 
 Studio hides organization names by default for imported slides. Turning names on affects previews, presentations and PNGs. Choosing another organization resets the choice, and going back to an earlier report restores what you chose there. Avoid identifying information in custom titles. Use Slide design to change the deck title, theme, chart type, column depth and included measures. Bars are the default for comparisons. The optional 3D treatment shades the columns without rotating the axes. Present uses arrow keys or on-screen controls. Export 4K PNG saves the selected slide at 3840 × 2160. Imported slides require union-quarter approval before presentation or export. New evidence can reopen approval. Session data and slide choices disappear on refresh.
 
-**Use synthetic records only.** Scope filters are for a single operator. Anyone with this workspace can switch entities and inspect source data. Studio hides positive totals below five and suppresses a measure’s monthly breakdown if a monthly count is 1–4. This design choice is not a guarantee of anonymity. Related reports, organization names and custom titles can reveal information. The existing stakeholder report and CSV exports are separate and do not use this suppression. Before real deployments, add server-side organization permissions and review disclosure across all outputs.
+**Import data and Studio are for practice figures only**, because a row there can stand for one person. My church, Territory, the Union board and Builder take totals, never names. Scope filters are for a single operator. Anyone with this workspace can switch entities and inspect source data. Studio hides positive totals below five and suppresses a measure’s monthly breakdown if a monthly count is 1–4. This design choice is not a guarantee of anonymity. Related reports, organization names and custom titles can reveal information. The existing stakeholder report and CSV exports are separate and do not use this suppression. Before real deployments, add server-side organization permissions and review disclosure across all outputs.
 
 Design references: [Chart comparisons](https://analysisfunction.civilservice.gov.uk/support/communicating-analysis/introduction-to-data-visualisation-e-learning/module-5-bar-charts/), [Philippine Data Privacy Act](https://privacy.gov.ph/Data-Privacy-Act/), [ONS disclosure controls](https://cy.ons.gov.uk/methodology/methodologytopicsandstatisticalconcepts/disclosurecontrol/policyonprotectingconfidentialityintablesofbirthanddeathstatistics).
 
@@ -242,7 +271,7 @@ Design references: [Chart comparisons](https://analysisfunction.civilservice.gov
 
 Each chart uses a descriptive headline calculated from its displayed values. Missing months and withheld breakdowns disable trend statements. The quarterly title appears in the footer. Read chart as a table shows the same disclosure limits in plain HTML. Present and Export 4K PNG work as before. Print / Save PDF opens the browser print dialog for the selected slides only. Use landscape, no headers or margins, and Save as PDF if supported. Printed charts are raster images. Use the in-app table for accessible text.
 
-The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. The app is a local prototype with no account boundaries. Reload clears the session.
+The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. Accounts separate the work that is kept on one device. They do not decide who may approve what.
 
 ## Contributing
 

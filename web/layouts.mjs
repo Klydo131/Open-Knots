@@ -35,7 +35,7 @@ const words = (text, x, y, w, h, size, more) => textItem('Body', { text, x, y, w
 const strong = (text, x, y, w, h, size, more) => words(text, x, y, w, h, size, { bold: true, ...more });
 
 // A long title gets smaller before it breaks into a second line.
-const heading = line => strong(line, .7, .6, 11.9, 1.2, [44, 40, 36, 32].find(size => linesOf(line, size, 11.8, true) === 1) ?? 36);
+const heading = line => strong(line, .7, .6, 11.9, 1.2, [44, 40, 36, 32].find(size => linesOf(line, size, 11.8, true) === 1) ?? [36, 32, 28, 24].find(size => tall(line, size, 11.8, true) <= 1.2) ?? 20);
 
 const timed = table => table.rows.length > 1 && table.rows.every(row => periodOf(row[0]));
 // A new chart brings its highest figure forward and says so, because that is true of every table.
@@ -86,7 +86,11 @@ export const LAYOUTS = {
       ...charts.map((name, i) => ({ ...dataItem('chart', table, { x: .7 + i * (wide + .4), y: 3.6, w: wide, h: 3.5 }), values: [name], ...(timed(table) && { kind: 'line' }) }))];
   }),
   'Counted dots': withFigures(table => { const item = { ...dataItem('chart', table, { x: .7, y: 1.9, w: 11.9, h: 5 }), kind: 'people' }, data = chartData({ tables: [table] }, item); return data && [heading(headlines(data).at(-1) ?? data.series[0].name), item]; }),
-  'Moving to a goal': withFigures(table => { const item = { ...dataItem('chart', table, { x: .7, y: 1.8, w: 11.9, h: 5.3 }), kind: 'road' }; return chartData({ tables: [table] }, item) && [heading(item.values[0]), item]; }),
+  'Moving to a goal': withFigures(table => { const item = { ...dataItem('chart', table, { x: .7, y: 1.8, w: 11.9, h: 5.3 }), kind: 'road', thing: 'dot' }; return chartData({ tables: [table] }, item) && [heading(item.values[0]), item]; }),
+  '3D and 2D': withFigures(table => {
+    const from = dataItem('chart', table), values = table.columns.filter(name => name !== from.label && table.rows.some(row => typeof row[table.columns.indexOf(name)] === 'number')).slice(0, 3), item = { ...from, x: .7, y: 1.7, w: 11.9, h: 5.4, kind: 'depth', values, title: ' ' };
+    return chartData({ tables: [table] }, item) && [heading(table.name), item];
+  }),
   'Then and now': withFigures(table => {
     if (!timed(table)) return null;
     const [item, line] = told(table, { x: 3.5, y: 2.1, w: 6.3, h: 4.7 }), { labels, series: [{ values }] } = chartData({ tables: [table] }, item), end = (at, x) => [strong(show(values.at(at)), x, 3, 3, 1.1, 60, { color: 'accent' }), words(labels.at(at), x, 4.2, 3, .5, 22)];
@@ -245,7 +249,7 @@ export function sampleProject() {
     { notes: '', items: [foot('plain'), strong('409', .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('people came to worship in four churches', .7, 4.1, 11.9, .9, 36)] },
     { notes: '', items: [strong('Riverside welcomes the most people', .7, .6, 11.9, .9, 44), { ...chart({ x: .7, y: 1.9, w: 8.4, h: 5 }), mark: 'Riverside' }, words('143 came to the worship service. That is 25 more than in Hope.', 9.6, 2.6, 3, 3, 24)] },
     { notes: '', items: [strong('Every dot is a person', .7, .6, 11.9, .9, 44), { ...chart({ x: .7, y: 1.7, w: 11.9, h: 5.3 }), kind: 'people' }] },
-    { notes: '', items: [strong('Every church walks to its own goal', .7, .6, 11.9, .9, 44), { ...dataItem('chart', visits, { x: .7, y: 1.7, w: 11.9, h: 5.4 }), kind: 'road', goal: 'Goal' }] },
+    { notes: '', items: [strong('Every church walks to its own goal', .7, .6, 11.9, .9, 44), { ...dataItem('chart', visits, { x: .7, y: 1.7, w: 11.9, h: 5.4 }), kind: 'road', goal: 'Goal', thing: 'dot' }] },
     { notes: '', items: [strong('Who will welcome them next Sabbath?', .7, 1, 11.9, 3, 80), block('accent', 0, 5, WIDTH, 2.5), strong('Ask one friend to stand at the door with you.', .7, 5.75, 11.9, 1, 40, { color: 'bg' })] },
   ] };
 }

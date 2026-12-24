@@ -16,19 +16,22 @@ for font in ['instrument-sans', 'bricolage-grotesque']: css = swap(css, '/' + fo
 css = css.replace('/reporting-shader.webp', 'data:image/webp;base64,' + inline('web/reporting-shader.webp'))
 js = swap(small('web/app.mjs', '--bundle', '--format=esm'), 'fetch("/demo.csv")', 'Promise.resolve(new Response(null,{status:204}))')
 lib = read('web/powerpoint.js').strip()
+first = small('web/first.js')
 notices = '<!--\n' + (read('LICENSE') + read('web/instrument-sans-LICENSE.txt') + read('web/bricolage-grotesque-LICENSE.txt') + read('THIRD_PARTY.txt')).replace('--', '- -') + '\n-->'
 
+FIRST = '<script src="/first.js"></script>'
 LINKS = ['<link rel="manifest" href="app.webmanifest">', '<link rel="icon" href="icon-192.png">']
 LIBRARY = '<script src="/powerpoint.js"></script>'
 APP = '<script type="module" src="/app.mjs"></script>'
 def page(scripts, extra='', images=''):
     # No connect-src: the browser itself blocks the page from sending reports anywhere.
-    policy = ("default-src 'none'; script-src " + scripts + "; style-src " + allow(css) + "; font-src data:; img-src " + images +
+    policy = ("default-src 'none'; script-src " + scripts + ' ' + allow(first) + "; style-src " + allow(css) + "; font-src data:; img-src " + images +
               "data: blob:; media-src blob:; base-uri 'none'; form-action 'none'" + extra)
     html = swap(read('web/index.html'), '<html lang="en">', '<html lang="en" data-edition="single">')
     html = swap(html, '<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + policy + '"><meta name="referrer" content="no-referrer">')
     html = swap(html, '<link rel="stylesheet" href="/styles.css">', '<style>' + css + '</style>')
     html = swap(html, '<button type="button" data-view="directory">Map &amp; sources</button>', '')
+    html = swap(html, FIRST, '<script>' + first + '</script>')
     return swap(html, APP, '<script type="module">' + js + '</script>') + notices
 
 # One file that works from a download, a USB stick or an email attachment.

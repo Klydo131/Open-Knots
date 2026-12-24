@@ -1,3 +1,4 @@
+import { MADE, MARK } from './comfort.mjs';
 import {METRICS,slideData} from './model.mjs';
 import {monthlyStory,themes} from './slides.mjs';
 import {plain,writeDeck} from './office.mjs';
@@ -54,8 +55,9 @@ export async function makeDeck(slides,config,notes) {
   ppt.author='Open Knots';
   ppt.title=plain(config.title);
   const [bg,,accent,blue,fg]=themes[config.theme].map(v=>v.slice(1));
+  ppt.defineSlideMaster({title:MADE,objects:[{image:{x:12.97,y:7.14,w:.24,h:.24,data:'image/png;base64,'+MARK}}]});
   slides.forEach((s,i)=>{
-    const page=ppt.addSlide();
+    const page=ppt.addSlide({masterName:MADE});
     page.background={color:bg};
     const label=METRICS[s.key][0];
     const {months,headline}=monthlyStory(s,config.period);

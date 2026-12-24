@@ -20,6 +20,15 @@ Never put real member names, register records, CSV exports or screenshots of rea
 4. Keep the app local: it must stay bound to 127.0.0.1 and make no new outside requests.
 5. Keep the change focused, and explain what a user would notice in the pull request.
 
+## Movement must be smooth, on every device
+
+This is a rule, not a wish. A change that moves something, or changes a page, is ready when both tools below pass. They need Playwright for Python and the server on port 4876.
+
+- `python3 tools/smooth.py` slows the processor to a quarter. While something moves, the page may use at most 10 ms of each frame, the budget in [web.dev's RAIL model](https://web.dev/articles/rail).
+- `python3 tools/devices.py` opens every page in 16 sizes, from 320 to 3840 pixels wide, and lists anything cut, covered, too small to tap, outside the page, or squeezed into the middle of a wide screen.
+
+To get there: move only `transform`, `opacity` or a canvas. Draw once per frame. Let people interrupt a movement. When a device is slow, lower the detail, not the number of frames. Follow the person's choice in **Comfort**: Gentle and Still must work too.
+
 ## Working with Claude Code (optional)
 
 `.claude/settings.json` lists the three plugins we develop with: pstack (engineering playbooks), ponytail (smallest complete change) and caveman (short replies). Claude Code does not install them by itself. After you trust the folder, run once:

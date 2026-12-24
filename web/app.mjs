@@ -1,5 +1,6 @@
 import { stories,previous,moveSlide,narration,makeDeck,keyAction,stepIndex,speakerNotes,enterScope } from './story.mjs';
 import { icon } from './icons.mjs';
+import { calm, choose, comfort, fileNamed, madeWith, stamped, useComfort } from './comfort.mjs';
 import { atlas } from './atlas.mjs';
 import { officeLocations } from './directory-map.mjs';
 import { reviewPanel } from './review.mjs';
@@ -23,6 +24,9 @@ import { chartCanvas } from './chart.mjs';
 import { ask, handOver, newPassword, passwordBox, showBox } from './ask.mjs';
 import { learn } from './learn.mjs';
 import { feedback, sawPage, tellUs, watchSteps } from './feedback.mjs';
+import { keeper } from './store.mjs';
+import { account, enter } from './account.mjs';
+import { nameOf, session } from './card.mjs';
 import { MAX_LOCKED_BYTES, lock, lockedParts, unlock } from './lock.mjs';
 import { mappedOffices, officeMap } from './directory-map.mjs';
 
@@ -32,11 +36,26 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 const page = $('#page');
 const notice = $('#notice');
 const tools = $('.tools');
+useComfort();
+const themeButton = $('#theme'), sayTheme = () => themeButton.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'));
+themeButton.onclick = () => choose('theme', document.documentElement.dataset.theme === 'dark' ? 'day' : 'dark');
+new MutationObserver(() => { sayTheme(); if (view === 'territory') render(); }).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+sayTheme();
+$('#comfort').onclick = () => comfort({ element, button: action });
+$('#comfort').prepend(icon('sliders-horizontal'));
 const navigation = [...document.querySelectorAll('[data-view]')];
 let state = createState();
 let view = 'home';
 let mode = 'empty';
 let demoAllowed = true;
+// Imported reports, checks, approvals, notes and slide order stay on this device, like the work of the other tools.
+const keep = keeper('reports', 'Studio'), PRACTICE = 'Practice figures only. A row can stand for one person, so do not import a real register.';
+const keepReports = () => { if (mode === 'import') keep.later(() => JSON.stringify({ session: exportSession(state), library: state.library, editing }, (_, value) => value instanceof Set ? { set: [...value] } : value)); };
+const openReports = value => {
+  const found = JSON.parse(value, (_, x) => Array.isArray(x?.set) ? new Set(x.set) : x), opened = importSession(found.session).state;
+  if (Array.isArray(found.library)) opened.library = found.library;
+  return { state: opened, editing: found.editing && typeof found.editing === 'object' ? found.editing : {} };
+};
 let activeImport = null;
 let union = '';
 let quarterId = '';
@@ -156,7 +175,7 @@ document.addEventListener('keydown', event => {
 
 function download(filename, blob) {
   const link = element('a');
-  link.download = filename;
+  link.download = fileNamed(filename);
   link.href = URL.createObjectURL(blob);
   document.body.append(link);
   link.click();
@@ -167,8 +186,8 @@ function downloadText(filename, content, type) {
   download(filename, new Blob([content], { type: type + ';charset=utf-8' }));
 }
 
-function exportChart(canvas, filename) {
-  canvas.toBlob(blob => {
+async function exportChart(canvas, filename) {
+  (await stamped(canvas)).toBlob(blob => {
     if (blob) download(filename, blob);
     else status('Unable to render the chart.', true);
   });
@@ -432,10 +451,10 @@ function intake() {
   return [
     heading('Import data', 'Add church register counts and ministry reports from a prepared CSV.'),
     card(element('h2', '', 'Upload a CSV'),
-      text('Synthetic data only. Anyone with this tab can view all imported reports. Reloading clears the session.','callout'),
+      text(PRACTICE + ' For the real totals of a church or a mission use My church or the Union board.','callout'),
       text(mode === 'demo'
         ? 'A successful upload replaces the demo and starts a fresh workspace.'
-        : 'Use the template to match the expected columns. Your file is processed in this tab.'),
+        : 'Use the template to match the expected columns. Your file is read on this device.'),
       label, input, toolbar(importButton, action('Download CSV template', () =>
         downloadText('open-knots-template.csv', HEADER + '\r\n', 'text/csv'))),
       ...(mode === 'import' && state.rows.length ? [
@@ -506,7 +525,7 @@ function sessionBackup() {
       return status(readable(error, 'This file is not an Open Knots session backup.'), true);
     } finally { restore.disabled = false; }
     if (!restore.isConnected) return;
-    if (mode === 'import' && state.rows.length && !window.confirm('Restoring replaces the reports in this tab. Continue?')) return status('');
+    if (mode === 'import' && state.rows.length && !window.confirm('Restoring replaces the reports you have open. Continue?')) return status('');
     result.state.library = state.library; // Saved snapshots are not in a backup, so they stay.
     state = result.state;
     mode = 'import';
@@ -516,13 +535,21 @@ function sessionBackup() {
       ? ' ' + result.dropped + ' review or approval steps no longer matched the rows and were reopened.' : ''));
   });
   opening.addEventListener('keydown', event => { if (event.key === 'Enter') restore.click(); });
+  const saving = element('p', 'saving'), clear = action('Clear these reports', async () => {
+    if (!confirm('Remove the imported reports, approvals, notes and snapshots from this device? This cannot be undone.')) return;
+    await keep.forget();
+    location.reload();
+  });
+  clear.disabled = mode !== 'import';
+  keep.tell = () => { saving.textContent = keep.note; };
+  keep.tell();
   const label = element('label', 'field', 'Choose a session backup');
   label.htmlFor = input.id;
-  const box = card(element('h2', '', 'Keep this session'),
-    text('Reloading the page clears the workspace. Download a backup to continue later, then restore it here. Nothing is stored in the browser.'),
-    text('A backup contains every imported row, so lock it. Use synthetic data only.', 'callout'),
+  const box = card(element('h2', '', 'Keep and move your work'),
+    text('Imported reports stay on this device until you clear them. Download a backup to keep a second copy or to continue on another device.'), saving,
+    text('A backup contains every imported row, so lock it.', 'callout'),
     secret.boxes,
-    toolbar(save, plain), element('h3', '', 'Continue from a backup'), label, input, openingField, toolbar(restore));
+    toolbar(save, plain), element('h3', '', 'Continue from a backup'), label, input, openingField, toolbar(restore, clear));
   box.classList.add('keep');
   return box;
 }
@@ -621,7 +648,7 @@ function reconciliation() {
   next.disabled = reviewPage === pages - 1;
   const fieldHeading = element('h2', '', 'Local field summaries');
   fieldHeading.tabIndex = -1;
-  const fieldCard = card(fieldHeading, text('Check your field’s expected church reports. These submissions stay in this browser tab.'),
+  const fieldCard = card(fieldHeading, text('Check your field’s expected church reports. These submissions stay on this device.'),
     element('div', 'review-list', ...fields.map(field => {
       const ready = field.reviewed === field.total;
       const entry = element('section', 'review-item',
@@ -893,7 +920,7 @@ function library() {
     state.library.unshift({ schemaVersion: 1, created: new Date().toISOString(), workspace: mode, union, rows });
     record(state, 'Approved snapshot saved', display(union) + ' · ' + rows.length + ' metric totals');
     render();
-    status('Snapshot saved in this tab. Download a copy to keep it.');
+    status('Snapshot saved. Download a copy to share it.');
   }, true);
   save.disabled = !rows.length || state.library.length >= 20;
   const history = approvedTable(state, union);
@@ -1006,7 +1033,7 @@ function studio() {
     choose('union',unions,'Union',display),choose('level',Object.keys(levels),'Report level',v=>levels[v]),
     ...(e.level === 'union' ? [] : [choose('entity',entities,levels[e.level],display)]));
   const top = heading('Quarterly briefing',example ? 'Sample data · Replace these figures with a practice CSV.' :
-    'Use synthetic data only. This tab has no user access controls.',action('Import CSV',()=>navigate('sources')));
+    PRACTICE,action('Import CSV',()=>navigate('sources')));
   if (!slides.length) return [top,filters,card(element('h2','','No register data'),
     text('Ministry claims need supporting register entries.'),action('Review reports',()=>navigate('reviews')))];
   e.index = Math.min(e.index || 0,slides.length-1);
@@ -1156,7 +1183,7 @@ function studio() {
     let frame, presenter = null, started = Date.now(), clock;
     function show(previousIndex) {
       cancelAnimationFrame(frame);
-      if(index!==previousIndex&&look.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if(index!==previousIndex&&look.motion&&!calm()){
         const start=performance.now();
         function tick(time){
           if(!dialog.isConnected)return;
@@ -1254,7 +1281,7 @@ function studio() {
     slides.forEach((slide,i)=>{
       const canvas = element('canvas');
       paint(canvas,i,1920);
-      pages.append(canvas);
+      pages.append(element('div', 'print-page', canvas, madeWith()));
     });
     document.body.append(pages);
     const cleanup = () => pages.remove();
@@ -1290,7 +1317,7 @@ function studio() {
       union = e.union; quarterId = union+'|'+e.period; navigate('reviews');
     }));
   return [top,filters,element('div','editor',element('section','deck',stage,quick,seq,strip,toolbar(save,printDeck,map),transcript,note),panel),
-    text('Local session only. Counts from 1 to 4 are hidden, along with the monthly breakdown for that measure. Missing months are labeled separately. Use synthetic data for testing.','hint')];
+    text('Counts from 1 to 4 are hidden, along with the monthly breakdown for that measure. Missing months are labeled separately.','hint')];
 }
 
 // The figures Studio shows for the chosen quarter, with the same approval and small-count rules.
@@ -1328,13 +1355,19 @@ function render() {
     church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
     territory: () => territory({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'territory' }),
     feedback: () => feedback({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'feedback' }),
+    account: () => account({ element, action, text, toolbar, select, check, card, table, status, download, render }),
     learn: () => learn({ element, action, text, toolbar, card, render, navigate }),
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
   page.querySelector('h1').tabIndex = -1;
   wear(view, $('#main'));
+  keepReports();
 }
+for (const kind of ['input', 'click']) page.addEventListener(kind, () => { if (view === 'studio') keepReports(); });
 
+await enter({ element, action, text, toolbar, select, check, status, download }, page);
+$('#account').onclick = () => navigate('account');
+if (session.me) { $('#account').setAttribute('aria-label', 'Account: ' + nameOf(session.me)); $('#account').dataset.in = ''; }
 const restored = restoreBuilder().then(() => { if (view === 'builder' || view === 'home') render(); });
 // "Open with Open Knots" in the computer's file list, once the app is installed.
 globalThis.launchQueue?.setConsumer(async ({ files }) => {
@@ -1343,6 +1376,12 @@ globalThis.launchQueue?.setConsumer(async ({ files }) => {
   receiveFiles(files); view = 'builder'; render();
 });
 render();
+const keptReports = await keep.open(openReports);
+if (keptReports && mode === 'empty') {
+  ({ state, editing } = keptReports);
+  mode = 'import';
+  if (view !== 'home') render();
+}
 try {
   const response = await fetch('/demo.csv');
   if (response.ok && response.status !== 204) {

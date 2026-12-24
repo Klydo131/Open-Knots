@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="manifest" href="app.webmanifest">
   <link rel="icon" href="icon-192.png">
+  <script src="/first.js"></script>
   <script src="/powerpoint.js"></script>
   <script type="module" src="/app.mjs"></script>
 </head>
@@ -15,7 +16,7 @@
   <header class="app-header">
     <div class="app-bar">
       <button type="button" class="brand" aria-label="Open Knots, home">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+        <span class="brand-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0e1736"/><g fill="none" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round"><path stroke="#6f8cff" d="M26.03 23.95L23.7 21.18L21.5 18.84L19.46 16.89L17.57 15.32L15.82 14.07L14.24 13.15L12.81 12.51L11.55 12.13L10.45 11.97L9.52 12L8.74 12.17L8.08 12.46L7.53 12.86L7.08 13.35L6.72 13.93L6.46 14.58L6.3 15.28L6.24 16L6.3 16.72L6.46 17.42L6.72 18.07L7.08 18.65L7.53 19.14L8.08 19.54L8.74 19.83L9.52 20L10.45 20.03L11.55 19.87L12.81 19.49L14.24 18.85L15.82 17.93L17.57 16.68L19.46 15.11L21.5 13.16L23.7 10.82L26.03 8.05"/><path stroke="#5fdcd0" d="M26.96 23.19L24.59 20.39L22.35 18L20.26 16L18.3 14.36L16.48 13.07L14.79 12.08L13.23 11.38L11.81 10.96L10.52 10.77L9.37 10.81L8.36 11.03L7.48 11.43L6.73 11.97L6.13 12.62L5.65 13.39L5.32 14.22L5.11 15.1L5.04 16L5.11 16.9L5.32 17.78L5.65 18.61L6.13 19.38L6.73 20.03L7.48 20.57L8.36 20.97L9.37 21.19L10.52 21.23L11.81 21.04L13.23 20.62L14.79 19.92L16.48 18.93L18.3 17.64L20.26 16L22.35 14L24.59 11.61L26.96 8.81"/><path stroke="#f0c35a" d="M27.89 22.43L25.49 19.59L23.21 17.16L21.06 15.11L19.03 13.41L17.12 12.06L15.33 11.01L13.65 10.26L12.07 9.78L10.59 9.57L9.22 9.61L7.98 9.89L6.87 10.38L5.93 11.07L5.16 11.9L4.58 12.84L4.17 13.86L3.92 14.92L3.84 16L3.92 17.08L4.17 18.14L4.58 19.16L5.16 20.09L5.93 20.93L6.87 21.62L7.98 22.11L9.22 22.39L10.59 22.43L12.07 22.22L13.65 21.74L15.33 20.99L17.12 19.94L19.03 18.59L21.06 16.89L23.21 14.84L25.49 12.41L27.89 9.56"/></g></svg></span>
         <strong>Open Knots</strong>
       </button>
       <nav aria-label="Workspace">
@@ -35,12 +36,16 @@
             <button type="button" data-view="directory">Map &amp; sources</button>
             <button type="button" data-view="model">Data model</button>
             <button type="button" data-view="library">Library &amp; history</button>
+            <button type="button" data-view="account">Account</button>
             <button type="button" data-view="feedback">Feedback</button>
           </div>
         </details>
       </nav>
       <div class="app-end">
         <button type="button" class="action" id="install" hidden>Install app</button>
+        <button type="button" class="action" id="theme" aria-label="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
+        <button type="button" class="action" id="comfort" aria-label="Comfort: themes, movement and colors">Comfort</button>
+        <button type="button" class="action" id="account" aria-label="Account"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg></button>
         <button type="button" class="action" id="feedback">Tell us</button>
         <span class="workspace-status" id="environment">On this device</span>
       </div>

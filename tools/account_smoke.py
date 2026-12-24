@@ -123,6 +123,14 @@ def run(url, out):
     go(church, 'account'); press(church, 'Try it'); church.get_by_label('The four words of your recovery paper').fill(fresh); press(church, 'Try'); church.get_by_text('These words do not open your account').wait_for()
     church.get_by_label('The four words of your recovery paper').fill(newest); press(church, 'Try'); church.get_by_text('Your recovery paper works').wait_for()
 
+    # An older account file does not bring the old paper back.
+    old = save(church, lambda: press(church, 'Download my account file'))
+    press(church, 'New paper'); church.get_by_label('Your password now').fill(PASSWORD); press(church, 'Next'); church.locator('.recovery').wait_for()
+    church.evaluate("window.print = () => {}"); press(church, 'Print the paper'); assert church.locator('.keep-paper').count() == 1
+    last = keep_paper(church, lambda: press(church, 'Finish')); church.get_by_text('The new paper counts from now on').wait_for(); assert not church.locator('.keep-paper').count()
+    press(church, 'Sign out'); gate(church); church.set_input_files('input[aria-label="Account file"]', old); church.get_by_label('Password or recovery words of this account').fill(newest); church.get_by_label('Replace what this account').check(); press(church, 'Bring it here')
+    church.locator('dialog.ask').wait_for(state='detached'); sign_in(church, newest, False); sign_in(church, last); assert title(church).input_value() == 'JOYWORD'
+    go(church, 'account'); press(church, 'Try it'); church.get_by_label('The four words of your recovery paper').fill(last); press(church, 'Try'); church.get_by_text('Your recovery paper works').wait_for()
     press(church, 'Check my protection'); church.get_by_text('Good: your work is locked on this device').wait_for(); church.get_by_text('Good: this page loaded nothing from another address').wait_for(); church.get_by_text('Good: your recovery paper works').wait_for()
 
     # Another device: the account file and the recovery words bring everything.

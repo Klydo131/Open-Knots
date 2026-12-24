@@ -36,12 +36,12 @@ export async function makeAccount({ role, org, level }, password, spare) {
 }
 // What a password, the recovery paper or two helper cards open. "way" says which of them it was.
 export async function secretsOf(record, secret) {
-  const paper = paperWords(secret), tries = secret.startsWith('helpers ') ? [['helpers', record.helpers?.locked, secret]] : [['password', record.locked, secret], ['paper', paper && record.spare, paper]];
+  const cards = /^helpers [0-9a-f]{18}$/.test(secret), paper = paperWords(secret), tries = cards ? [['helpers', record.helpers?.locked, secret]] : [['password', record.locked, secret], ['paper', paper && record.spare, paper]];
   for (const [way, file, words] of tries) {
     const text = file && await unlock(lockedParts(file), words).catch(() => null);
     if (text) return { text, way };
   }
-  throw new Error(secret.startsWith('helpers ') ? 'These cards do not open this account. They may be from another account, or older than the newest cards.' : 'The password is wrong. Check capital letters, or press “I forgot my password”.');
+  throw new Error(cards ? 'These cards do not open this account. They may be from another account, or older than the newest cards.' : 'The password is wrong. Check capital letters, or press “I forgot my password”.');
 }
 export const openAccount = async (record, password) => openWith(record, (await secretsOf(record, password)).text);
 export async function openWith(record, text) {
@@ -49,6 +49,12 @@ export async function openWith(record, text) {
   if (secrets.format !== ACCOUNT || secrets.key !== record.key) throw new Error('This account file is damaged.');
   const [mine, vault] = await Promise.all([crypto.subtle.importKey('pkcs8', fromText(secrets.sign), KIND, false, ['sign']), crypto.subtle.importKey('raw', fromText(secrets.data), 'AES-GCM', false, ['encrypt', 'decrypt'])]);
   return { id: record.id, ...mustBe(secrets), sign: mine, vault, card: record.card ?? null };
+}
+// An account that comes from a file meets the same one on this device. The newest locks count, or an old file would bring back a paper that was replaced because it was lost.
+export function meet(here, account) {
+  if (!here) return account;
+  if (here.key !== account.key) throw new Error('This file is not from the account that is on this device, although it says so. Nothing was changed.');
+  return (here.changed ?? 0) > (account.changed ?? 0) ? here : { ...account, ...(here.touch && { touch: here.touch }) };
 }
 const helpersOf = ({ locked, made }) => { if (!lockedParts(String(locked)) || !DATE.test(made)) throw new Error('This account file is damaged.'); return { locked, made }; };
 export function readAccount(text) {
@@ -61,7 +67,7 @@ export function readAccount(text) {
     if (typeof x?.key !== 'string' || x.key.length > 200) throw new Error('This account file is damaged.');
     return { key: x.key, iv: fromText(x.iv), sealed: fromText(x.sealed) };
   });
-  return { account: { id: account.id, ...who, locked: account.locked, spare: account.spare, ...(account.helpers && { helpers: helpersOf(account.helpers) }), ...(account.card && { card: cleanCard(account.card) }) }, kept, when: Number.isFinite(file.when) ? file.when : 0 };
+  return { account: { id: account.id, ...who, locked: account.locked, spare: account.spare, ...(account.helpers && { helpers: helpersOf(account.helpers) }), ...(account.card && { card: cleanCard(account.card) }), ...(Number.isFinite(account.changed) && { changed: account.changed }) }, kept, when: Number.isFinite(file.when) ? file.when : 0 };
 }
 
 // A church asks. The request proves that whoever made it holds the key, and nothing about who that is: a person has to call and hear the four words.

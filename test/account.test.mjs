@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ACCOUNT, askForCard, checkReport, giveCard, makeAccount, mayConfirm, openAccount, openWith, readAccount, readCard, readRequest, sameOffice, secretsOf, signReport, standing, today } from '../web/card.mjs';
+import { ACCOUNT, askForCard, checkReport, giveCard, makeAccount, mayConfirm, meet, openAccount, openWith, readAccount, readCard, readRequest, sameOffice, secretsOf, signReport, standing, today } from '../web/card.mjs';
 import { SYLLABLES, isRude, lock, lockReport, makeMailbox, openMailbox, openReport, readMailbox, sealReport } from '../web/lock.mjs';
 import { joinCards, makeCards, paperWords } from '../web/recover.mjs';
 
@@ -30,6 +30,18 @@ test('the paper forgives capitals, spaces and signs, but not a wrong letter', as
   assert.equal((await secretsOf(church.record, PASS)).way, 'password');
   for (const bad of ['', 'bakodu simela rotuni', 'bakodu simela rotuni genavx', PASS]) assert.equal(paperWords(bad), '');
   await assert.rejects(secretsOf(church.record, 'bakodu simela rotuni genava'), /password is wrong/);
+});
+test('a password that begins with the word helpers is still a password', async () => {
+  const word = 'helpers mangga ulan bato', record = { ...church.record, locked: await lock((await secretsOf(church.record, PASS)).text, word) };
+  assert.equal((await secretsOf(record, word)).way, 'password');
+});
+test('an older account file does not bring back a replaced paper, and a stranger cannot take the place of an account', () => {
+  const here = { ...church.record, spare: 'new', changed: 20, touch: 1 };
+  assert.equal(meet(here, { ...church.record, spare: 'old', changed: 10 }), here);
+  assert.equal(meet(here, { ...church.record, spare: 'old' }), here);
+  assert.deepEqual(meet(here, { ...church.record, spare: 'newest', changed: 30 }), { ...church.record, spare: 'newest', changed: 30, touch: 1 });
+  assert.equal(meet(undefined, church.record), church.record);
+  assert.throws(() => meet(here, { ...other.record, id: church.record.id, changed: 30 }), /Nothing was changed/);
 });
 test('any two of three helper cards open the account, and one alone or a wrong one does not', async () => {
   const { cards, secret } = await makeCards(), record = { ...church.record, helpers: { locked: await lock((await secretsOf(church.record, PASS)).text, secret), made: today() } };

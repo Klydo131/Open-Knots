@@ -1,6 +1,6 @@
 // Signing in on this device, and the page where an account is made, confirmed, carried to another device or removed. Nothing here is sent anywhere.
 import { ask, newPassword, passwordBox, showBox } from './ask.mjs';
-import { ACCOUNT, LEVELS, MAX_CARD, ORDER, ROLES, askForCard, giveCard, makeAccount, mayConfirm, nameOf, openAccount, openWith, readAccount, readCard, readRequest, secretsOf, session, today } from './card.mjs';
+import { ACCOUNT, LEVELS, MAX_CARD, ORDER, ROLES, askForCard, giveCard, makeAccount, mayConfirm, meet, nameOf, openAccount, openWith, readAccount, readCard, readRequest, secretsOf, session, today } from './card.mjs';
 import { madePassword, lock, mailboxWords, toText } from './lock.mjs';
 import { addTouch, joinCards, makeCards, openTouch, paperWords, touchWorks } from './recover.mjs';
 import { madeWith } from './comfort.mjs';
@@ -19,13 +19,15 @@ function picker(element, label, take, say) {
   box.onchange = async () => { const file = box.files[0]; box.value = ''; if (file) try { await take(file); } catch (error) { say(error.message); } };
   return box;
 }
-const pick = (from, key) => from?.[key] ? { [key]: from[key] } : {};
 const wordBox = element => Object.assign(element('input', 'action'), { autocomplete: 'off', spellcheck: false, autocapitalize: 'none' }), NTH = ['first', 'second', 'third', 'fourth'];
 // Printed from here, so the words never have to be a file.
 function print(element, ...pages) {
-  const paper = element('div', 'keep-paper', ...pages);
+  const paper = element('div', 'keep-paper', ...pages), gone = () => paper.remove();
+  document.querySelector('.keep-paper')?.remove();
   document.body.append(paper);
-  addEventListener('afterprint', () => paper.remove(), { once: true });
+  addEventListener('afterprint', gone, { once: true });
+  // Not every browser says when printing is over, and the words must never come out with the next slides.
+  document.querySelector('dialog.ask[open]')?.addEventListener('close', gone, { once: true });
   globalThis.print();
 }
 const wordsLine = (element, words) => element('ol', 'paper-words', ...words.split(' ').map(word => element('li', '', word)));
@@ -55,18 +57,21 @@ const wayFields = (ui, record, change = () => {}) => {
     secret: async () => { if (way === 'helpers') return cards.secret(); const words = paperWords(paper.value); if (!words) throw new Error('The paper has four words of six letters. Look at each letter again.'); return words; } };
 };
 // The way back in. What was used is replaced at once, so it opens nothing afterwards. Until the last step nothing changes.
+const now = async id => { const record = (await accounts()).find(x => x.id === id); if (!record) throw new Error('This account is no longer on this device. Load the page again.'); return record; };
 function forgot(ui, record, done) {
   const { element, text } = ui, fields = wayFields(ui, record);
   ask(ui, 'Get back in', 'Next', async () => {
+    // Another tab may have replaced a paper since this page was opened.
+    record = await now(record.id);
     const found = await secretsOf(record, await fields.secret()).catch(error => { throw error.message.startsWith('The password') ? new Error('These words do not open this account. Look at each letter, and use the newest paper.') : error; });
     const secret = newPassword(ui, 'After this you get a new recovery paper.', () => record.org);
     ask(ui, 'Choose a new password', 'Next', async () => {
       const password = secret.password(), spare = madePassword(), [locked, again] = await Promise.all([lock(found.text, password), lock(found.text, spare)]);
       showPaper(ui, record, spare, 'Open my work', async () => {
-        const { touch, helpers, ...rest } = record, next = { ...rest, locked, spare: again, paper: today(), recovered: today(), ...(found.way === 'paper' && helpers && { helpers }) };
+        const { touch, helpers, ...rest } = record, next = { ...rest, locked, spare: again, paper: today(), paperTried: undefined, recovered: today(), changed: Date.now(), ...(found.way !== 'helpers' && helpers && { helpers }) };
         await keepAccounts(all => all.map(x => x.id === record.id ? next : x));
         done(await openWith(next, found.text));
-      }, found.way === 'paper' ? 'The old paper no longer works on this device. This is your new one.' : 'Your old paper and the helper cards no longer work on this device. This is your new paper. You can make new cards on the Account page.');
+      }, found.way !== 'helpers' ? 'The old paper no longer works on this device. This is your new one.' : 'Your old paper and the helper cards no longer work on this device. This is your new paper. You can make new cards on the Account page.');
     }, text(nameOf(record)), secret.boxes);
   }, text(nameOf(record)), ...fields.boxes, text(record.helpers ? 'Call two of your helpers. Each one reads five words to you. They do not need this app.' : 'The words are on the paper that you made with this account.', 'hint'));
 }
@@ -93,11 +98,11 @@ function bring(ui, file, done) {
     const agree = check('Replace what this account has kept on this device', () => {});
     ask(ui, 'Bring this account here', 'Bring it here', async () => {
       if (old && !agree.firstChild.checked) throw new Error('This account already has work on this device. Tick the box to replace it, or press Cancel.');
-      const me = await openAccount(account, password.value);
+      const me = await openAccount(account, password.value), next = meet((await accounts()).find(x => x.id === account.id), account);
       if (kept.length) await bringWork(me, kept);
-      await keepAccounts(all => [...all.filter(x => x.id !== account.id), { ...account, ...pick(all.find(x => x.id === account.id), 'touch') }]);
+      await keepAccounts(all => [...all.filter(x => x.id !== account.id), next]);
       await done(account);
-    }, text(nameOf(account) + '. ' + (kept.length ? 'With the work that was saved on ' + new Date(when).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + '.' : 'Without any work.')), element('label', 'field', 'Password or recovery words of this account', password), showBox(element, password), ...(old ? [agree] : []));
+    }, text(nameOf(account) + '. ' + (kept.length ? 'With the work that was saved on ' + new Date(when).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + '.' : 'Without any work.') + (here ? ' The newest password, paper and cards of this account stay in use.' : '')), element('label', 'field', 'Password or recovery words of this account', password), showBox(element, password), ...(old ? [agree] : []));
   });
 }
 
@@ -123,7 +128,7 @@ async function gate(ui, stage) {
     const box = picker(element, 'Account file', file => bring(ui, file, async record => { list = await accounts(); chosen = record.id; show(); }), say);
     const show = () => {
       const password = passwordBox(element, 'current-password'), form = element('form', 'gate-form'), go = element('button', 'action primary', 'Sign in'), of = () => list.find(x => x.id === chosen), enterAs = me => { begin(me); done(); };
-      const touch = action('Use fingerprint, face or device PIN', async () => { say(''); try { const record = of(); enterAs(await openWith(record, await openTouch(record.id, record.touch))); } catch (error) { say(error.message); } });
+      const touch = action('Use fingerprint, face or device PIN', async () => { say(''); try { const record = await now(chosen); if (!record.touch) throw new Error('This was turned off. Use your password.'); enterAs(await openWith(record, await openTouch(record.id, record.touch))); } catch (error) { say(error.message); } });
       const lost = element('div', 'gate-ways', touch, action('I forgot my password', () => forgot(ui, of(), enterAs)));
       const fit = () => { touch.hidden = true; const record = of(); if (record.touch) touchWorks().then(yes => { touch.hidden = !yes || of() !== record; }); };
       const rows = list.map(record => {
@@ -138,7 +143,7 @@ async function gate(ui, stage) {
         event.preventDefault();
         if (go.disabled) return;
         go.disabled = true; go.textContent = 'Opening…'; say('');
-        try { enterAs(await openAccount(of(), password.value)); } catch (error) { say(error.message); go.disabled = false; go.textContent = 'Sign in'; password.select(); }
+        try { enterAs(await openAccount(await now(chosen), password.value)); } catch (error) { say(error.message); go.disabled = false; go.textContent = 'Sign in'; password.select(); }
       };
       stage.replaceChildren(element('div', 'gate', form, element('div', 'gate-else', toolbar(action('Continue without signing in', () => done()), action('Bring an account here', () => box.click())),
         text('Without signing in you see only work that was kept without an account. Everyone who uses this device can see that work.', 'hint'),
@@ -223,7 +228,7 @@ export function account(ui) {
     const proof = prove(record);
     ask(ui, 'Make a new recovery paper', 'Next', async () => {
       const spare = madePassword(), again = await lock(await proof.text(), spare);
-      showPaper(ui, me, spare, 'Finish', async () => { await change({ spare: again, paper: today(), paperTried: undefined }); status('The new paper counts from now on. Destroy the old one.' + newer); await showWays(); }, 'These words open your account if you forget the password. The old paper stops working when you finish.');
+      showPaper(ui, me, spare, 'Finish', async () => { await change({ spare: again, paper: today(), paperTried: undefined, changed: Date.now() }); status('The new paper counts from now on. Destroy the old one.' + newer); await showWays(); }, 'These words open your account if you forget the password. The old paper stops working when you finish.');
     }, ...proof.boxes);
   }
   function newCards(record) {
@@ -234,7 +239,7 @@ export function account(ui) {
         element('p', '', 'Somebody trusts you with this card. Keep it safe and tell nobody the words. If that person forgets their password, they call you. Be sure that it is really them, by their voice and by a question that only they can answer. Then read the five words, letter by letter if needed.'), element('p', '', 'This card alone opens nothing. If you lose it, tell them, so that they can make new cards.'))));
       ask(ui, 'Your three helper cards', 'Finish', async () => {
         if (!given.firstChild.checked) throw new Error('Print or write the cards first, then tick the box. They are shown only once.');
-        await change({ helpers: { locked, made: today() } }); status('The cards count from now on. Give each one to a different person.' + newer); await showWays();
+        await change({ helpers: { locked, made: today() }, changed: Date.now() }); status('The cards count from now on. Give each one to a different person.' + newer); await showWays();
       }, element('div', 'cards-shown', ...cards.map((words, i) => element('p', '', element('strong', '', 'Card ' + (i + 1)), element('span', '', words)))), toolbar(action('Print the cards', sheet)),
       text('Choose three people who are not in one house, such as a family member, an elder and a friend. Two of them together, with your device or your account file, could open your work, so choose people you trust.', 'hint'), given);
     }, ...proof.boxes, text(record.helpers ? 'The old cards stop working when you finish.' : 'Your helpers need no app and no account. They only keep a card.', 'hint'));
@@ -242,6 +247,7 @@ export function account(ui) {
   function tryWay(record, way) {
     const box = wordBox(element), cards = cardBoxes(ui);
     ask(ui, way === 'paper' ? 'Try your recovery paper' : 'Try two helper cards', 'Try', async () => {
+      record = await now(me.id);
       const found = await secretsOf(record, way === 'paper' ? paperWords(box.value) || ' ' : await cards.secret()).catch(error => { throw way === 'paper' ? new Error('These words do not open your account. Look at each letter. If the paper is wrong, make a new one now.') : error; });
       if (found.way !== way) throw new Error('This is your password, not your recovery paper.');
       await change(way === 'paper' ? { paperTried: today() } : { helpers: { ...record.helpers, tried: today() } }); status(way === 'paper' ? 'Your recovery paper works.' : 'These two cards work.'); await showWays();
@@ -263,7 +269,7 @@ export function account(ui) {
   }
   const changeNow = button('Change password', async () => {
           const record = await mine(), proof = prove(record), secret = newPassword(ui, 'Your ways back in stay the same.', () => me.org);
-          ask(ui, 'Change password', 'Change it', async () => { const password = secret.password(); await change({ locked: await lock(await proof.text(), password) }); status('Password changed. Older account files still open with the old password, so delete them and download a new one.'); }, ...proof.boxes, secret.boxes);
+          ask(ui, 'Change password', 'Change it', async () => { const password = secret.password(); await change({ locked: await lock(await proof.text(), password), changed: Date.now() }); status('Password changed. Older account files still open with the old password, so delete them and download a new one.'); }, ...proof.boxes, secret.boxes);
         }), removeNow = button('Remove from this device', async () => {
           if (!confirm('Remove this account and all the work it kept on this device? Without an account file it cannot be brought back.')) return;
           await settle(); await emptyAccount(me); await keepAccounts(all => all.filter(x => x.id !== me.id)); useVault(null); others?.postMessage('out'); location.reload();
@@ -292,7 +298,7 @@ function create(ui) {
   ask(ui, 'Make an account', 'Next', async () => {
     if (!org.value.trim()) throw new Error('Type the name of your church or office.');
     const spare = madePassword(), record = await makeAccount({ role, org: org.value, level }, secret.password(), spare);
-    record.paper = today();
+    Object.assign(record, { paper: today(), changed: Date.now() });
     showPaper(ui, record, spare, 'Finish', async () => {
       await settle(); await keepAccounts(all => [...all.filter(x => x.id !== record.id), record]);
       if (!move.hidden && move.firstChild.checked) await moveIn(await openAccount(record, spare));

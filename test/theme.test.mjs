@@ -6,7 +6,7 @@ import { HUES } from '../web/threads.mjs';
 const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8');
 const light = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
 const contrast = (a, b) => { const [low, high] = [light(a), light(b)].sort((x, y) => x - y); return (high + .05) / (low + .05); };
-const read = selector => { const found = css.match(new RegExp('^' + selector.replace(/[[\]]/g, '\\$&') + ' \\{ ([^}]*) \\}$', 'm')); assert.ok(found, selector); return Object.fromEntries([...found[1].matchAll(/--([\w-]+):(#\w{6})/g)].map(x => [x[1], x[2]])); };
+const read = selector => { const start = ('\n' + css).indexOf('\n' + selector + ' { '); assert.ok(start >= 0, selector); return Object.fromEntries([...css.slice(start, css.indexOf('}', start)).matchAll(/--([\w-]+):(#\w{6})/g)].map(x => [x[1], x[2]])); };
 const families = ['ocean', 'river', 'garden', 'vineyard', 'sunrise', 'stone'];
 
 test('words can be read in every theme and color', () => {

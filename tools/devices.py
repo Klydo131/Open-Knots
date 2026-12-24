@@ -45,6 +45,15 @@ def look(size):
             lines += [f'{w}x{h} {view}: {x}' for x in page.evaluate(FIND)]
             if shots:
                 page.screenshot(path=shots / f'{view}_{w}.png')
+            # A window that opens over the page keeps one column, and nothing in it is cut.
+            opens = {'home': '#comfort', 'account': '#page >> text="Make an account"'}.get(view)
+            if opens:
+                page.click(opens)
+                page.wait_for_timeout(300)
+                if page.evaluate("getComputedStyle(document.querySelector('dialog[open] > .panel-body')).gridTemplateColumns.split(' ').length") > 1:
+                    lines.append(f'{w}x{h} {view}: COLUMNS the window over the page is split')
+                lines += [f'{w}x{h} {view} window: {x}' for x in page.evaluate(FIND) if not x.startswith(('NARROW', 'OVER'))]
+                page.keyboard.press('Escape')
             if view == 'board':
                 page.get_by_role('button', name='Show on screen', exact=True).click()
                 page.wait_for_timeout(600)

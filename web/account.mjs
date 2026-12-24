@@ -205,7 +205,7 @@ export function account(ui) {
   const { element, action, text, toolbar, select, check, card, table, status, download, render } = ui, { me } = session;
   const say = message => status(message, true), button = (label, task, primary) => action(label, async () => { status(''); try { await task(); } catch (error) { say(error.message); } }, primary), field = (label, box, ...more) => element('label', 'field', label, box, ...more);
   const top = (title, words, ...buttons) => element('div', 'page-title', element('div', '', element('h1', '', title), text(words)), toolbar(...buttons));
-  const limits = element('details', 'tool', element('summary', '', 'What an account does not do'), lines(element, LIMITS));
+  const limits = card(element('details', 'tool', element('summary', '', 'What an account does not do'), lines(element, LIMITS)));
   const bringBox = picker(element, 'Account file', file => bring(ui, file, () => signOut(false)), say);
   if (!globalThis.indexedDB || !globalThis.crypto?.subtle) return [top('Account', 'This browser cannot keep an account. Open the app in an up-to-date Chrome, Edge, Firefox or Safari.')];
   if (!me) {

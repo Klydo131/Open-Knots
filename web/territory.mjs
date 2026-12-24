@@ -34,7 +34,7 @@ function draw(canvas, list, width, scale, mark, COLOR = DAY) {
   for (const polygon of philippines) { pen.beginPath(); for (const ring of polygon) { ring.forEach((c, i) => pen[i ? 'lineTo' : 'moveTo'](...xy(...c))); pen.closePath(); } pen.fill('evenodd'); pen.stroke(); }
   const base = Math.min(9, Math.max(3.2, width / 26 / Math.sqrt(list.length) * 2.6)), spots = [...list].sort((a, b) => b.people - a.people).map(p => { const [x, y] = xy(p.lon, p.lat), far = lone(p); return { p, far, x: far ? 14 : x, y, r: base * Math.min(2, Math.max(.75, Math.sqrt(p.people / 70000))) }; });
   for (const { p, far, x, y, r } of spots) {
-    if (far) { pen.fillStyle = COLOR.words; pen.font = '600 12px sans-serif'; pen.fillText(p.name + ', farther out', x + 14, y + 4); }
+    if (far) { pen.fillStyle = COLOR.words; pen.font = '600 12px "Instrument Sans", sans-serif'; for (const [i, words] of (width < 480 ? [p.name + ',', 'farther out'] : [p.name + ', farther out']).entries()) pen.fillText(words, x + 14, y + 4 + i * 15); }
     const state = stateOf(towns[p.code]), dot = (radius, from = 0, to = Math.PI * 2) => { pen.beginPath(); pen.arc(x, y, radius, from, to); };
     pen.strokeStyle = pen.fillStyle = COLOR[state]; pen.lineWidth = 2;
     if (state === 'unsaid') { dot(2); pen.fill(); }

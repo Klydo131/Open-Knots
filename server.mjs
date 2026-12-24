@@ -25,7 +25,6 @@ const routes = new Map([
   ['/chart.mjs', ['chart.mjs', 'text/javascript; charset=utf-8']],
   ['/directory-map.mjs', ['directory-map.mjs', 'text/javascript; charset=utf-8']],
   ['/philippines.mjs', ['philippines.mjs', 'text/javascript; charset=utf-8']],
-  ['/reporting-shader.webp', ['reporting-shader.webp', 'image/webp']],
   ['/instrument-sans.woff2', ['instrument-sans.woff2', 'font/woff2']],
   ['/bricolage-grotesque.woff2', ['bricolage-grotesque.woff2', 'font/woff2']],
 ]);

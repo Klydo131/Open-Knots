@@ -235,7 +235,7 @@ Use a fully patched Node.js LTS release (22.24.0 or 24.24.0 minimum for those li
 
 Leaving **Import data** while a file is being read cancels that import. Demo CSV downloads include a demo filename and a `source` column. CSVs exported from imported records retain the original five columns.
 
-The overview banner is an original composition rendered locally with [Shaders 4.0.5](https://github.com/Klydo131/shaders). The app serves the rendered WebP and an Instrument Sans font subset locally. The font license accompanies the font file.
+The app serves its Instrument Sans and Bricolage Grotesque font subsets locally. Each license accompanies its font file.
 
 ## Keep a session
 

@@ -187,7 +187,7 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
   const values = points.map(x => x.value).filter(v => v !== null), high = Math.max(1, ...values), low = level && values.length ? Math.min(...values) : Math.min(0, ...values);
   const rough = ((high - (level ? low : Math.min(0, low))) || high) / 4, unit = 10 ** Math.floor(Math.log10(rough)), tick = Math.max([1, 2, 2.5, 5, 10].find(n => n * unit >= rough) * unit, high >= 4 || Object.hasOwn(MEASURES, at.measure) ? 1 : 0);
   const floor = Math.floor(low / tick) * tick, roof = Math.ceil(high / tick) * tick || 1;
-  const left = 14 + 8 * say(roof).length, right = 14, top = 30, bottom = 30, slot = (width - left - right) / all.length;
+  const left = 14 + 8 * say(roof).length, right = level ? 14 : 14 + 7 * say(roof).length, top = 30, bottom = 30, slot = (width - left - right) / all.length;
   const x = i => left + slot * (i + .5), y = v => top + (height - top - bottom) * (1 - (v - floor) / (roof - floor || 1));
   const node = svg('svg', { viewBox: '0 0 ' + width + ' ' + height, class: 'trend', role: 'img' });
   for (let v = floor; v <= roof + tick / 2; v += tick) node.append(svg('line', { class: 'grid', x1: left, x2: width - right, y1: y(v), y2: y(v) }), svg('text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end' }, say(Math.round(v * 1e6) / 1e6)));
@@ -216,7 +216,9 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
   const now = drawn.find(point => point.p === at.period && point.value !== null);
   // Under the point when the line comes from above, so the number does not cover it.
   const under = now && level && drawn.at(-1) === now && drawn.at(-2)?.value > now.value && y(now.value) + 24 < height - bottom;
-  if (now) node.append(svg('text', { class: 'now-label', x: Math.min(width - right - 26, Math.max(left + 26, x(now.i))), y: y(now.value) + (under ? 22 : -11), 'text-anchor': 'middle' }, say(now.value)));
+  // Beside a taller column the number leans the other way, so it never sits on a column that is not its own.
+  const next = way => !level && drawn.find(point => now && point.i === now.i + way)?.value > now?.value, lean = next(-1) === next(1) ? 0 : next(-1) ? 1 : -1, edge = now && x(now.i) - lean * Math.min(44, Math.max(2, slot - 3)) / 2;
+  if (now) node.append(svg('text', { class: 'now-label', x: lean ? edge : Math.min(width - right - 26, Math.max(left + 26, edge)), y: y(now.value) + (under ? 22 : -11), 'text-anchor': ['end', 'middle', 'start'][lean + 1] }, say(now.value)));
   // The whole height of a slot answers the pointer, because a thin column is hard to hit.
   for (const point of drawn) {
     const hit = svg('rect', { class: 'hit', x: x(point.i) - slot / 2, y: top, width: slot, height: height - top - bottom });

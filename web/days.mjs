@@ -29,9 +29,9 @@ const hill = (x, at, wide) => Math.exp(-(((x - at) / wide) ** 2)), stem = (i, t)
 const DRAW = {
   1: () => many(7, i => { const r = 46 + i * 25; return thread(`M${330 - r * 1.25} 214C${330 - r * 1.25} ${214 - r * 1.3} ${330 + r * .75} ${214 - r * 1.3} ${330 + r * .75} 214`, i); }),
   2: () => many(7, i => thread(curve(x => 34 + i * 23 + (6 + i * 2) * Math.sin(x / (38 + i * 5) + i * .9)), i)),
-  3: () => [...many(7, i => thread(curve(x => 188 - i * 7 - (112 * hill(x, 130 + i * 5, 62) + 142 * hill(x, 290 - i * 6, 74) + 66 * hill(x, 410, 44)) * (.42 + i * .085) + 2.5 * Math.sin(x / 8 + i * 2)), i)),
-    ...[[60, 186], [118, 168], [176, 178], [224, 160], [276, 172], [330, 164], [372, 184], [424, 172]].map(([x, y]) => earned(point(x, y, 4)))],
-  4: () => many(7, i => { const r = 46 + i * 21, a = i * 25.7, x = thread(`M${-r} 0a${r} ${r * .42} 0 1 1 ${2 * r} 0a${r} ${r * .42} 0 1 1 ${-2 * r} 0`, i); return n('g', { transform: `translate(240 100) rotate(${a})` }, x, n('circle', { cx: r, r: 4, fill: HUES[i] })); }),
+  3: () => [...many(7, i => thread(curve(x => 190 - i * 7 - (104 * hill(x, 130 + i * 5, 62) + 122 * hill(x, 290 - i * 6, 74) + 66 * hill(x, 410, 44)) * (.42 + i * .085) + 2.5 * Math.sin(x / 8 + i * 2)), i)),
+    ...[[60, 178], [118, 164], [176, 174], [224, 158], [276, 170], [330, 162], [372, 178], [424, 168]].map(([x, y]) => earned(point(x, y, 4)))],
+  4: () => many(7, i => { const r = 46 + i * 21, a = i * 25.7, dot = point(r, 0, 4), x = thread(`M${-r} 0a${r} ${r * .42} 0 1 1 ${2 * r} 0a${r} ${r * .42} 0 1 1 ${-2 * r} 0`, i); dot.style.stroke = HUES[i]; return n('g', { transform: `translate(240 100) scale(1.15 .56) rotate(${a})` }, x, dot); }),
   5: () => many(7, i => n('g', {}, thread('M' + many(25, k => stem(i, k / 24).map(v => v.toFixed(1)).join(' ')).join('L'), i), earned(point(...stem(i, 1), 5)))),
   6: () => [...many(7, i => thread(curve(x => braid(x, i)), i)), ...many(12, k => { const x = 24 + k * 37.5; return earned(point(x, braid(x, k * 3 % 7), 4)); })],
 };

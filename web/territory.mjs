@@ -3,6 +3,8 @@ import { COUNTS, STATES, fieldsOf, markSample, merge, openTowns, placeOf, provin
 import { philippines } from './philippines.mjs';
 import { territoryDeck } from './layouts.mjs';
 import { keepPlace, lookNow, takeDeck } from './builder.mjs';
+import { confirmed } from './account.mjs';
+import { STANDING, checkReport, nameOf, session, standing } from './card.mjs';
 import { ask, handOver, passwordBox, showBox } from './ask.mjs';
 import { LOCKED_REPORT, openReport } from './lock.mjs';
 import { MAX_FILE } from './history.mjs';
@@ -44,7 +46,8 @@ function draw(canvas, list, width, scale, mark, COLOR = DAY) {
 
 async function readFile(file, passwords) {
   if (file.size > MAX_FILE * 2) throw new Error('This file is too large.');
-  if (LOCKED_REPORT.test(file.name)) { const inside = await openReport(await file.text(), [...passwords, ...openedMailboxes()]); if (!inside) throw Object.assign(new Error('That password does not open this file.'), { locked: true }); return readFile(new File([inside.bytes], inside.name), passwords); }
+  if (LOCKED_REPORT.test(file.name)) { const inside = await openReport(await file.text(), [...passwords, ...openedMailboxes()]); if (!inside) throw Object.assign(new Error('That password does not open this file.'), { locked: true }); const signed = inside.signed && await checkReport(inside.signed, { name: inside.name, when: inside.when, to: inside.to, data: inside.bytes });
+    return Object.assign(await readFile(new File([inside.bytes], inside.name), passwords), { signed }); }
   if (/\.xlsx$/i.test(file.name)) { if (!globalThis.JSZip) await new Promise(done => addEventListener('load', done, { once: true })); return readWorkbook(await file.arrayBuffer()); }
   if (/\.csv$/i.test(file.name)) return [makeTable('Territory', parseDelimited(await file.text()))];
   throw new Error('Choose an Excel (.xlsx) or CSV file.');
@@ -115,10 +118,11 @@ export function territory(ui) {
       const wait = [];
       for (const file of list) try {
         let more = {};
-        for (const sheet of await readFile(file, passwords)) { const { towns: some, faults } = readTowns(sheet); more = merge(more, some).towns; found.push(...faults.map(f => file.name + ', ' + f)); }
+        const sheets = await readFile(file, passwords); const signer = sheets.signed ? ', signed by ' + nameOf(sheets.signed.chain[0]) + ' (' + STANDING[standing(sheets.signed, session.me, await confirmed())].toLowerCase() + ')' : '';
+        for (const sheet of sheets) { const { towns: some, faults } = readTowns(sheet); more = merge(more, some).towns; found.push(...faults.map(f => file.name + ', ' + f)); }
         if (sample) { sample = false; towns = await keep.again(value => openTowns(JSON.parse(value))) ?? {}; }
         const fresh = Object.keys(more).filter(code => !(code in towns)).length, both = merge(towns, more); towns = both.towns;
-        if (Object.keys(more).length) read.push(file.name + ': ' + towns_(Object.keys(more).length) + ', ' + say(fresh) + ' new');
+        if (Object.keys(more).length) read.push(file.name + ': ' + towns_(Object.keys(more).length) + ', ' + say(fresh) + ' new' + signer);
         if (both.differ.length) found.push(file.name + ' has other figures for ' + both.differ.slice(0, 6).join(', ') + (both.differ.length > 6 ? ' and ' + (both.differ.length - 6) + ' more' : '') + '. The higher count is shown. Ask which one is right.');
       } catch (error) { if (error.locked) wait.push(file); else found.push(file.name + ': ' + error.message); }
       return wait;

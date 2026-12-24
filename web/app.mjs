@@ -25,6 +25,8 @@ import { ask, handOver, newPassword, passwordBox, showBox } from './ask.mjs';
 import { learn } from './learn.mjs';
 import { feedback, sawPage, tellUs, watchSteps } from './feedback.mjs';
 import { keeper } from './store.mjs';
+import { account, enter } from './account.mjs';
+import { nameOf, session } from './card.mjs';
 import { MAX_LOCKED_BYTES, lock, lockedParts, unlock } from './lock.mjs';
 import { mappedOffices, officeMap } from './directory-map.mjs';
 
@@ -1353,6 +1355,7 @@ function render() {
     church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
     territory: () => territory({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'territory' }),
     feedback: () => feedback({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'feedback' }),
+    account: () => account({ element, action, text, toolbar, select, check, card, table, status, download, render }),
     learn: () => learn({ element, action, text, toolbar, card, render, navigate }),
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
@@ -1362,6 +1365,9 @@ function render() {
 }
 for (const kind of ['input', 'click']) page.addEventListener(kind, () => { if (view === 'studio') keepReports(); });
 
+await enter({ element, action, text, toolbar, select, check, status, download }, page);
+$('#account').onclick = () => navigate('account');
+if (session.me) { $('#account').setAttribute('aria-label', 'Account: ' + nameOf(session.me)); $('#account').dataset.in = ''; }
 const restored = restoreBuilder().then(() => { if (view === 'builder' || view === 'home') render(); });
 // "Open with Open Knots" in the computer's file list, once the app is installed.
 globalThis.launchQueue?.setConsumer(async ({ files }) => {

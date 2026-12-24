@@ -68,9 +68,23 @@ Open **Learn** at the top of the app. It has five short lessons on the real app.
 
 To send a report to a union: open **Union board**, choose **Lock a report** (under **More** when the board shows figures), pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
 
+### Make an account
+
+An account is optional. Use one when other people use the same device, or when your mission or union wants to know who sent a report.
+
+1. Press the person at the top of the page, then **Make an account**.
+2. Choose your work and your level, and type the name of your church or office. Do not type your own name.
+3. Type a password, or press **Make one for me**.
+4. Write the recovery words on paper. They are shown once.
+5. Keep the file that is downloaded, then sign in.
+
+To be confirmed: press **Download the request** and send the file to your mission. When they call, read them your four words. Open the file that they send back with **Open the confirmation**.
+
+For a mission or union: open **Account**, press **Confirm an account** and choose the request. Call the church on a number that you already know, and type the four words that you hear. Choose the end of their term as the last day. When somebody leaves the work early, press **Stop trusting** and tell the other offices.
+
 ### Tell us how it went
 
-Press **Tell us** at the top of any page. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.
+Press **Tell us** at the top of the page, or open **More → Feedback** on a small screen. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.
 
 ### From one church to the union
 

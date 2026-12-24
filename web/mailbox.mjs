@@ -24,7 +24,7 @@ export function mailboxTool(ui, done = () => {}) {
     const from = picker.files[0]; picker.value = '';
     if (!from) return;
     const locked = await from.text(), box = passwordBox(element, 'off');
-    try { if (from.size > 20000 || !lockedParts(locked)) throw 0; } catch { return status('Choose the key of the mailbox, the file that starts with “KEEP”.', true); }
+    try { if (from.size > 20000 || !lockedParts(locked)) throw 0; } catch { return status('Choose the key of the mailbox, the file with “KEEP” in its name.', true); }
     ask(ui, 'Open the mailbox', 'Open', async () => { const got = await tryMailbox(box.value, locked); if (!got) throw new Error('The password is wrong, or this is not the key of a mailbox.'); const { name, key } = got; await keepMailbox('mailbox', { name, key, open: JSON.stringify({ format: 'open-knots-mailbox', schemaVersion: 1, name, key }) + '\n', locked }); await show(); await done(); }, field('Password of the mailbox', box), showBox(element, box));
   };
   async function show() {

@@ -17,8 +17,57 @@ async function run(mode, task) {
     change.onerror = change.onabort = () => reject(change.error);
   });
 }
-export const readKey = key => run('readonly', store => store.get(key));
-export const writeKey = (key, value) => run('readwrite', store => value === null ? store.delete(key) : store.put(value, key));
+// Whoever is signed in has a place of their own here. Figures, words and pictures in it are encrypted with a key that only the password opens.
+// What the browser itself must be able to use, such as the link to a connected file or folder, cannot be encrypted, so its name stays readable.
+let vault = null;
+export const useVault = next => { vault = next; };
+export const place = (key, v = vault) => v ? 'account/' + v.id + '/' + key : key;
+const FIGURES = /^(church|territory|reports|feedback|project|damaged|mailbox|sendto|people|media\/.+)$/;
+// The place is part of the lock, so one sealed thing cannot be put where another one stood.
+async function seal(key, value, v = vault) {
+  if (!v || value === null || value === undefined || !FIGURES.test(key)) return value;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { iv, sealed: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(place(key, v)) }, v.vault, new TextEncoder().encode(JSON.stringify(value)))) };
+}
+async function unseal(key, value, v = vault) {
+  if (!v || !value || !FIGURES.test(key)) return value;
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: value.iv, additionalData: new TextEncoder().encode(place(key, v)) }, v.vault, value.sealed)));
+}
+export const readKey = async (key, v = vault) => unseal(key, await run('readonly', store => store.get(place(key, v))), v);
+export async function writeKey(key, value, v = vault) {
+  const kept = await seal(key, value, v);
+  return run('readwrite', store => value === null ? store.delete(place(key, v)) : store.put(kept, place(key, v)));
+}
+// The accounts on this device. Their secrets are locked, so this list can be read before anybody signs in.
+export const accounts = async () => globalThis.indexedDB ? await readKey('accounts', null).catch(() => null) ?? [] : [];
+export const keepAccounts = change => run('readwrite', store => { const asked = store.get('accounts'); asked.onsuccess = () => store.put(change(asked.result ?? []), 'accounts'); });
+const names = async v => (await run('readonly', store => store.getAllKeys())).filter(key => v ? key.startsWith(place('', v)) : key !== 'accounts' && !key.startsWith('account/')).map(key => key.slice(place('', v).length));
+export const holdsWork = async v => (await names(v)).some(key => /^(church|territory|reports|project)$/.test(key));
+// Moves what was kept without an account. Nothing is taken away before all of it stands in its new place.
+export async function moveIn(v) {
+  const keys = await names(null), next = [];
+  for (const key of keys) next.push([key, await seal(key, await readKey(key, null), v)]);
+  await run('readwrite', store => { for (const [key, value] of next) { store.put(value, place(key, v)); store.delete(key); } });
+}
+export async function emptyAccount(v) {
+  const keys = await names(v);
+  await run('readwrite', store => { for (const key of keys) store.delete(place(key, v)); });
+}
+// Only sealed things leave this way, exactly as they are kept. Whoever carries the file cannot read them.
+export async function sealedWork(v) {
+  const out = [];
+  for (const key of await names(v)) if (FIGURES.test(key)) out.push({ key, ...await run('readonly', store => store.get(place(key, v))) });
+  return out;
+}
+export async function bringWork(v, kept) {
+  // Everything is opened once before anything here is replaced.
+  for (const { key, iv, sealed } of kept) { if (!FIGURES.test(key)) throw new Error('This account file is damaged.'); await unseal(key, { iv, sealed }, v).catch(() => { throw new Error('The work in this account file is damaged.'); }); }
+  const old = (await names(v)).filter(key => FIGURES.test(key));
+  await run('readwrite', store => { for (const key of old) store.delete(place(key, v)); for (const { key, iv, sealed } of kept) store.put({ iv, sealed }, place(key, v)); });
+}
+// Everything that still waits to be saved, before somebody signs out.
+export const waiting = new Set();
+export const settle = async () => { for (const save of waiting) await save(); await last.catch(() => {}); };
 
 // Media is stored apart from the slides, so moving a text box does not rewrite a video.
 const stored = new Set();
@@ -27,10 +76,13 @@ let last = Promise.resolve();
 export const saveLocal = project => last = last.catch(() => {}).then(() => save(project));
 async function save(project) {
   const media = Object.fromEntries(Object.entries(project.media));
+  // Sealing takes a moment, and the database does not wait, so it is done first.
+  const fresh = [], head = await seal('project', { ...project, media: Object.keys(media) });
+  for (const id of Object.keys(media)) if (!stored.has(id)) fresh.push(['media/' + id, await seal('media/' + id, media[id])]);
   await run('readwrite', store => {
-    for (const id of Object.keys(media)) if (!stored.has(id)) store.put(media[id], 'media/' + id);
-    for (const id of stored) if (!media[id]) store.delete('media/' + id);
-    store.put({ ...project, media: Object.keys(media) }, 'project');
+    for (const [key, value] of fresh) store.put(value, place(key));
+    for (const id of stored) if (!media[id]) store.delete(place('media/' + id));
+    store.put(head, place('project'));
   });
   stored.clear();
   for (const id of Object.keys(media)) stored.add(id);
@@ -62,13 +114,13 @@ export async function writeFile(target, content, force = false) {
 export function keeper(name, title) {
   let owner = false, mine = false, timer = 0, next = null, busy = 0;
   // A page from a file shares its storage with every other page from a file.
-  const kept = globalThis.location?.protocol === 'file:' ? 'Kept in this browser. Another HTML file opened here could read it, so use the installed app for real figures.' : 'Kept on this device';
+  const kept = () => vault ? 'Kept on this device, encrypted for your account' : globalThis.location?.protocol === 'file:' ? 'Kept in this browser. Another HTML file opened here could read it, so sign in or use the installed app for real figures.' : 'Kept on this device';
   const k = { note: '', tell: () => {},
     async open(read) {
       if (!globalThis.indexedDB || !navigator.locks) { k.note = 'This browser cannot keep your figures. Download a file before you close the page.'; return null; }
-      await new Promise(done => navigator.locks.request('open-knots-' + name, { ifAvailable: true }, lock => { owner = mine = Boolean(lock); done(); return lock && new Promise(() => {}); }));
+      await new Promise(done => navigator.locks.request('open-knots-' + place(name), { ifAvailable: true }, lock => { owner = mine = Boolean(lock); done(); return lock && new Promise(() => {}); }));
       if (!owner) { k.note = title + ' is open in another tab. Changes here are not kept.'; return null; }
-      try { const text = await readKey(name); k.note = text ? kept : ''; return text ? read(text) : null; }
+      try { const text = await readKey(name); k.note = text ? kept() : ''; return text ? read(text) : null; }
       catch { owner = false; k.note = 'The kept copy could not be opened, so it was left alone and changes here are not kept. Download a file instead.'; return null; }
     },
     again: async read => { const text = owner && await readKey(name).catch(() => null); return text ? read(text) : null; },
@@ -77,7 +129,7 @@ export function keeper(name, title) {
       clearTimeout(timer); timer = 0;
       if (!owner || !next) return;
       const make = next; next = null; busy++;
-      try { await writeKey(name, make()); k.note = kept; } catch { k.note = 'Could not be kept on this device. Download a file.'; }
+      try { await writeKey(name, make()); k.note = kept(); } catch { k.note = 'Could not be kept on this device. Download a file.'; }
       busy--;
       k.tell();
     },
@@ -89,6 +141,7 @@ export function keeper(name, title) {
       await writeKey(name, null); owner = true; k.note = '';
     },
   };
+  waiting.add(() => k.now());
   if (globalThis.document) for (const [target, type] of [[document, 'visibilitychange'], [globalThis, 'pagehide']]) target.addEventListener(type, () => { if (next) k.now(); });
   globalThis.document && addEventListener('beforeunload', event => { if (owner && (next || busy)) { event.preventDefault(); if (next) k.now(); } });
   return k;

@@ -14,6 +14,6 @@ Only the latest commit on `main` receives fixes.
 
 ## Scope
 
-In scope: the local server (`server.mjs`), the CSV importer and exports (`web/model.mjs`), the OrgMast directory reader (`directory.mjs`), locked files and mailboxes (`web/lock.mjs`), hidden small counts (`web/history.mjs`), files opened from other people in any page, and feedback notes (`web/notes.mjs`).
+In scope: the local server (`server.mjs`), the CSV importer and exports (`web/model.mjs`), the OrgMast directory reader (`directory.mjs`), locked files and mailboxes (`web/lock.mjs`), accounts, confirmations and signatures (`web/card.mjs`, `web/account.mjs`), what is kept encrypted on the device (`web/store.mjs`), hidden small counts (`web/history.mjs`), files opened from other people in any page, and feedback notes (`web/notes.mjs`).
 
 Out of scope: running the app on a public network, which the project does not support.

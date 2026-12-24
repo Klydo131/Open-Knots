@@ -46,6 +46,7 @@ export async function unlockWith({ key }, { iv, data }) {
 }
 export const lock = async (text, password) => lockWith(await keyFor(password), text);
 export const unlock = async (parts, password) => unlockWith(await keyFor(password, parts.salt), parts);
+export { write as toText, read as fromText };
 export const sameSalt = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
 
 // The locked parts of a file, or null when it is not a locked file. The format comes first, so a large project is not read twice to find out.
@@ -67,17 +68,23 @@ export function lockedParts(text) {
 // Browsers and synced folders add words to a second copy, such as “North.locked (1).json”.
 export const LOCKED_REPORT = /\.locked\b[^/]*\.json$/i;
 export const lockedName = name => name.replace(/\.(csv|xlsx)$/i, '') + '.locked.json';
-export const lockReport = async (name, bytes, password, when) => lock(JSON.stringify({ name, when, data: write(new Uint8Array(bytes)) }), password);
+// "sign" is there when somebody is signed in. The signature is inside, so only who opens the report learns who sent it.
+const packed = async (name, bytes, when, sign, to) => {
+  const data = new Uint8Array(bytes);
+  if (sign) when ??= Date.now();
+  return JSON.stringify({ name, when, data: write(data), ...(sign && { signed: await sign({ name, when, to, data }) }) });
+};
+export const lockReport = async (name, bytes, password, when, sign) => lock(await packed(name, bytes, when, sign, ''), password);
 // Tries the passwords in turn, or the opened mailboxes. Null means that none of them opens it.
 export async function openReport(text, secrets) {
   const sealed = text.slice(0, 200).includes(SEALED), parts = sealed ? null : lockedParts(text);
   if (!parts && !sealed) throw new Error('This is not a locked report from Open Knots.');
   for (const password of sealed ? [0] : secrets.filter(x => typeof x === 'string')) {
-    const plain = sealed ? await openSealed(text, secrets.filter(x => x.secret)) : await unlock(parts, password).catch(() => null);
+    const [plain, to] = sealed ? await openSealed(text, secrets.filter(x => x.secret)) : [await unlock(parts, password).catch(() => null), ''];
     if (plain === null) continue;
     try {
-      const { name, when, data } = JSON.parse(plain);
-      if (typeof name === 'string' && name.length <= 255 && /\.(csv|xlsx)$/i.test(name)) return { name, bytes: read(data), ...(Number.isFinite(when) && { when }) };
+      const { name, when, data, signed } = JSON.parse(plain);
+      if (typeof name === 'string' && name.length <= 255 && /\.(csv|xlsx)$/i.test(name)) return { name, bytes: read(data), ...(Number.isFinite(when) && { when }), ...(signed && { signed, to }) };
     } catch { /* Said below. */ }
     throw new Error('This locked file does not hold an Excel or CSV report.');
   }
@@ -86,7 +93,7 @@ export async function openReport(text, secrets) {
 
 // A mailbox. Everyone may have its open half, which can only lock. Only the office has the other half, which opens, and that one is kept behind a password.
 // So many churches can send to one mission without a password for each. This uses P-256 key agreement with a new key for every file, HKDF (SHA-256) and AES-256-GCM.
-// It proves who can read a file. It does not prove who sent it.
+// It proves who can read a file. Who sent it is only known when the sender was signed in: see card.mjs.
 export const MAILBOX = 'open-knots-mailbox', SEALED = 'open-knots-sealed';
 const CURVE = { name: 'ECDH', namedCurve: 'P-256' }, SEALED_HEAD = new TextEncoder().encode(SEALED + ' 1');
 const join = (...parts) => { const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } return all; };
@@ -121,17 +128,17 @@ export async function openMailbox(text, password) {
   if (box?.format !== MAILBOX || !box.secret) throw new Error('This is not the key of a mailbox.');
   return { name: box.name, key: box.key, secret: await crypto.subtle.importKey('pkcs8', read(box.secret), CURVE, false, ['deriveBits']) };
 }
-export async function sealReport(name, bytes, box, when) {
+export async function sealReport(name, bytes, box, when, sign) {
   const to = read(box.key), pair = await crypto.subtle.generateKey(CURVE, false, ['deriveBits']), from = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)), iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await sharedKey(pair.privateKey, await crypto.subtle.importKey('raw', to, CURVE, false, []), from, to, 'encrypt');
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: SEALED_HEAD }, key, new TextEncoder().encode(JSON.stringify({ name, when, data: write(new Uint8Array(bytes)) })));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: SEALED_HEAD }, key, new TextEncoder().encode(await packed(name, bytes, when, sign, box.key)));
   return JSON.stringify({ format: SEALED, schemaVersion: 1, from: write(from), iv: write(iv), data: write(new Uint8Array(data)) }) + '\n';
 }
 async function openSealed(text, boxes) {
   let from, iv, data, theirs;
   try { const file = JSON.parse(text); if (file.schemaVersion !== 1) throw 0; [from, iv, data] = [file.from, file.iv, file.data].map(read); theirs = await crypto.subtle.importKey('raw', from, CURVE, false, []); if (iv.length !== 12) throw 0; } catch { throw new Error('This locked file is damaged, or was made by a newer Open Knots.'); }
   for (const box of boxes) try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: SEALED_HEAD }, await sharedKey(box.secret, theirs, from, read(box.key), 'decrypt'), data));
+    return [new TextDecoder('utf-8', { fatal: true }).decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: SEALED_HEAD }, await sharedKey(box.secret, theirs, from, read(box.key), 'decrypt'), data)), box.key];
   } catch { /* Another mailbox may open it. */ }
-  return null;
+  return [null, ''];
 }

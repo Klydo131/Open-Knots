@@ -9,7 +9,7 @@ import { ROADS, ROAD_ROWS, THINGS, drawnRoad, roadFrame } from './road.mjs';
 import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
-import { readKey, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
+import { place as spot, readKey, waiting, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
 import { angles, flat, turnable, SHAPE } from './depth.mjs';
 import { clicks, present as startShow, preview } from './show.mjs';
 import { ask as askOver, newPassword as passwordBoxes, passwordBox, showBox } from './ask.mjs';
@@ -85,6 +85,7 @@ async function keepLocal() {
   } catch { localSaved = 'This browser could not save your work. Use Save project now.'; }
   announce();
 }
+waiting.add(async () => { if (unsaved) await keepLocal(); });
 // Only the tab that owns the saved copy may change what it is connected to.
 const storeLinks = async () => { if (owner) await writeKey('links', links).catch(() => {}); };
 const storeOut = async (kind, target) => owner && writeKey(kind, target ? { handle: target.handle, seen: target.seen, ...(target.lock && { lock: target.lock }) } : null);
@@ -161,7 +162,7 @@ let opened = false;
 export const restoreBuilder = () => restore().finally(() => { opened = true; });
 async function restore() {
   if (!globalThis.indexedDB || !navigator.locks) { localSaved = 'This browser cannot save automatically. Use Save project.'; return; }
-  await new Promise(done => navigator.locks.request('open-knots-builder', { ifAvailable: true }, lock => {
+  await new Promise(done => navigator.locks.request('open-knots-' + spot('builder'), { ifAvailable: true }, lock => {
     owner = Boolean(lock);
     done();
     return lock && new Promise(() => {});

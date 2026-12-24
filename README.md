@@ -77,7 +77,7 @@ Sample words that you did not replace look faint while you edit. They are left o
 
 ### Saving
 
-**Work with Excel, Google Sheets, PowerPoint and Power BI.** Open Knots connects through files, so it needs no sign-in and sends nothing itself.
+**Work with Excel, Google Sheets, PowerPoint and Power BI.** Open Knots connects through files, so it needs no Google or Microsoft account and sends nothing itself.
 
 | You want to | Do this | Needs |
 | --- | --- | --- |
@@ -180,6 +180,18 @@ The rules behind the figures:
 
 The board only reads the folder. It remembers which folder it was, not the figures. **Library & history, Download for the Union board** turns approved quarters into a file for the folder.
 
+## Accounts
+
+An account is optional and stays on the device. There is no server, so there is nothing to pay and nobody else who knows your password. Press the person at the top of any page.
+
+- **It protects your work here.** Figures, slides, pictures and notes are encrypted (AES-256-GCM) with a key that only your password or your recovery words open. Two people can share one computer without seeing each other's work. The app signs you out after 30 minutes without a touch, but never during a presentation.
+- **It signs your reports.** A report that you lock carries your signature inside. The office that opens it sees which office signed it, on **Union board** under **What was read** or in the list of **Territory**.
+- **An office can confirm it.** A church sends its request file to the mission. The mission calls, types the four words that it hears, chooses a last day and sends a confirmation back. The union can confirm the mission in the same way, and then sees that the churches of that mission are confirmed too.
+- **It names an office and a kind of work,** such as "Church clerk, Hope Church". It never asks for a person's name, an email or a phone number.
+- **It can move.** **Download my account file** makes one encrypted file for a USB stick or your own cloud folder. Open it on the other device. The two devices do not follow each other by themselves.
+
+What it does not do: it cannot stop a harmful program, or somebody who uses the device while you are signed in. The office and kind of work show on the sign-in page. Names of connected files and folders are not encrypted, and the app cannot take them back: an unlocked copy in a connected folder can still be read there. If both the password and the recovery words are lost, the work is lost. An office that stops trusting an account does so on its own device only and must tell the others.
+
 ## Feedback
 
 Press **Tell us** at the top of any page when something is hard, wrong or good. Choose how easy it was and write a few words. The form shows the whole note before you keep it.
@@ -206,7 +218,7 @@ The server cannot attest to the accuracy or approval of client-supplied snapshot
 
 ## Rebuilding the offline edition and checking it
 
-The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file and the web edition in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
+The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file and the web edition in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`, `python3 tools/account_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
 
 ## Reporting workflow
 
@@ -258,7 +270,7 @@ Design references: [Chart comparisons](https://analysisfunction.civilservice.gov
 
 Each chart uses a descriptive headline calculated from its displayed values. Missing months and withheld breakdowns disable trend statements. The quarterly title appears in the footer. Read chart as a table shows the same disclosure limits in plain HTML. Present and Export 4K PNG work as before. Print / Save PDF opens the browser print dialog for the selected slides only. Use landscape, no headers or margins, and Save as PDF if supported. Printed charts are raster images. Use the in-app table for accessible text.
 
-The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. The app is a local prototype with no account boundaries.
+The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. Accounts separate the work that is kept on one device. They do not decide who may approve what.
 
 ## Contributing
 

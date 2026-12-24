@@ -9,6 +9,8 @@ import { calm, svg, makeWorld, shownValue } from './world.mjs';
 import { keepPlace, takeTables } from './builder.mjs';
 import { keyAction, stepIndex } from './story.mjs';
 import { LOCKED_REPORT, SAMPLE_PASSWORD, lockReport, lockedName, openReport } from './lock.mjs';
+import { confirmed } from './account.mjs';
+import { STANDING, checkReport, nameOf, sameOffice, session, standing } from './card.mjs';
 import { mailboxTool, openedMailboxes, tryMailbox } from './mailbox.mjs';
 import { ask, handOver, lockChoice, passwordBox, showBox } from './ask.mjs';
 import { grown } from './days.mjs';
@@ -34,7 +36,8 @@ async function readSource(file) {
     if (file.size > MAX_FILE * 2) throw new Error('This locked file is too large.');
     const inside = await openReport(await file.text(), [...passwords, ...openedMailboxes()]);
     if (!inside) throw Object.assign(new Error('This report is locked. Type its password on the board.'), { locked: file });
-    return Object.assign(await readSource(new File([inside.bytes], inside.name)), { when: Math.min(file.lastModified, inside.when ?? file.lastModified) });
+    const signed = inside.signed && await checkReport(inside.signed, { name: inside.name, when: inside.when, to: inside.to, data: inside.bytes });
+    return Object.assign(await readSource(new File([inside.bytes], inside.name)), { signed, when: Math.min(file.lastModified, inside.when ?? file.lastModified) });
   }
   if (file.size > MAX_FILE) throw new Error('This file is larger than 20 MB.');
   if (/\.xlsx$/i.test(file.name)) {
@@ -55,6 +58,14 @@ async function* walk(folder, path = '', depth = 0) {
     if (/^[.~]/.test(name)) continue;
     if (handle.kind === 'directory') { if (depth < 3) yield* walk(handle, path + name + '/', depth + 1); } else if ((/\.(csv|xlsx|gsheet|xls|xlsm|ods)$/i.test(name) || LOCKED_REPORT.test(name))) yield { path: path + name, handle };
   }
+}
+// Who signed a report, and what that says to the office that reads it. A report that names other organizations than its signer is worth a question.
+let people = [];
+function signerOf({ file, orgs }) {
+  const signed = [...files].find(([name]) => file === name || file.startsWith(name + ', '))?.[1].tables.signed;
+  if (!signed) return 'Not signed';
+  const [who] = signed.chain, names = [...orgs].flatMap(id => { const org = history.orgs.get(id); return org ? [org.name, history.orgs.get(org.parent)?.name ?? ''] : []; });
+  return nameOf(who) + '. ' + STANDING[standing(signed, session.me, people)] + '.' + (names.some(name => sameOffice(name, who.org)) ? '' : ' The report is about another office.');
 }
 async function take(path, file) {
   const sig = file.size + '|' + file.lastModified, old = files.get(path), mine = source;
@@ -320,6 +331,7 @@ export function board(ui) {
   const attempt = task => async () => { status(''); try { await task(); } catch (error) { if (error.name !== 'AbortError') status(error.message, true); } };
   const button = (title, task, primary) => action(title, attempt(task), primary);
   const top = (...actions) => element('div', 'page-title', element('div', '', element('h1', '', 'Union board'), text('The history of a union in one place, and a live screen to show it.')), toolbar(...actions));
+  confirmed().then(found => { if (JSON.stringify(found) !== JSON.stringify(people)) { people = found; refresh(); } });
   if (!started) {
     started = true;
     readKey('board').then(async kept => {
@@ -574,8 +586,8 @@ export function board(ui) {
   }
   function readings() {
     const all = (history?.read ?? []).filter(x => x.rows), order = (a, b) => span(a)[0] - span(b)[0];
-    return all.length ? [element('details', 'tool', element('summary', '', 'What was read (' + all.length + ')'), text('Check this after a first report. A figure that is not listed here was not read, and “Needs attention” says why.'),
-      table(['File', 'Rows', 'Organizations', 'Time', 'Figures'], all.slice(0, 200).map(x => { const [from, to] = [x.periods.reduce((a, b) => order(a, b) <= 0 ? a : b), x.periods.reduce((a, b) => order(a, b) >= 0 ? a : b)]; return [x.file, say(x.rows), say(x.orgs.size), from === to ? periodName(from) : periodName(from) + ' to ' + periodName(to), x.figures.join(', ') || 'None']; }), true))] : [];
+    return all.length ? [element('details', 'tool', element('summary', '', 'What was read (' + all.length + ')' + ([...files.values()].some(x => x.tables.signed) ? ', and who signed it' : '')), text('Check this after a first report. A figure that is not listed here was not read, and “Needs attention” says why.'),
+      table(['File', 'Signed by', 'Rows', 'Organizations', 'Time', 'Figures'], all.slice(0, 200).map(x => { const [from, to] = [x.periods.reduce((a, b) => order(a, b) <= 0 ? a : b), x.periods.reduce((a, b) => order(a, b) >= 0 ? a : b)]; return [x.file, signerOf(x), say(x.rows), say(x.orgs.size), from === to ? periodName(from) : periodName(from) + ' to ' + periodName(to), x.figures.join(', ') || 'None']; }), true))] : [];
   }
   function howTo() {
     return element('details', 'tool board-standard', element('summary', '', 'How to fill in a file'), element('ul', '', ...RULES.map(rule => element('li', '', rule))),

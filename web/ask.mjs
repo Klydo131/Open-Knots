@@ -1,5 +1,6 @@
 // A small form over the page, and the two boxes for a new password. Used wherever a file is locked.
 import { MIN_PASSWORD, keyFor, lockReport, lockedName, madePassword, mailboxWords, readMailbox, sealReport, tooEasy } from './lock.mjs';
+import { nameOf, session, signReport } from './card.mjs';
 import { keepMailbox, savedMailbox } from './mailbox.mjs';
 import { toCsv } from './table.mjs';
 
@@ -38,18 +39,19 @@ export function ask({ element, action, toolbar }, title, label, submit, ...conte
 }
 
 // "password" checks the two boxes against each other. "key" also makes the key, so saving later does not ask again.
-export function newPassword({ element, text }) {
+export function newPassword({ element, text }, lost = 'If you forget the password, the file cannot be opened by anyone.') {
   const [first, again] = [0, 1].map(() => passwordBox(element, 'new-password')), field = (label, control) => element('label', 'field', label, control);
   const seen = showBox(element, first, again), make = element('button', 'action', 'Make one for me');
   make.type = 'button';
   make.onclick = () => { first.value = again.value = madePassword(); seen.firstChild.checked = true; seen.firstChild.onchange(); first.focus(); first.select(); };
   const boxes = element('div', 'locks', element('div', 'pair', field('Password', first), field('The same password again', again)), element('div', 'toolbar', make, seen),
-    text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. If you forget the password, the file cannot be opened by anyone.', 'hint'));
+    text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. ' + lost, 'hint'));
   const password = () => { if (first.value !== again.value) throw new Error('The two passwords are not the same.'); if (tooEasy(first.value)) throw new Error(tooEasy(first.value)); return first.value; };
   const clear = () => { first.value = again.value = ''; seen.firstChild.checked = false; seen.firstChild.onchange(); };
   return { boxes, password, clear, key: async () => keyFor(password()) };
 }
 
+const signer = () => session.me && (report => signReport(session.me, report));
 // How a file is locked: for a mailbox that this device knows, with a password, or not at all.
 export async function lockChoice({ element, action, text, select, toolbar }) {
   const secret = newPassword({ element, text }), line = element('div', 'lock-way'), note = text('', 'hint'), sealing = element('div', 'locks'), picker = Object.assign(element('input'), { type: 'file', accept: '.json', hidden: true });
@@ -57,7 +59,7 @@ export async function lockChoice({ element, action, text, select, toolbar }) {
   let box = await savedMailbox('sendto'), way = box ? 'mailbox' : 'password';
   const show = async () => {
     line.replaceChildren(select('How to lock it', [['mailbox', box ? 'For the mailbox of ' + box.name : 'For the mailbox of an office'], ['password', 'With a password'], ['open', 'Do not lock it']], way, value => { way = value; show(); }));
-    secret.boxes.hidden = way !== 'password'; sealing.hidden = way !== 'mailbox';
+    signs.hidden = way === 'open'; secret.boxes.hidden = way !== 'password'; sealing.hidden = way !== 'mailbox';
     note.textContent = box ? 'Only the owner of this mailbox, named “' + box.name + '”, can open it. No password is needed.' + (box.checked ? ' You checked its four words.' : '') : 'Ask your mission or union for its mailbox file, then choose it here.';
     proof.hidden = !box || Boolean(box.checked);
   };
@@ -73,14 +75,15 @@ export async function lockChoice({ element, action, text, select, toolbar }) {
     try { const file = picker.files[0]; if (!file) return; if (file.size > 5000) throw new Error('This is not a mailbox from Open Knots.'); const next = await readMailbox(await file.text()); box = next.key === box?.key && next.name === box.name ? box : next; heard.value = ''; await keepMailbox('sendto', box); wrong.hidden = true; await show(); }
     catch (error) { wrong.textContent = error.message; wrong.hidden = false; } finally { picker.value = ''; }
   };
+  const signs = text(session.me ? 'It is signed as ' + nameOf(session.me) + '.' : 'It is not signed. Make or open an account to sign your reports.', 'hint');
   sealing.append(note, proof, wrong, toolbar(pick), picker);
   await show();
-  return { boxes: element('div', 'locks', line, sealing, secret.boxes), told: () => way === 'mailbox' ? 'Locked file downloaded. Only ' + box.name + ' can open it.' + (box.checked ? '' : ' You have not checked the four words of this mailbox yet.') : 'Locked file downloaded. Tell its password another way, such as by phone.',
+  return { boxes: element('div', 'locks', line, sealing, secret.boxes, signs), told: () => way === 'mailbox' ? 'Locked file downloaded. Only ' + box.name + ' can open it.' + (box.checked ? '' : ' You have not checked the four words of this mailbox yet.') : 'Locked file downloaded. Tell its password another way, such as by phone.',
     async seal(name, bytes, when) {
       if (way === 'open') return null;
-      if (way === 'password') return lockReport(name, bytes, secret.password(), when);
+      if (way === 'password') return lockReport(name, bytes, secret.password(), when, signer());
       if (!box) throw new Error('Choose a mailbox file first, or lock it with a password.');
-      return sealReport(name, bytes, box, when);
+      return sealReport(name, bytes, box, when, signer());
     } };
 }
 

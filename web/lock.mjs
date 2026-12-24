@@ -84,6 +84,8 @@ const packed = async (name, bytes, when, sign, to) => {
 };
 export const lockReport = async (name, bytes, password, when, sign) => lock(await packed(name, bytes, when, sign, ''), password);
 // Tries the passwords in turn, or the opened mailboxes. Null means that none of them opens it.
+// A moment that a calendar can show. The number comes from a file, so it may be anything.
+export const isTime = when => Number.isInteger(when) && when >= 0 && when <= 8.64e15;
 export async function openReport(text, secrets) {
   const sealed = text.slice(0, 200).includes(SEALED), parts = sealed ? null : lockedParts(text);
   if (!parts && !sealed) throw new Error('This is not a locked report from Open Knots.');
@@ -92,7 +94,7 @@ export async function openReport(text, secrets) {
     if (plain === null) continue;
     try {
       const { name, when, data, signed } = JSON.parse(plain);
-      if (typeof name === 'string' && name.length <= 255 && /\.(csv|xlsx)$/i.test(name)) return { name, bytes: read(data), ...(Number.isFinite(when) && { when }), ...(signed && { signed, to }) };
+      if (typeof name === 'string' && name.length <= 255 && /\.(csv|xlsx)$/i.test(name)) return { name, bytes: read(data), ...(isTime(when) && { when }), ...(signed && { signed, to }) };
     } catch { /* Said below. */ }
     throw new Error('This locked file does not hold an Excel or CSV report.');
   }

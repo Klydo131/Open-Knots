@@ -133,6 +133,12 @@ def run(url, out):
     go(church, 'account'); press(church, 'Try it'); church.get_by_label('The four words of your recovery paper').fill(last); press(church, 'Try'); church.get_by_text('Your recovery paper works').wait_for()
     press(church, 'Check my protection'); church.get_by_text('Good: your work is locked on this device').wait_for(); church.get_by_text('Good: this page loaded nothing from another address').wait_for(); church.get_by_text('Good: your recovery paper works').wait_for()
 
+    # A second tab replaces the work. The first one lets go of its newer copy instead of writing it back.
+    title(church).fill('STALEWORD'); church.wait_for_timeout(900); tab = church.context.new_page(); tab.set_default_timeout(8000); tab.on('pageerror', lambda e: errors.append(str(e))); tab.goto(url); gate(tab)
+    tab.set_input_files('input[aria-label="Account file"]', old); tab.get_by_label('Password or recovery words of this account').fill(newest); tab.get_by_label('Replace what this account').check(); title(church).fill('STALER'); press(tab, 'Bring it here')
+    tab.locator('dialog.ask').wait_for(state='detached'); gate(church); tab.close(); sign_in(church, last); assert title(church).input_value() == 'JOYWORD'; church.wait_for_timeout(700)
+    assert not [x for x in church.evaluate(KEPT) if 'STALE' in x or 'JOYWORD' in x]
+
     # Another device: the account file and the recovery words bring everything.
     second = device()
     go(second, 'account')
@@ -164,12 +170,14 @@ def run(url, out):
     assert 'signed as Church clerk, Hope Church' in form.inner_text()
     report = save(second, lambda: press(second, 'Download locked report'))
     go(mission, 'board')
-    mission.locator('input[type=file][multiple]').first.set_input_files(report)
+    # A file that only borrows the name of a signed report is not signed.
+    borrowed = out / (report.name + ', June.csv'); borrowed.write_text('Organization,Period,Membership\nNorth Church,2025-Q1,90\n')
+    mission.locator('input[type=file][multiple]').first.set_input_files([report, borrowed])
     mission.locator('#page input[type=password]').first.fill(REPORT); mission.keyboard.press('Enter')
-    mission.get_by_text('What was read (1)').click()
-    mission.get_by_text('Church clerk, Hope Church. Confirmed.').wait_for()
+    mission.get_by_text('What was read (2)').click()
+    mission.get_by_text('Church clerk, Hope Church. Confirmed.', exact=True).wait_for(); assert mission.get_by_text('Not signed', exact=True).count() == 1
     go(mission, 'account'); press(mission, 'Stop trusting'); mission.get_by_text('Stopped on').wait_for()
-    go(mission, 'board'); mission.get_by_text('What was read (1)').click()
+    go(mission, 'board'); mission.get_by_text('What was read (2)').click()
     mission.get_by_text('You stopped this account.').wait_for()
 
     # Thirty minutes without a touch signs out, but never during the live screen.

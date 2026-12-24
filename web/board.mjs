@@ -61,10 +61,10 @@ async function* walk(folder, path = '', depth = 0) {
 }
 // Who signed a report, and what that says to the office that reads it. A report that names other organizations than its signer is worth a question.
 let people = [];
-function signerOf({ file, orgs }) {
-  const signed = [...files].find(([name]) => file === name || file.startsWith(name + ', '))?.[1].tables.signed;
+function signerOf({ path, orgs }) {
+  const signed = files.get(path)?.tables.signed;
   if (!signed) return 'Not signed';
-  const [who] = signed.chain, names = [...orgs].flatMap(id => { const org = history.orgs.get(id); return org ? [org.name, history.orgs.get(org.parent)?.name ?? ''] : []; });
+  const [who] = signed.chain, names = [...orgs].flatMap(id => { const up = []; for (let n = 0; history.orgs.has(id) && n < 9; n++, id = parentOf(history, id)) up.push(history.orgs.get(id).name); return up; });
   return nameOf(who) + '. ' + STANDING[standing(signed, session.me, people)] + '.' + (names.some(name => sameOffice(name, who.org)) ? '' : ' The report is about another office.');
 }
 async function take(path, file) {
@@ -177,7 +177,7 @@ function keepLooking() {
   clearTimeout(timer);
   timer = setTimeout(async () => { if (onPage() || screen) await look(); if (onPage() || screen) keepLooking(); }, EVERY);
 }
-const remember = () => writeKey('board', source?.kind === 'folder' ? { handle: source.handle, name: source.name, org: at.org, shown: at.shown, own } : null).catch(() => {});
+const remember = () => writeKey('board', source?.kind === 'folder' ? { handle: source.handle, name: source.name } : null).then(() => writeKey('boardview', source?.kind === 'folder' ? { org: at.org, shown: at.shown, own } : null)).catch(() => {});
 function begin(next) { typing = ''; stale = false; files.clear(); history = null; news = []; fresh = new Set(); at = { org: '', measure: '', step: '', period: '', shown: [] }; own = []; source = next; }
 
 function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
@@ -336,8 +336,10 @@ export function board(ui) {
     started = true;
     readKey('board').then(async kept => {
       if (!kept?.handle || source) return;
+      const seen = await readKey('boardview').catch(() => null) ?? kept;
+      if (source) return;
       begin({ kind: 'folder', name: kept.name, handle: kept.handle, state: 'paused' });
-      at.org = kept.org ?? ''; at.shown = kept.shown ?? []; own = kept.own ?? [];
+      at.org = seen.org ?? ''; at.shown = seen.shown ?? []; own = seen.own ?? [];
       if (await kept.handle.queryPermission({ mode: 'read' }) === 'granted') await look();
       refresh();
     }).catch(() => {});

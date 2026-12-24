@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY_TEMPLATE, TEMPLATE, buildHistory, periods, stepsIn, tileMeasures, valueOf } from '../web/history.mjs';
+import { DAY_TEMPLATE, TEMPLATE, buildHistory, parentOf, periods, stepsIn, tidy, tileMeasures, valueOf } from '../web/history.mjs';
 
 test('the board opens with what leaders ask for first, and the open figure is always among them', () => {
   const all = ['transfer_in', 'baptism', 'death', 'dropped', 'missing', 'membership', 'churches'];
@@ -37,4 +37,16 @@ test('one row for each figure becomes one row for each organization, and a figur
 });
 test('both templates are read without a question', () => {
   for (const t of [TEMPLATE, DAY_TEMPLATE]) { const h = buildHistory([{ name: 'a', when: 1, tables: [t] }]); assert.deepEqual(h.issues, []); assert.equal(h.ask.length, 0); assert.ok(h.facts); }
+});
+test('a report knows its own file and the organizations that it names, also by code', () => {
+  const h = buildHistory([{ name: 'a, b.csv', when: 1, tables: [{ name: 'S', columns: ['Period', 'Organization', 'Code', 'Parent', 'Members'], rows: [['2026 Q1', 'Hope', 'H-1', 'East', 9]] }] }]);
+  assert.equal(h.read[0].path, 'a, b.csv'); assert.deepEqual([...h.read[0].orgs], ['h_1']); assert.equal(parentOf(h, 'h_1'), 'east');
+});
+test('a long report with too many measures is refused at once, and repeated figures stay in order', () => {
+  const columns = ['Period', 'Organization', 'Measure', 'Value'], start = performance.now();
+  const h = from(columns, ...Array.from({ length: 100_000 }, (_, i) => ['2026 Q1', 'Hope', 'm' + i, 1]));
+  assert.match(h.issues[0].text, /up to 200 columns/);
+  const twice = tidy({ columns, rows: [['2026 Q1', 'Hope', 'Members', 1], ['2026 Q1', 'Hope', 'Baptisms', 5], ['2026 Q1', 'Hope', 'members', 2], ...Array.from({ length: 50_000 }, () => ['2026 Q1', 'Hope', 'Members', 3])] });
+  assert.deepEqual(twice.rows.slice(0, 3).map(row => row.slice(2)), [[1, 5], [2, null], [3, null]]); assert.equal(twice.rows.length, 50_002);
+  assert.ok(performance.now() - start < 5000);
 });

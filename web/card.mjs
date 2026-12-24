@@ -1,7 +1,7 @@
 // Who an account is, and how one office confirms another. Everything here runs on this device; there is no server that knows the accounts.
 // An account signs with ECDSA (P-256, SHA-256). Its two keys, one for signing and one for what is kept on the device, are locked with its password.
 import { paperWords } from './recover.mjs';
-import { fromText, lock, lockedParts, mailboxName, toText, unlock } from './lock.mjs';
+import { fromText, isTime, lock, lockedParts, mailboxName, toText, unlock } from './lock.mjs';
 
 export const LEVELS = { church: 'Church', mission: 'Mission or conference', union: 'Union' }, ORDER = Object.keys(LEVELS);
 // A kind of work, never the name of a person.
@@ -115,6 +115,7 @@ const digest = async data => toText(new Uint8Array(await crypto.subtle.digest('S
 // "to" is the mailbox that the report is for, so nobody can hand it on to another office as if it was sent there.
 export const signReport = async (me, { name, when, to, data }) => ({ card: me.card ?? plain(me), sig: await sign(me.sign, 'open-knots-signed', [name, when, to, await digest(data)]) });
 export async function checkReport(signed, { name, when, to, data }) {
+  if (!isTime(when)) throw new Error('This signed report has no real date. Ask for it again.');
   const chain = await chainOf(signed.card);
   if (!await right(chain[0].key, signed.sig, 'open-knots-signed', [name, when, to, await digest(data)])) throw new Error('The signature does not fit this report, so it was changed after it was signed. Ask for it again.');
   return { chain, when };

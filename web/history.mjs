@@ -149,14 +149,17 @@ export function tidy(t) {
   }
   const heads = columns.map(key), name = heads.findIndex(head => NAMED.includes(head)), value = heads.findIndex(head => VALUED.includes(head));
   if (name >= 0 && value >= 0 && !heads.includes('kind')) {
-    const rest = columns.map((_, i) => i).filter(i => i !== name && i !== value), measures = [], made = new Map();
+    const rest = columns.map((_, i) => i).filter(i => i !== name && i !== value), measures = [], known = new Map(), made = new Map();
     rows.forEach((row, n) => {
       const measure = String(row[name] ?? '').trim(), same = JSON.stringify(rest.map(i => row[i] ?? null));
-      if (!measure) return;
-      if (!measures.some(m => key(m) === key(measure))) measures.push(measure);
-      const at = measures.findIndex(m => key(m) === key(measure)), all = made.get(same) ?? made.set(same, []).get(same);
+      // More than a report can hold is refused later, so nothing more is put together here.
+      if (!measure || measures.length > 200) return;
+      const id = key(measure);
+      if (!known.has(id)) { known.set(id, measures.length); measures.push(measure); }
+      const at = known.get(id), all = made.get(same) ?? made.set(same, Object.assign([], { next: [] })).get(same), turn = all.next[at] ?? 0;
+      all.next[at] = turn + 1;
       // A figure given twice stays two rows, so the board can say that one replaced the other.
-      let line = all.find(x => !(at in x.cells));
+      let line = all[turn];
       if (!line) all.push(line = { at: lines[n], cells: {}, head: rest.map(i => row[i] ?? null) });
       line.cells[at] = row[value] ?? null;
     });
@@ -208,7 +211,7 @@ export function buildHistory(files) {
     if (rest.length) issue(where, 'Not read: ' + rest.join(', ') + '. ' + (rest.length === 1 ? 'This column does' : 'These columns do') + ' not hold figures only.');
     // Spreadsheets write a month as its first or last day. Any other date in the column means that these are days.
     const days = at.period !== undefined && t.rows.some(row => { const day = String(row[at.period] ?? '').trim(), n = dayOf(day) / DAY; return !Number.isNaN(n) && !day.endsWith('-01') && !dateAt(n + 1).endsWith('-01'); });
-    const line = n => t.lines?.[n] ?? n + 2, seen = { file: where, rows: 0, orgs: new Set(), periods: [], figures: columns.map(([m]) => h.measures[m].label) };
+    const line = n => t.lines?.[n] ?? n + 2, seen = { file: where, path: file.name, rows: 0, orgs: new Set(), periods: [], figures: columns.map(([m]) => h.measures[m].label) };
     h.read.push(seen);
     t.rows.forEach((row, n) => {
       const cell = name => at[name] === undefined ? null : row[at[name]] ?? null, name = String(cell('organization') ?? '').trim(), // A dash in an empty cell is not a code or a parent.
@@ -219,8 +222,8 @@ export function buildHistory(files) {
       if (code) codes.set(key(name), key(code));
       const day = String(cell('reported') ?? ''), date = dayOf(day), when = date || file.when;
       if (day && !date) issue(where, 'Row ' + (n + 2) + ': “' + day + '” is not used as a report date. Write it as 2026-10-06.');
-      seen.rows++; seen.orgs.add(key(name)); seen.periods.push(period);
-      read.push({ period, name, code, level: cell('level'), parent: filled('parent'), draft: /draft|pending/i.test(cell('status') ?? ''), closed: /\b(closed|merged|ended)\b/i.test(cell('status') ?? ''),
+      seen.rows++; seen.periods.push(period);
+      read.push({ seen, period, name, code, level: cell('level'), parent: filled('parent'), draft: /draft|pending/i.test(cell('status') ?? ''), closed: /\b(closed|merged|ended)\b/i.test(cell('status') ?? ''),
         when: when || 0, file: where, line: line(n), figures: columns.map(([m, i]) => [m, row[i] ?? null]) });
     });
   }
@@ -230,6 +233,7 @@ export function buildHistory(files) {
   const homes = new Map();
   for (const row of read) {
     const at = span(row.period)[0], till = end(row.period), o = org(row.code ? key(row.code) : idOf(row.name), row.name);
+    row.seen.orgs.add(o.id);
     if (till >= o.to) { o.name = row.name; if (row.level) o.level = String(row.level); }
     o.from = Math.min(o.from, at); o.to = Math.max(o.to, till); o.until = Math.max(o.until, till);
     h.first = Math.min(h.first, at); h.last = Math.max(h.last, till);

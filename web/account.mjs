@@ -4,7 +4,7 @@ import { ACCOUNT, LEVELS, MAX_CARD, ORDER, ROLES, askForCard, giveCard, makeAcco
 import { madePassword, lock, mailboxWords, toText } from './lock.mjs';
 import { addTouch, joinCards, makeCards, openTouch, paperWords, touchWorks } from './recover.mjs';
 import { madeWith } from './comfort.mjs';
-import { accounts, bringWork, emptyAccount, holdsWork, keepAccounts, moveIn, readKey, sealedWork, settle, useVault, writeKey, outsideView } from './store.mjs';
+import { abandon, accounts, bringWork, emptyAccount, holdsWork, keepAccounts, moveIn, readKey, sealedWork, settle, useVault, writeKey, outsideView } from './store.mjs';
 
 const REST = 30 * 60_000, MAX_FILE = 400_000_000, others = globalThis.BroadcastChannel ? new BroadcastChannel('open-knots-account') : null;
 const wordsOf = who => mailboxWords({ name: nameOf(who), key: who.key }), sayDate = day => new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, { dateStyle: 'medium' });
@@ -77,17 +77,48 @@ function forgot(ui, record, done) {
 }
 
 // Signing out closes the page and opens it again, so nothing of the last person stays in memory.
-export async function signOut(tell = true) { await settle(); if (tell) others?.postMessage('out'); location.reload(); }
-function begin(me) {
+const LOST = 'Your last changes could not be kept on this device.';
+// Nobody may be there to answer when the page signs out by itself, so then unsaved work keeps it open and it says why.
+export async function signOut(tell = true, there = true, say = () => {}) {
+  if (!await settle()) {
+    if (!there) return say(LOST + ' You are still signed in, so that they are not lost. Download a file, then sign out.');
+    if (!confirm(LOST + ' Sign out and lose them?')) return;
+    abandon();
+  }
+  if (tell) others?.postMessage('out');
+  location.reload();
+}
+// Every page holds a shared lock for the account that it shows, or for the work kept without one.
+const OPEN = 'open-knots-in-';
+let leave = () => {}, shown = null;
+function stay(id) {
+  shown = id;
+  navigator.locks?.request(OPEN + id, { mode: 'shared' }, () => new Promise(done => { leave = done; }));
+}
+// Replaces, moves or removes work only when no other page can still write its older copy over it. Those pages let go of it and open again.
+async function alone(id, task) {
+  const mine = shown === id, late = new AbortController();
+  if (mine) await settle();
+  if (!navigator.locks) return task();
+  if (mine) leave();
+  others?.postMessage('drop ' + id);
+  const timer = setTimeout(() => late.abort(), 5000);
+  try { return await navigator.locks.request(OPEN + id, { signal: late.signal }, () => { clearTimeout(timer); return task(); }); }
+  catch (error) { throw late.signal.aborted ? new Error('This work is open in another tab or window. Close it there, then try again. Nothing was changed.') : error; }
+  finally { clearTimeout(timer); if (mine) stay(id); }
+}
+function begin(me, status) {
   session.me = me; useVault(me);
   let last = Date.now();
   for (const kind of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(kind, () => { last = Date.now(); }, { passive: true });
   // A presentation or a live screen can stand for hours without a touch, so it is never interrupted.
-  const rest = () => { if (document.querySelector('dialog[open]:not(.ask)')) last = Date.now(); else if (Date.now() - last > REST) { last = Date.now(); signOut(); } };
+  const rest = () => { if (document.querySelector('dialog[open]:not(.ask)')) last = Date.now(); else if (Date.now() - last > REST) { last = Date.now(); signOut(true, false, status); } };
   setInterval(rest, 20_000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) rest(); });
-  if (others) others.onmessage = event => { if (event.data === 'out') signOut(false); };
+  if (others) others.onmessage = event => { if (event.data === 'out') signOut(false, false, status); else dropped(event); };
 }
+
+const dropped = ({ data }) => { if (data === 'drop ' + shown) { abandon(); location.reload(); } };
 
 // Another device's account. Its password is asked before anything here changes.
 function bring(ui, file, done) {
@@ -99,8 +130,10 @@ function bring(ui, file, done) {
     ask(ui, 'Bring this account here', 'Bring it here', async () => {
       if (old && !agree.firstChild.checked) throw new Error('This account already has work on this device. Tick the box to replace it, or press Cancel.');
       const me = await openAccount(account, password.value), next = meet((await accounts()).find(x => x.id === account.id), account);
-      if (kept.length) await bringWork(me, kept);
+      if (kept.length) await alone(account.id, () => bringWork(me, kept));
       await keepAccounts(all => [...all.filter(x => x.id !== account.id), next]);
+      // What this page still holds is older than what was just brought.
+      if (kept.length && shown === account.id) abandon();
       await done(account);
     }, text(nameOf(account) + '. ' + (kept.length ? 'With the work that was saved on ' + new Date(when).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) + '.' : 'Without any work.') + (here ? ' The newest password, paper and cards of this account stay in use.' : '')), element('label', 'field', 'Password or recovery words of this account', password), showBox(element, password), ...(old ? [agree] : []));
   });
@@ -112,6 +145,8 @@ export async function enter(ui, stage) {
   const shut = [...document.querySelectorAll('.brand, .app-header nav, #account, #feedback')];
   for (const x of shut) x.inert = true;
   try { await gate(ui, stage); } finally { for (const x of shut) x.inert = false; }
+  stay(session.me?.id ?? 'none');
+  if (others && !session.me) others.onmessage = dropped;
   // People find out too late that a paper is lost or was copied wrong, so twice a year the app asks for a try.
   const record = session.me && (await accounts()).find(x => x.id === session.me.id), last = record && (record.paperTried ?? record.paper);
   if (record && (!last || last < today(Date.now() - 182 * 864e5))) ui.status('Can you still find your recovery paper? Open Account and press “Try it”. It takes a minute.');
@@ -127,7 +162,7 @@ async function gate(ui, stage) {
     alert.setAttribute('role', 'alert'); alert.hidden = true;
     const box = picker(element, 'Account file', file => bring(ui, file, async record => { list = await accounts(); chosen = record.id; show(); }), say);
     const show = () => {
-      const password = passwordBox(element, 'current-password'), form = element('form', 'gate-form'), go = element('button', 'action primary', 'Sign in'), of = () => list.find(x => x.id === chosen), enterAs = me => { begin(me); done(); };
+      const password = passwordBox(element, 'current-password'), form = element('form', 'gate-form'), go = element('button', 'action primary', 'Sign in'), of = () => list.find(x => x.id === chosen), enterAs = me => { begin(me, ui.status); done(); };
       const touch = action('Use fingerprint, face or device PIN', async () => { say(''); try { const record = await now(chosen); if (!record.touch) throw new Error('This was turned off. Use your password.'); enterAs(await openWith(record, await openTouch(record.id, record.touch))); } catch (error) { say(error.message); } });
       const lost = element('div', 'gate-ways', touch, action('I forgot my password', () => forgot(ui, of(), enterAs)));
       const fit = () => { touch.hidden = true; const record = of(); if (record.touch) touchWorks().then(yes => { touch.hidden = !yes || of() !== record; }); };
@@ -151,7 +186,7 @@ async function gate(ui, stage) {
           toolbar(action('Remove the chosen account from this device', async () => {
             const record = list.find(x => x.id === chosen);
             if (!confirm('Remove ' + nameOf(record) + ' and all the work it kept on this device? This cannot be undone.')) return;
-            await emptyAccount(record); await keepAccounts(all => all.filter(x => x.id !== record.id));
+            await alone(record.id, () => emptyAccount(record)); await keepAccounts(all => all.filter(x => x.id !== record.id));
             list = await accounts(); if (!list.length) return done(); chosen = list.at(-1).id; show();
           }))), box)));
       fit(); password.focus();
@@ -260,6 +295,7 @@ export function account(ui) {
     const said = (good, title, told) => element('li', good ? 'good' : 'todo', element('strong', '', (good ? 'Good: ' : 'To do: ') + title), text(told, 'hint'));
     safe.replaceChildren(element('ul', 'way-list safety',
       view.count === view.sealed ? said(true, 'your work is locked on this device', view.count ? 'All ' + view.count + ' things that this account keeps are encrypted. This is how one of them begins for somebody without your password: ' + view.piece : 'Nothing is kept in this account yet. What you make will be encrypted.') : said(false, 'some work is not locked', (view.count - view.sealed) + ' of ' + view.count + ' things are not encrypted. Please send feedback about this.'),
+      ...(view.open.length ? [said(true, 'only names of connected files can be read', 'The browser needs the link to a connected file or folder, so others who use this device can read its name: ' + view.open.join(', ') + '. Your files themselves are as open as the place where you keep them.')] : []),
       away.size ? said(false, 'this page loaded something from another address', [...away].join(', ') + '. Open Knots never does this by itself. A browser extension may have done it.') : said(true, 'this page loaded nothing from another address', 'Everything on this page came from the app. A browser extension can still read what you see, so use only extensions that you trust.'),
       record.paperTried ? said(true, 'your recovery paper works', 'You tried it on ' + sayDate(record.paperTried) + '.') : said(false, 'try your recovery paper', 'You have not tried it yet, so a wrong letter on it would not be noticed.'),
       ways > 1 ? said(true, 'you have ' + ways + ' ways back in', 'One lost paper is not the end.') : said(false, 'make a second way back in', 'With the paper alone, one fire or one lost bag can close your account for good.'),
@@ -272,7 +308,7 @@ export function account(ui) {
           ask(ui, 'Change password', 'Change it', async () => { const password = secret.password(); await change({ locked: await lock(await proof.text(), password), changed: Date.now() }); status('Password changed. Older account files still open with the old password, so delete them and download a new one.'); }, ...proof.boxes, secret.boxes);
         }), removeNow = button('Remove from this device', async () => {
           if (!confirm('Remove this account and all the work it kept on this device? Without an account file it cannot be brought back.')) return;
-          await settle(); await emptyAccount(me); await keepAccounts(all => all.filter(x => x.id !== me.id)); useVault(null); others?.postMessage('out'); location.reload();
+          await alone(me.id, () => emptyAccount(me)); await keepAccounts(all => all.filter(x => x.id !== me.id)); abandon(); location.reload();
         });
   const checkNow = button('Check my protection', async () => { await checkSafety(); checkNow.hidden = true; });
   const above = ORDER.indexOf(me.level) > 0 ? 'Churches and offices below you, or workers in your office, send you a request file.' : 'Another worker in your church can send you a request file.';
@@ -286,7 +322,7 @@ export function account(ui) {
       Object.assign(card(element('h2', '', 'Is my work safe?'), safe, toolbar(checkNow)), { id: 'my-safety' }),
       card(element('h2', '', 'Accounts that you confirmed'), text(above), held, toolbar(button('Confirm an account', () => askBox.click())), askBox),
       card(element('h2', '', 'Use it on another device'), text('Download your account file and put it in your own Google Drive, OneDrive or a USB stick. On the other device choose “Bring an account here”. Your cloud service cannot read what is inside.'), withWork,
-        toolbar(button('Download my account file', async () => { await settle(); download('KEEP-' + fileOf(me, '-account.json'), accountFile(await mine(), withWork.firstChild.checked ? await sealedWork(me) : [])); if (withWork.firstChild.checked) await change({ filed: today() }); status('Account file downloaded. Work done after this is not in it.'); }), removeNow), text('The two devices do not follow each other by themselves. Bring the newest file when you change devices.', 'hint'))),
+        toolbar(button('Download my account file', async () => { if (!await settle()) throw new Error(LOST + ' An account file would not have them, so none was made. Try again.'); download('KEEP-' + fileOf(me, '-account.json'), accountFile(await mine(), withWork.firstChild.checked ? await sealedWork(me) : [])); if (withWork.firstChild.checked) await change({ filed: today() }); status('Account file downloaded. Work done after this is not in it.'); }), removeNow), text('The two devices do not follow each other by themselves. Bring the newest file when you change devices.', 'hint'))),
     limits];
 }
 
@@ -301,9 +337,10 @@ function create(ui) {
     Object.assign(record, { paper: today(), changed: Date.now() });
     showPaper(ui, record, spare, 'Finish', async () => {
       await settle(); await keepAccounts(all => [...all.filter(x => x.id !== record.id), record]);
-      if (!move.hidden && move.firstChild.checked) await moveIn(await openAccount(record, spare));
+      if (!move.hidden && move.firstChild.checked) { const me = await openAccount(record, spare); await alone('none', () => moveIn(me)); }
       download('KEEP-' + fileOf(record, '-account.json'), accountFile(record));
       // The download gets a moment to start before the page opens again.
+      if (!move.hidden && move.firstChild.checked) abandon();
       setTimeout(() => signOut(), 700);
       return false;
     }, 'These words open your account if you forget the password. They are shown only once. After this an account file is downloaded. Keep it too, then sign in for the first time.');

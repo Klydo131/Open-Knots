@@ -9,7 +9,7 @@ import { ROADS, ROAD_ROWS, THINGS, drawnRoad, roadFrame } from './road.mjs';
 import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
-import { place as spot, readKey, waiting, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
+import { abandoned, place as spot, readKey, waiting, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
 import { angles, flat, turnable, SHAPE } from './depth.mjs';
 import { clicks, present as startShow, preview } from './show.mjs';
 import { ask as askOver, newPassword as passwordBoxes, passwordBox, showBox } from './ask.mjs';
@@ -67,7 +67,7 @@ const out = {}, MAKE = { cloud: saveProject, xlsx: p => makeWorkbook(finished(p)
 // Files Open Knots reads: one entry per connected table, found by the table's link.
 let links = {};
 const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-addEventListener('beforeunload', event => { if (unsaved) event.preventDefault(); });
+addEventListener('beforeunload', event => { if (unsaved && !abandoned()) event.preventDefault(); });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return lookForChanges();
   if (unsaved) keepLocal();
@@ -85,7 +85,8 @@ async function keepLocal() {
   } catch { localSaved = 'This browser could not save your work. Use Save project now.'; }
   announce();
 }
-waiting.add(async () => { if (unsaved) await keepLocal(); });
+// A change that is made during a save needs another one.
+waiting.add(async () => { for (let n = 0; unsaved && owner && n < 3; n++) await keepLocal(); return !(unsaved && owner); });
 // Only the tab that owns the saved copy may change what it is connected to.
 const storeLinks = async () => { if (owner) await writeKey('links', links).catch(() => {}); };
 const storeOut = async (kind, target) => owner && writeKey(kind, target ? { handle: target.handle, seen: target.seen, ...(target.lock && { lock: target.lock }) } : null);
@@ -187,6 +188,8 @@ async function restore() {
       if (out[kind].state === 'saved') laterFile(kind);
     }
     links = await readKey('links') ?? {};
+    // An earlier version kept the last figures of a connected file here, where they are not encrypted.
+    if (Object.values(links).some(x => x.given)) { for (const link of Object.values(links)) delete link.given; await storeLinks(); }
     for (const link of Object.values(links)) link.state = await link.handle.queryPermission({ mode: 'read' }) === 'granted' ? 'same' : 'ask';
     lookForChanges();
   } catch { localSaved += '. Connected files could not be reached, so connect them again'; }

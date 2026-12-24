@@ -121,6 +121,7 @@ test('a signature travels inside a locked report, for one mailbox only', async (
   const [box, second] = await Promise.all([readMailbox(west.open), readMailbox(north.open)]), [mine, theirs] = await Promise.all([openMailbox(west.key, PASS), openMailbox(north.key, PASS)]);
   const file = await sealReport('hope.csv', bytes, box, undefined, sign), got = await openReport(file, [mine]);
   assert.ok(!file.includes('Hope') && !file.includes(church.me.key));
+  for (const when of [1e300, -1, 1.5, undefined]) await assert.rejects(sent(church.me, { ...report, when }), /no real date/);
   assert.equal((await checkReport(got.signed, { ...got, data: got.bytes })).chain[0].org, 'Hope Church');
   // The mission hands the same signed report on to another office, as if the church had sent it there.
   const passed = await openReport(await sealReport('hope.csv', bytes, second, got.when, async () => got.signed), [theirs]);

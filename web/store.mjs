@@ -8,7 +8,12 @@ const database = () => opening ??= new Promise((resolve, reject) => {
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => { opening = null; reject(request.error); };
 });
+// Set when another tab replaces, moves or removes the work that this page holds, or when somebody chose to leave without it. Nothing is written from here after that.
+let shut = false;
+export const abandon = () => { shut = true; };
+export const abandoned = () => shut;
 async function run(mode, task) {
+  if (shut && mode === 'readwrite') return new Promise(() => {});
   const db = await database();
   return new Promise((resolve, reject) => {
     // "strict" waits for the disk, so a power cut cannot undo a finished save.
@@ -22,9 +27,11 @@ async function run(mode, task) {
 let vault = null;
 export const useVault = next => { vault = next; };
 export const place = (key, v = vault) => v ? 'account/' + v.id + '/' + key : key;
-const FIGURES = /^(church|territory|reports|feedback|project|damaged|mailbox|sendto|people|media\/.+)$/;
+const FIGURES = /^(church|territory|reports|feedback|project|damaged|mailbox|sendto|people|boardview|media\/.+)$/;
 // The place is part of the lock, so one sealed thing cannot be put where another one stood.
 async function seal(key, value, v = vault) {
+  // A link to a file cannot be sealed, so no figures may stand beside it.
+  if (value && key === 'links') value = Object.fromEntries(Object.entries(value).map(([id, { given, ...link }]) => [id, link]));
   if (!v || value === null || value === undefined || !FIGURES.test(key)) return value;
   const iv = crypto.getRandomValues(new Uint8Array(12));
   return { iv, sealed: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(place(key, v)) }, v.vault, new TextEncoder().encode(JSON.stringify(value)))) };
@@ -42,11 +49,16 @@ export async function writeKey(key, value, v = vault) {
 export const accounts = async () => globalThis.indexedDB ? await readKey('accounts', null).catch(() => null) ?? [] : [];
 export const keepAccounts = change => run('readwrite', store => { const asked = store.get('accounts'); asked.onsuccess = () => store.put(change(asked.result ?? []), 'accounts'); });
 const names = async v => (await run('readonly', store => store.getAllKeys())).filter(key => v ? key.startsWith(place('', v)) : key !== 'accounts' && !key.startsWith('account/')).map(key => key.slice(place('', v).length));
-export const holdsWork = async v => (await names(v)).some(key => /^(church|territory|reports|project)$/.test(key));
+export const holdsWork = async v => (await names(v)).some(key => FIGURES.test(key));
 // Moves what was kept without an account. Nothing is taken away before all of it stands in its new place.
 export async function moveIn(v) {
   const keys = await names(null), next = [];
-  for (const key of keys) next.push([key, await seal(key, await readKey(key, null), v)]);
+  for (const key of keys) {
+    let value = await readKey(key, null);
+    // What was open on the board used to stand beside the link to its folder.
+    if (key === 'board' && value?.org !== undefined) { const { org, shown, own, ...link } = value; next.push(['boardview', await seal('boardview', { org, shown, own }, v)]); value = link; }
+    next.push([key, await seal(key, value, v)]);
+  }
   await run('readwrite', store => { for (const [key, value] of next) { store.put(value, place(key, v)); store.delete(key); } });
 }
 export async function emptyAccount(v) {
@@ -61,8 +73,10 @@ export async function sealedWork(v) {
 }
 // What somebody without the password finds when they look into the browser's storage: how many things, whether every one is sealed, and a piece of one.
 export async function outsideView(v) {
-  const keys = await names(v), found = await Promise.all(keys.map(key => run('readonly', store => store.get(place(key, v))))), sealed = found.filter(x => x?.sealed && x.iv && Object.keys(x).length === 2);
-  return { count: found.length, sealed: sealed.length, piece: sealed.length ? Array.from(new Uint8Array(sealed[0].sealed).subarray(0, 24), n => n.toString(16).padStart(2, '0')).join(' ') : '' };
+  const all = await names(v), get = key => run('readonly', store => store.get(place(key, v))), found = await Promise.all(all.filter(key => FIGURES.test(key)).map(get)), sealed = found.filter(x => x?.sealed && x.iv && Object.keys(x).length === 2);
+  // Connected files and folders cannot be sealed, so their names are told.
+  const open = (await Promise.all(all.filter(key => !FIGURES.test(key)).map(get))).flatMap(x => x?.handle ? [x] : Object.values(x ?? {})).map(x => x?.handle?.name).filter(Boolean);
+  return { open: [...new Set(open)], count: found.length, sealed: sealed.length, piece: sealed.length ? Array.from(new Uint8Array(sealed[0].sealed).subarray(0, 24), n => n.toString(16).padStart(2, '0')).join(' ') : '' };
 }
 export async function bringWork(v, kept) {
   // Everything is opened once before anything here is replaced.
@@ -72,7 +86,8 @@ export async function bringWork(v, kept) {
 }
 // Everything that still waits to be saved, before somebody signs out.
 export const waiting = new Set();
-export const settle = async () => { for (const save of waiting) await save(); await last.catch(() => {}); };
+// False when something could not be kept.
+export const settle = async () => { let all = true; if (shut) return all; for (const save of waiting) if (await save() === false) all = false; await last.catch(() => {}); return all; };
 
 // Media is stored apart from the slides, so moving a text box does not rewrite a video.
 const stored = new Set();
@@ -117,7 +132,7 @@ export async function writeFile(target, content, force = false) {
 
 // Keeps one page's figures on this device. One tab owns them, so two tabs cannot overwrite each other. A sample is never handed to it.
 export function keeper(name, title) {
-  let owner = false, mine = false, timer = 0, next = null, busy = 0;
+  let owner = false, mine = false, timer = 0, next = null, busy = 0, running = Promise.resolve();
   // A page from a file shares its storage with every other page from a file.
   const kept = () => vault ? 'Kept on this device, encrypted for your account' : globalThis.location?.protocol === 'file:' ? 'Kept in this browser. Another HTML file opened here could read it, so sign in or use the installed app for real figures.' : 'Kept on this device';
   const k = { note: '', tell: () => {},
@@ -130,24 +145,28 @@ export function keeper(name, title) {
     },
     again: async read => { const text = owner && await readKey(name).catch(() => null); return text ? read(text) : null; },
     later(value) { next = value; if (owner) k.note = 'Keeping…'; k.tell(); timer ||= setTimeout(k.now, 400); },
-    async now() {
+    // One save after another. Whoever waits for this knows that the last change is kept, or that it still stands in "next".
+    now() {
       clearTimeout(timer); timer = 0;
-      if (!owner || !next) return;
-      const make = next; next = null; busy++;
-      try { await writeKey(name, make()); k.note = kept(); } catch { k.note = 'Could not be kept on this device. Download a file.'; }
-      busy--;
-      k.tell();
+      if (!owner || !next) return running;
+      const make = next, write = async () => {
+        try { await writeKey(name, make()); k.note = kept(); } catch { next ??= make; k.note = 'Could not be kept on this device. Download a file.'; }
+        busy--;
+        k.tell();
+      };
+      next = null;
+      return running = busy++ ? running.then(write) : write();
     },
     // Also removes a copy that could not be read. Another tab's figures are not touched, and the person is told.
     async forget() {
-      clearTimeout(timer); timer = 0; next = null;
+      await running; clearTimeout(timer); timer = 0; next = null;
       if (!globalThis.indexedDB || !navigator.locks) return;
       if (!mine) throw new Error(title + ' is open in another tab, so the figures kept on this device are still there. Clear them in that tab.');
       await writeKey(name, null); owner = true; k.note = '';
     },
   };
-  waiting.add(() => k.now());
+  waiting.add(async () => { await k.now(); return !(owner && next); });
   if (globalThis.document) for (const [target, type] of [[document, 'visibilitychange'], [globalThis, 'pagehide']]) target.addEventListener(type, () => { if (next) k.now(); });
-  globalThis.document && addEventListener('beforeunload', event => { if (owner && (next || busy)) { event.preventDefault(); if (next) k.now(); } });
+  globalThis.document && addEventListener('beforeunload', event => { if (!shut && owner && (next || busy)) { event.preventDefault(); if (next) k.now(); } });
   return k;
 }

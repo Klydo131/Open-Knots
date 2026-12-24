@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ACCOUNT, askForCard, checkReport, giveCard, makeAccount, mayConfirm, newLock, openAccount, readAccount, readCard, readRequest, sameOffice, signReport, standing, today } from '../web/card.mjs';
-import { lockReport, makeMailbox, openMailbox, openReport, readMailbox, sealReport } from '../web/lock.mjs';
+import { ACCOUNT, askForCard, checkReport, giveCard, makeAccount, mayConfirm, openAccount, openWith, readAccount, readCard, readRequest, sameOffice, secretsOf, signReport, standing, today } from '../web/card.mjs';
+import { SYLLABLES, isRude, lock, lockReport, makeMailbox, openMailbox, openReport, readMailbox, sealReport } from '../web/lock.mjs';
+import { joinCards, makeCards, paperWords } from '../web/recover.mjs';
 
-const PASS = 'ulan mangga tinapay dagat', SPARE = 'langit bundok ilog bituin', soon = today(Date.now() + 90 * 864e5), far = Date.now() + 200 * 864e5;
+const PASS = 'ulan mangga tinapay dagat', SPARE = 'bakodu simela rotuni genavo', soon = today(Date.now() + 90 * 864e5), far = Date.now() + 200 * 864e5;
 const make = async (role, org, level) => { const record = await makeAccount({ role, org, level }, PASS, SPARE); return { record, me: await openAccount(record, PASS) }; };
 const [church, other, mission, fellow, union] = await Promise.all([make('Church clerk', 'Hope Church', 'church'), make('Treasurer', 'Faith Church', 'church'), make('Secretary', 'West Mission', 'mission'), make('Treasurer', 'west mission ', 'mission'), make('Secretary', 'North Union', 'union')]);
 const confirm = async (by, who, until = soon) => readCard(JSON.stringify(await giveCard(by.me, await readRequest(await askForCard(who.me)), until)), who.me);
@@ -19,10 +20,50 @@ test('an account opens with its password or its recovery words, and says nothing
   await assert.rejects(openAccount({ ...church.record, key: other.record.key }, PASS), /damaged/);
 });
 test('a new password replaces the old one, and the recovery words still work', async () => {
-  const next = await newLock(church.record, SPARE, 'bago at mahabang salita');
+  const next = { ...church.record, locked: await lock((await secretsOf(church.record, SPARE)).text, 'bago at mahabang salita') };
   assert.equal((await openAccount(next, 'bago at mahabang salita')).key, church.me.key);
   assert.equal((await openAccount(next, SPARE)).key, church.me.key);
   await assert.rejects(openAccount(next, PASS), /password is wrong/);
+});
+test('the paper forgives capitals, spaces and signs, but not a wrong letter', async () => {
+  assert.equal((await secretsOf(church.record, ' BAKODU-simela  rotunigenavo. ')).way, 'paper');
+  assert.equal((await secretsOf(church.record, PASS)).way, 'password');
+  for (const bad of ['', 'bakodu simela rotuni', 'bakodu simela rotuni genavx', PASS]) assert.equal(paperWords(bad), '');
+  await assert.rejects(secretsOf(church.record, 'bakodu simela rotuni genava'), /password is wrong/);
+});
+test('any two of three helper cards open the account, and one alone or a wrong one does not', async () => {
+  const { cards, secret } = await makeCards(), record = { ...church.record, helpers: { locked: await lock((await secretsOf(church.record, PASS)).text, secret), made: today() } };
+  assert.equal(new Set(cards).size, 3);
+  for (const [a, b] of [[0, 1], [1, 0], [0, 2], [2, 1]]) assert.equal(await joinCards(cards[a], cards[b]), secret);
+  const found = await secretsOf(record, await joinCards(cards[2].toUpperCase(), cards[0].replaceAll(' ', '-')));
+  assert.equal(found.way, 'helpers');
+  assert.equal((await openWith(record, found.text)).key, church.me.key);
+  await assert.rejects(joinCards(cards[0], cards[0]), /same card twice/);
+  await assert.rejects(joinCards(cards[0], ''), /second card needs/);
+  await assert.rejects(joinCards(cards[0].replace(/^../, 'xx'), cards[1]), /first card: look at word 1/);
+  await assert.rejects(secretsOf(church.record, secret), /do not open this account/);
+  await assert.rejects(secretsOf(record, cards[0]), /password is wrong/);
+  // The account file carries the lock of the cards, never their words.
+  const file = JSON.stringify({ format: ACCOUNT, schemaVersion: 1, when: 5, account: record, kept: [] });
+  assert.ok(!cards.some(card => file.includes(card)) && !file.includes(secret));
+  assert.deepEqual(readAccount(file).account.helpers, record.helpers);
+  assert.throws(() => readAccount(file.replace(record.helpers.made, 'yesterday')), /damaged/);
+});
+test('a slip of one letter on a helper card is noticed, and cards of two sets do not mix', async () => {
+  let missed = 0, tried = 0;
+  const { cards: [first, second] } = await makeCards(), { cards: [, other] } = await makeCards(), parts = first.replaceAll(' ', '').match(/../g);
+  for (let i = 0; i < parts.length; i++) for (const other of SYLLABLES) {
+    if (other === parts[i]) continue;
+    tried++; const slip = parts.with(i, other).join('');
+    await joinCards(slip, second).then(() => { missed++; }, error => assert.match(error.message, /wrong letter|same card|not made together/));
+  }
+  // The check has 11 bits, so about one slip in two thousand can pass. It then opens nothing.
+  assert.ok(missed <= 6, missed + ' of ' + tried);
+  await joinCards(first, other).then(secret => assert.rejects(secretsOf({ ...church.record, helpers: church.record }, secret), /do not open/), error => assert.match(error.message, /not made together/));
+});
+test('every helper card is five words that can be read out, and none repeats', async () => {
+  const seen = new Set(); for (let i = 0; i < 60; i++) { const { cards } = await makeCards(); assert.ok(!cards.some(isRude)); for (const card of cards) { assert.match(card, /^([a-z]{6} ){4}[a-z]{6}$/); seen.add(card); } }
+  assert.equal(seen.size, 180);
 });
 test('an account file is read, and a broken one is refused', async () => {
   const file = { format: ACCOUNT, schemaVersion: 1, when: 5, account: church.record, kept: [{ key: 'church', iv: 'AAAA', sealed: 'AAAA' }] };

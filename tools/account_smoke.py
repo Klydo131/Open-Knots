@@ -43,16 +43,27 @@ def run(url, out):
         form.get_by_label('Password', exact=True).fill(PASSWORD)
         form.get_by_label('The same password again').fill(PASSWORD)
         press(page, 'Next')
-        words = page.locator('.recovery').inner_text()
-        press(page, 'Finish')
-        assert 'Write the words' in page.locator('dialog [role=alert]').inner_text()
-        page.get_by_label('I wrote these words').check()
-        save(page, lambda: press(page, 'Finish'))
+        words = keep_paper(page, lambda: save(page, lambda: press(page, 'Finish')))
         gate(page)
         return words
 
+    def keep_paper(page, finish):
+        words = page.locator('.recovery').inner_text()
+        press(page, 'I have it on paper')
+        assert not page.locator('.recovery').is_visible()
+        box = page.get_by_label(re.compile('Type the .* word from your paper'))
+        nth = ['first', 'second', 'third', 'fourth'].index(page.locator('dialog.ask label', has_text='word from your paper').inner_text().split()[2])
+        box.fill('mali'); box.press('Enter')
+        page.get_by_text('That is not the').wait_for()
+        box.fill(words.split()[nth].upper()); finish()
+        return words
+
+    def new_password(page, secret):
+        page.locator('dialog.ask').get_by_label('Password', exact=True).fill(secret); page.get_by_label('The same password again').fill(secret)
+        press(page, 'Next')
+
     def sign_in(page, password=PASSWORD, right=True):
-        page.get_by_label('Password or recovery words').fill(password)
+        page.get_by_label('Password', exact=True).fill(password)
         press(page, 'Sign in')
         if right: page.locator('.gate').wait_for(state='detached')
         else: page.locator('.gate [role=alert]').wait_for()
@@ -88,11 +99,37 @@ def run(url, out):
     go(church, 'account'); press(church, 'Remove from this device'); gate(church)
     assert church.locator('.who').count() == 1
 
+    # Three helper cards. Two of them bring the account back, and are used up by it.
+    press(church, 'Continue without signing in'); make(church, 'Church clerk', 'Church', 'Joy Church'); church.locator('.who', has_text='Joy Church').locator('input').check(); sign_in(church)
+    title(church).fill('JOYWORD'); go(church, 'account'); press(church, 'Make the cards')
+    church.get_by_label('Your password now').fill(PASSWORD); press(church, 'Next')
+    church.get_by_text('Card 3', exact=True).wait_for(); cards = church.locator('.cards-shown span').all_inner_texts()
+    press(church, 'Finish'); church.get_by_text('Print or write the cards first').wait_for()
+    church.get_by_label('I printed or wrote all three cards').check(); press(church, 'Finish'); church.get_by_text('You have 2 ways back in').wait_for()
+    press(church, 'Try them'); church.get_by_label('The five words of one helper').fill(cards[0]); church.get_by_label('The five words of another helper').fill(cards[0]); press(church, 'Try')
+    church.get_by_text('This is the same card twice').wait_for()
+    church.get_by_label('The five words of another helper').fill(cards[2]); press(church, 'Try'); church.get_by_text('These two cards work').wait_for()
+    assert not any(card in x for card in cards for x in church.evaluate(KEPT))
+    press(church, 'Sign out'); gate(church); church.locator('.who', has_text='Joy Church').locator('input').check()
+    press(church, 'I forgot my password'); church.get_by_label('What do you have?').select_option('helpers')
+    church.get_by_label('The five words of one helper').fill(cards[1]); church.get_by_label('The five words of another helper').fill(cards[2].upper()); press(church, 'Next')
+    new_password(church, REPORT); fresh = keep_paper(church, lambda: press(church, 'Open my work'))
+    church.locator('.gate').wait_for(state='detached'); assert title(church).input_value() == 'JOYWORD'
+    go(church, 'account'); church.get_by_text('The password was replaced with').wait_for(); church.get_by_text('You have one way back in').wait_for()
+    # The paper works once: it brings a new password and a new paper, and the old ones open nothing.
+    press(church, 'Sign out'); gate(church); church.locator('.who', has_text='Joy Church').locator('input').check(); sign_in(church, PASSWORD, False)
+    press(church, 'I forgot my password'); church.get_by_label('The four words of your recovery paper').fill(fresh.replace(' ', '')); press(church, 'Next')
+    new_password(church, PASSWORD); newest = keep_paper(church, lambda: press(church, 'Open my work')); church.locator('.gate').wait_for(state='detached')
+    go(church, 'account'); press(church, 'Try it'); church.get_by_label('The four words of your recovery paper').fill(fresh); press(church, 'Try'); church.get_by_text('These words do not open your account').wait_for()
+    church.get_by_label('The four words of your recovery paper').fill(newest); press(church, 'Try'); church.get_by_text('Your recovery paper works').wait_for()
+
+    press(church, 'Check my protection'); church.get_by_text('Good: your work is locked on this device').wait_for(); church.get_by_text('Good: this page loaded nothing from another address').wait_for(); church.get_by_text('Good: your recovery paper works').wait_for()
+
     # Another device: the account file and the recovery words bring everything.
     second = device()
     go(second, 'account')
     second.set_input_files('input[aria-label="Account file"]', carried)
-    second.get_by_label('Password of this account').fill(words)
+    second.get_by_label('Password or recovery words of this account').fill(words)
     press(second, 'Bring it here'); gate(second); sign_in(second, words)
     assert title(second).input_value() == 'SECRETWORD two'
 

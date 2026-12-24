@@ -184,13 +184,14 @@ The board only reads the folder. It remembers which folder it was, not the figur
 
 An account is optional and stays on the device. There is no server, so there is nothing to pay and nobody else who knows your password. Press the person at the top of any page.
 
-- **It protects your work here.** Figures, slides, pictures and notes are encrypted (AES-256-GCM) with a key that only your password or your recovery words open. Two people can share one computer without seeing each other's work. The app signs you out after 30 minutes without a touch, but never during a presentation.
+- **It protects your work here.** Figures, slides, pictures and notes are encrypted (AES-256-GCM) with a key that only your password or one of your ways back in opens. Two people can share one computer without seeing each other's work. The app signs you out after 30 minutes without a touch, but never during a presentation.
+- **It has three ways back in.** A recovery paper with four words, three helper cards of which any two work over the phone, and in the web edition the fingerprint, face or PIN of your device. The paper and the cards are replaced after use, and **Try it** tests them before you need them. **Check my protection** shows what is locked and what is left for you to do. [How Open Knots protects your work](docs/how-we-protect-your-work.md) explains it for leaders and for IT staff.
 - **It signs your reports.** A report that you lock carries your signature inside. The office that opens it sees which office signed it, on **Union board** under **What was read** or in the list of **Territory**.
 - **An office can confirm it.** A church sends its request file to the mission. The mission calls, types the four words that it hears, chooses a last day and sends a confirmation back. The union can confirm the mission in the same way, and then sees that the churches of that mission are confirmed too.
 - **It names an office and a kind of work,** such as "Church clerk, Hope Church". It never asks for a person's name, an email or a phone number.
 - **It can move.** **Download my account file** makes one encrypted file for a USB stick or your own cloud folder. Open it on the other device. The two devices do not follow each other by themselves.
 
-What it does not do: it cannot stop a harmful program, or somebody who uses the device while you are signed in. The office and kind of work show on the sign-in page. Names of connected files and folders are not encrypted, and the app cannot take them back: an unlocked copy in a connected folder can still be read there. If both the password and the recovery words are lost, the work is lost. An office that stops trusting an account does so on its own device only and must tell the others.
+What it does not do: it cannot stop a harmful program, or somebody who uses the device while you are signed in. The office and kind of work show on the sign-in page. Names of connected files and folders are not encrypted, and the app cannot take them back: an unlocked copy in a connected folder can still be read there. If the password, the paper and the cards are all lost, the work is lost. No security specialist outside the project has reviewed it yet. An office that stops trusting an account does so on its own device only and must tell the others.
 
 ## Feedback
 

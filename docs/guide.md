@@ -75,8 +75,12 @@ An account is optional. Use one when other people use the same device, or when y
 1. Press the person at the top of the page, then **Make an account**.
 2. Choose your work and your level, and type the name of your church or office. Do not type your own name.
 3. Type a password, or press **Make one for me**.
-4. Write the recovery words on paper. They are shown once.
+4. Print the recovery paper or write its four words by hand, then type back the one word that the app asks for. They are shown once.
 5. Keep the file that is downloaded, then sign in.
+
+Then open **Account** and press **Make the cards**. Give one card to each of three people you trust. If you forget your password, any two of them can read their words to you over the phone.
+
+If you forget your password: press **I forgot my password** on the sign-in page, type the words of your paper or of two helpers, choose a new password and keep the new paper. Twice a year the app asks you to try your paper.
 
 To be confirmed: press **Download the request** and send the file to your mission. When they call, read them your four words. Open the file that they send back with **Open the confirmation**.
 

@@ -39,14 +39,14 @@ export function ask({ element, action, toolbar }, title, label, submit, ...conte
 }
 
 // "password" checks the two boxes against each other. "key" also makes the key, so saving later does not ask again.
-export function newPassword({ element, text }, lost = 'If you forget the password, the file cannot be opened by anyone.') {
+export function newPassword({ element, text }, lost = 'If you forget the password, the file cannot be opened by anyone.', around = () => '') {
   const [first, again] = [0, 1].map(() => passwordBox(element, 'new-password')), field = (label, control) => element('label', 'field', label, control);
   const seen = showBox(element, first, again), make = element('button', 'action', 'Make one for me');
   make.type = 'button';
   make.onclick = () => { first.value = again.value = madePassword(); seen.firstChild.checked = true; seen.firstChild.onchange(); first.focus(); first.select(); };
   const boxes = element('div', 'locks', element('div', 'pair', field('Password', first), field('The same password again', again)), element('div', 'toolbar', make, seen),
     text('At least ' + MIN_PASSWORD + ' characters. Four or more unrelated words are easy to remember. ' + lost, 'hint'));
-  const password = () => { if (first.value !== again.value) throw new Error('The two passwords are not the same.'); if (tooEasy(first.value)) throw new Error(tooEasy(first.value)); return first.value; };
+  const password = () => { if (first.value !== again.value) throw new Error('The two passwords are not the same.'); const easy = tooEasy(first.value, around()); if (easy) throw new Error(easy); return first.value; };
   const clear = () => { first.value = again.value = ''; seen.firstChild.checked = false; seen.firstChild.onchange(); };
   return { boxes, password, clear, key: async () => keyFor(password()) };
 }

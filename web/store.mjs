@@ -59,6 +59,11 @@ export async function sealedWork(v) {
   for (const key of await names(v)) if (FIGURES.test(key)) out.push({ key, ...await run('readonly', store => store.get(place(key, v))) });
   return out;
 }
+// What somebody without the password finds when they look into the browser's storage: how many things, whether every one is sealed, and a piece of one.
+export async function outsideView(v) {
+  const keys = await names(v), found = await Promise.all(keys.map(key => run('readonly', store => store.get(place(key, v))))), sealed = found.filter(x => x?.sealed && x.iv && Object.keys(x).length === 2);
+  return { count: found.length, sealed: sealed.length, piece: sealed.length ? Array.from(new Uint8Array(sealed[0].sealed).subarray(0, 24), n => n.toString(16).padStart(2, '0')).join(' ') : '' };
+}
 export async function bringWork(v, kept) {
   // Everything is opened once before anything here is replaced.
   for (const { key, iv, sealed } of kept) { if (!FIGURES.test(key)) throw new Error('This account file is damaged.'); await unseal(key, { iv, sealed }, v).catch(() => { throw new Error('The work in this account file is damaged.'); }); }

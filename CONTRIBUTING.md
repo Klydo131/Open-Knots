@@ -21,6 +21,10 @@ Never put real member names, register records, CSV exports or screenshots of rea
 5. Keep the promises in [For developers who fork Open Knots](docs/for-developers.md). `test/promises.test.mjs` guards them. For a change to the Private room, also run `python3 tools/rooms_smoke.py`.
 6. Keep the change focused, and explain what a user would notice in the pull request.
 
+## Checking words against figures
+
+`node tools/proof_bench.mjs` tries the rules of **Check slides** on true and wrong sentences. A true sentence that is called wrong costs more trust than a mistake that is missed, so a new rule must keep that number at zero. New sentences for `tools/proof_cases.json` are welcome, with made-up names and figures only. Once a sentence has been used to change a rule, it no longer measures how the rules do on new writing.
+
 ## Movement must be smooth, on every device
 
 This is a rule, not a wish. A change that moves something, or changes a page, is ready when both tools below pass. They need Playwright for Python and the server on port 4876.

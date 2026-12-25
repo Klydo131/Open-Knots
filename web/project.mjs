@@ -248,7 +248,8 @@ export function replaceTable(project, name, next, renamed = {}) {
     const shown = slide.items.some(item => item.table === name);
     const items = slide.items.map(item => item.type === 'chart' && item.table === name ? { ...item, label: swap(item.label), values: [...new Set(item.values.map(swap))], ...(item.goal && { goal: swap(item.goal) }) } : item);
     const typed = /\d/.test([slide.notes, ...items.map(item => item.type === 'text' ? item.text : item.title ?? '')].join(' '));
-    return { ...slide, items, ...((shown || typed) && { check: true }) };
+    // New figures: what was accepted before is looked at again.
+    return { ...slide, items, ...((shown || typed) && { check: true, fine: undefined }) };
   });
   return { ...project, slides, tables: project.tables.map(t => t.name === name ? { ...next, name, ...(t.link && { link: t.link }) } : t) };
 }
@@ -303,7 +304,7 @@ export function openProject(input) {
   }
   const slides = data.slides.map(slide => {
     if (!Array.isArray(slide?.items) || slide.items.length > MAX_ITEMS) bad();
-    return { notes: text(slide.notes), ...(slide.check === true && { check: true }), items: slide.items.map(item => {
+    return { notes: text(slide.notes), ...(slide.check === true && { check: true }), ...(Array.isArray(slide.fine) && { fine: slide.fine.slice(-60).filter(x => typeof x === 'string' && /^[a-z0-9]{2,16}$/.test(x)) }), items: slide.items.map(item => {
       const base = { id: newId(), type: item?.type, x: size(item?.x, -WIDTH, WIDTH), y: size(item.y, -HEIGHT, HEIGHT),
         w: size(item.w, .02, WIDTH * 2), h: size(item.h, .02, HEIGHT * 2),
         ...(Number.isInteger(item?.step) && item.step > 0 && item.step <= MAX_ITEMS && { step: item.step, ...(item.type === 'chart' && item.build && Object.hasOwn(BUILDS, item.build) && { build: item.build }) }) };

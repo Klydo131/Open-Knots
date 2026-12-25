@@ -10,6 +10,7 @@ import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, openP
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
 import { personColumns } from './private.mjs';
+import { LEVELS, mended, proof } from './proof.mjs';
 import { abandoned, place as spot, readKey, waiting, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
 import { angles, flat, turnable, SHAPE } from './depth.mjs';
 import { clicks, present as startShow, preview } from './show.mjs';
@@ -476,6 +477,9 @@ function drawItem(item, playing = false, deck = project) {
   return node;
 }
 // The largest words on a slide, so the slide list says more than a number to a screen reader.
+// Reading a whole deck takes a few milliseconds, so it is done once for each change.
+let read = null, readFor = null;
+const checked = () => { if (readFor !== project) { read = proof(project); readFor = project; } return read; };
 const titleOf = slide => { const first = slide.items.filter(it => it.type === 'text' && it.text.trim()).sort((a, b) => b.size - a.size)[0]; return first ? ': ' + first.text.replace(/\s+/g, ' ').trim().slice(0, 80) : ''; };
 const bare = slides => JSON.stringify(slides, (key, value) => key === 'id' ? undefined : value), untouched = () => bare(project.slides) === bare(sampleProject().slides);
 const drawSlideAt = (index, playing) => drawSlide(project.slides[index], playing);
@@ -1012,7 +1016,10 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         ...(pages > 1 ? [previous, text('Rows ' + (pageAt * PAGE + 1) + ' to ' + Math.min(t.rows.length, (pageAt + 1) * PAGE) + ' of ' + t.rows.length, 'hint'), next] : []))))];
   }
 
+  // When Builder opens, the small slides are drawn one in each frame, so that the page never waits for all of them.
+  let opening = true;
   function slidesStep() {
+    const first = opening; opening = false;
     const stage = element('div', 'stage'), film = element('div', 'slides-strip'), panel = element('aside', 'builder-panel');
     const quick = element('div', 'quick');
     panel.setAttribute('aria-label', 'Properties'); stage.tabIndex = -1;
@@ -1020,6 +1027,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const small = () => matchMedia('(max-width:760px)').matches;
     const showSheet = open => { sheet = open; panel.classList.toggle('open', open); quick.hidden = open || !item(); if (open && matchMedia('(max-width:1080px)').matches) stage.scrollIntoView({ block: 'start' }); };
     const item = () => slide().items.find(x => x.id === chosen);
+    const said = element('ul', 'findings'); said.setAttribute('aria-label', 'What to check on this slide');
+    let waitToSay = 0;
+    const tell = () => { said.replaceChildren(...checked().filter(x => x.slide === slideAt && x.level !== 'better').slice(0, 2).map(x => findingRow(x, redraw, true))); said.hidden = !said.childElementCount;
+      const wrong = new Set(checked().filter(x => x.level === 'wrong').map(x => x.slide));
+      [...film.children].forEach((b, i) => b.classList.toggle('to-check', Boolean(project.slides[i]?.check) || wrong.has(i))); };
     const thumb = i => { const shot = element('span', 'thumb', drawSlideAt(i)); shot.setAttribute('aria-hidden', 'true'); shot.inert = true; return shot; };
     function paint() {
       const focused = stage.contains(document.activeElement);
@@ -1039,6 +1051,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       film.children[slideAt]?.querySelector('.thumb').replaceWith(thumb(slideAt));
       if (focused) stage.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
       changed(); follow();
+      // Not while somebody types or drags.
+      clearTimeout(waitToSay); waitToSay = setTimeout(() => { if (stage.isConnected && !stage.querySelector('.writing') && !pressed) tell(); }, 700);
     }
     // The tools stand above or below what is chosen, where they cover the fewest other words and figures. On a phone they stay at the foot of the screen.
     function follow() {
@@ -1404,10 +1418,14 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       };
     }
 
+    const undrawn = [], drawNext = () => { undrawn.shift()?.(); if (undrawn.length && film.isConnected) requestAnimationFrame(drawNext); };
+    requestAnimationFrame(() => requestAnimationFrame(drawNext));
     project.slides.forEach((_, i) => {
       const b = named(action('', () => { slideAt = i; chosen = null; redraw('.slides-strip [aria-pressed=true]'); }), 'Slide ' + (i + 1) + titleOf(project.slides[i]) + (project.slides[i].check ? ', check the words' : ''));
       if (project.slides[i].check) b.classList.add('to-check');
-      b.append(element('span', 'number', String(i + 1)), thumb(i));
+      const wait = first && i !== slideAt;
+      b.append(element('span', 'number', String(i + 1)), wait ? element('span', 'thumb') : thumb(i));
+      if (wait) undrawn.push(() => b.querySelector('.thumb').replaceWith(thumb(i)));
       b.setAttribute('aria-pressed', String(i === slideAt));
       b.draggable = true;
       b.ondragstart = event => event.dataTransfer.setData('application/x-open-knots-slide', String(i));
@@ -1497,7 +1515,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         add(settled(slide().items, next));
       },
     };
-    inspect(); paint();
+    said.hidden = true; inspect(); paint();
     // The tools find their place once the page is laid out, and again when its size changes.
     new ResizeObserver(follow).observe(stage);
     requestAnimationFrame(() => { if (typeNow) { typeNow = false; write(); } });
@@ -1506,9 +1524,18 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     return [element('div', 'builder', element('section', 'strip-side', newSlide, film,
       element('div', 'icons', earlier, later, iconButton('copy', 'Duplicate slide', slideTwice), gone)),
     element('section', 'canvas-side', element('div', 'insert-bar', menu('Text', 'type', ...styles), addPicture, addVideo,
-      iconed(button('Chart', () => needTable('chart')), 'chart-column'), iconed(button('Table', () => needTable('table')), 'table'), drawings, arrange, design), ...review, element('div', 'stage-wrap', stage, quick), field('Presenter notes', notes)), panel)];
+      iconed(button('Chart', () => needTable('chart')), 'chart-column'), iconed(button('Table', () => needTable('table')), 'table'), drawings, arrange, design), ...review, element('div', 'stage-wrap', stage, quick), said, field('Presenter notes', notes)), panel)];
   }
 
+  // What a finding says and what can be done about it. Every change can be undone.
+  function findingRow(x, after, there) {
+    const at = x.slide, change = next => { slideAt = at; edit({ slides: project.slides.map((s, i) => i === at ? next(s) : s) }); after(); };
+    return element('li', 'finding ' + x.level, element('span', '', element('strong', '', LEVELS[x.level] + (there ? '' : ', slide ' + (at + 1))), element('span', '', x.say)), toolbar(
+      ...(x.fix ? [button(x.fix.say, () => change(s => mended(s, x.fix)))] : []),
+      ...(there ? [] : [button('Go to slide', () => { step = 'slides'; slideAt = at; chosen = x.item ?? null; redraw(); })]),
+      button('It is right', () => change(s => ({ ...s, fine: [...s.fine ?? [], x.key].slice(-60) })))));
+  }
+  let showAll = false;
   function exportStep() {
     const way = (name, works, limits, ...controls) => card(element('h2', '', name), text(works), text(limits, 'hint'), toolbar(...controls));
     const connect = kind => !cloudSupported() || out[kind] ? [] : [button('Keep a connected ' + APP[kind] + ' file', () => connectOutput(kind))];
@@ -1520,7 +1547,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       window.print();
     });
     const toCheck = project.slides.flatMap((s, i) => s.check ? [i + 1] : []), samples = project.slides.flatMap((s, i) => s.items.some(isSample) ? [i + 1] : []);
-    return [...(toCheck.length ? [element('div', 'callout review', element('span', '', 'The figures changed. Check the words on slide ' + toCheck.join(', ') + ' before you share.'),
+    const all = checked(), wrong = all.filter(x => x.level === 'wrong').length, list = element('ul', 'findings', ...all.slice(0, showAll ? all.length : 5).map(x => findingRow(x, redraw)));
+    const look = card(element('h2', '', 'Check slides'), text(!all.length ? 'Nothing to change. The words on ' + (project.slides.length > 1 ? 'all ' + project.slides.length + ' slides agree' : 'the slide agree') + ' with your tables as far as the rules can see.' : (wrong ? wrong + (wrong > 1 ? ' things look' : ' thing looks') + ' wrong. ' : 'Nothing looks wrong. ') + (all.length - wrong ? all.length - wrong + ' more to look at.' : '')),
+      ...(all.length ? [list] : []), ...(all.length > 5 && !showAll ? [button('Show all ' + all.length, () => { showAll = true; redraw(); })] : []), text('The words are compared with your tables on this device, by rules that anyone can read. It does not use AI. It misses mistakes too, so please read your slides once more.', 'hint'));
+    look.classList.add('check-slides');
+    return [look, ...(toCheck.length ? [element('div', 'callout review', element('span', '', 'The figures changed. Check the words on slide ' + toCheck.join(', ') + ' before you share.'),
       button('Check now', () => { step = 'slides'; slideAt = toCheck[0] - 1; chosen = null; redraw(); }))] : []),
       ...(samples.length ? [element('div', 'callout review', element('span', '', (samples.length > 1 ? 'Slides ' + samples.join(', ') + ' still have' : 'Slide ' + samples[0] + ' still has') + ' sample words. They are left out when you present or share.'),
         button('Write them', () => { step = 'slides'; slideAt = samples[0] - 1; chosen = null; redraw(); }))] : []),

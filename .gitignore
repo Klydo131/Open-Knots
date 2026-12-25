@@ -4,6 +4,7 @@ node_modules/
 *.xlsx
 *.json
 !package.json
+!/tools/proof_cases.json
 !package-lock.json
 !/.claude/settings.json
 /private/

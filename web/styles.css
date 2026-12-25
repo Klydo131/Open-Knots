@@ -348,6 +348,7 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 .layouts .menu-list { width:min(452px,calc(100vw - 40px)); grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:10px; }
 .layouts .menu-list .action { display:block; font-size:12px; padding:6px; text-align:left; }
 .thumb { display:block; border-radius:6px; overflow:hidden; pointer-events:none; }
+.slides-strip .thumb:empty { aspect-ratio:16/9; background:var(--faint); }
 .layouts .thumb { margin-bottom:6px; box-shadow:0 0 0 1px #1c1b1a20; }
 .builder { display:grid; grid-template-columns:172px minmax(0,1fr) 300px; gap:16px; align-items:start; }
 .strip-side,.canvas-side { display:grid; gap:10px; min-width:0; grid-template-columns:minmax(0,1fr); }
@@ -1244,3 +1245,10 @@ body[data-gate] #find { display:none; }
 /* A name in a list is a word to press, not one more box. */
 .board-main td { vertical-align:middle; font-variant-numeric:tabular-nums; }
 .town-list .action,.board-main td .action { justify-content:flex-start; margin-left:-10px; padding-inline:10px; border-color:transparent; background:none; text-align:left; } :is(.town-list,.board-main td) .action:hover:enabled { background:var(--well); }
+
+/* What the check found: a line for each, with its answer beside it. */
+.findings { display:grid; margin:0; padding:0; list-style:none; } .findings[hidden] { display:none; }
+.finding { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 20px; padding:12px 0; border-top:1px solid var(--line); }
+.finding > span { flex:1 1 320px; display:grid; gap:2px; line-height:1.45; } .finding strong { font-size:13px; color:var(--muted); } .finding.wrong strong { color:var(--bad); }
+.canvas-side > .findings { margin-top:12px; padding:0 14px; border-radius:12px; background:var(--paper); border:1px solid var(--line); } .canvas-side .finding:first-child { border-top:0; }
+.check-slides { margin-bottom:18px; } .check-slides .findings { margin:14px 0; }

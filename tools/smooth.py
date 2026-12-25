@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 
 URL = 'http://127.0.0.1:4876/'
 SLOW = 4
+RATE = 45  # Frames a second. Drawing is not in "work", so too much of it shows only here.
 WORK, LONGEST = 10, 50  # Milliseconds. Ten is the budget for one frame in web.dev's RAIL model.
 
 
@@ -131,7 +132,7 @@ if __name__ == '__main__':
                 # A new page or scene is made before anything on it moves. It may take 75 ms on a normal processor, which is 300 here,
                 # and stays under the 100 ms in which RAIL asks for an answer to a press.
                 opening = name.startswith(('Open page', 'Show: begin', 'Live screen'))
-                bad = work > WORK or longest > (300 if opening else LONGEST * 2)
+                bad = work > WORK or longest > (300 if opening else LONGEST * 2) or not opening and rate < RATE
                 failed += bad
                 print(f"{'SLOW' if bad else 'ok  '} {name:34} work {work:5.1f} ms a frame, longest {longest:4.0f} ms, {rate:3.0f} frames a second")
     sys.exit(1 if failed else 0)

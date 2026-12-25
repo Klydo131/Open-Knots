@@ -28,20 +28,20 @@ export const TEXT_STYLES = {
 
 // Background, accent, second, main. The first four belong to the Builder, the others are shared with Studio.
 export const LOOKS = {
-  Palm: ['#0b3d2e', '#ffc53d', '#ff8a5c', '#f5faf3'], Marigold: ['#f9b91f', '#8a1230', '#174a8c', '#1d1710'],
-  Lagoon: ['#dcefee', '#b3261e', '#0b6470', '#0c2a30'], Dawn: ['#5b1a4a', '#ffb59e', '#ffd447', '#fff6f1'],
+  Palm: ['#16382f', '#efcd86', '#eba27c', '#f6f3ea'], Marigold: ['#f7dfa9', '#8a3512', '#23528f', '#2a2014'],
+  Lagoon: ['#e2eeee', '#a5401f', '#12616b', '#12292d'], Dawn: ['#faf5ec', '#1f4e8f', '#c2532f', '#1c1b1a'],
   ...Object.fromEntries(Object.entries(themes).map(([name, [bg, , ...rest]]) => [name, [bg, ...rest]])),
 };
 // Chart colours checked for colour blindness and contrast against each background.
-const SERIES = { Palm: ['#4293f0', '#f26c0d', '#b385e0'], Marigold: ['#1059c6', '#a51f12', '#812bab'], Lagoon: ['#1f6fd0', '#c8451b', '#0a8f6a'],
-  Dawn: ['#3193c4', '#d6785c', '#2bab8b'], Paper: ['#257de0', '#f47230', '#00b894'] };
+const SERIES = { Palm: ['#5a97e6', '#e07f45', '#ab84d8'], Marigold: ['#2560ad', '#b1431f', '#7d3c98'], Lagoon: ['#2568b4', '#c4512b', '#0c8567'],
+  Dawn: ['#2a66b0', '#c8532a', '#108768'], Paper: ['#2a6fc4', '#d1602f', '#1f9478'] };
 // One column of figures wears a color of the slide. Several columns need colors that stay apart for everyone.
 export const chartColors = (colors, data) => data.series.length === 1 ? [colors.second] : colors.series;
 export function palette(theme) {
   const [bg, accent, second, ink] = LOOKS[theme], part = (color, i) => parseInt(color.slice(i, i + 2), 16);
   // Bars around a highlighted one stand back, between the background and the main color.
   const mute = '#' + [1, 3, 5].map(i => Math.round(part(bg, i) * .58 + part(ink, i) * .42).toString(16).padStart(2, '0')).join('');
-  return { bg, ink, accent, second, mute, series: SERIES[theme] ?? ['#338ced', '#e76624', '#00a888'] };
+  return { bg, ink, accent, second, mute, series: SERIES[theme] ?? ['#5b8fe0', '#dc7a45', '#3aa58f'] };
 }
 
 // Words in a filled box take the color of the slide, unless the box already has it.

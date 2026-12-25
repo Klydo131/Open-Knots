@@ -640,7 +640,7 @@ function explorer(ui, { redraw, go, tip }) {
 
 // Every organization over the last periods, as columns that people can turn. A figure that is hidden stays hidden here,
 // and one that has not come in is an empty place, never a low column.
-const HUES = { low: '#2b4191', high: '#8df0ff', line: '#ffffff33', shade: '#050a1e' };
+const HUES = { low: '#28406a', high: '#a9cdf5', line: '#ffffff2b', shade: '#0a0b0d' };
 function landRows() {
   const all = periods(history, at.step), list = all.slice(0, all.indexOf(at.period) + 1).slice(innerWidth < 640 ? -6 : -12);
   if (list.length < 3) return null;
@@ -656,7 +656,7 @@ function landscape(element, { tip, onTurn } = {}) {
   const said = label + '. ' + rows.map((name, r) => name + ': ' + cells[r].map((v, i) => words[i] + ' ' + (v === null ? 'no report' : v === 'hidden' ? 'hidden' : say(v))).join(', ')).join('; ');
   let wide = 900, high = 420;
   const draw = (angle, into) => { const w = wide / 72, h = Math.max(260, high - 44) / 72, tall = high > wide * 1.15, big = Math.min(60, Math.max(11.5, wide / (tall ? 58 : 78)));
-    const picture = depthSvg(depthParts({ rows, columns: words, cells, ...angle, w, h, colors: HUES, show: say, cut: clip, size: big, ...(tall && { floor: 1 }) }), w, h, '#eef2ff', '"Instrument Sans",sans-serif', into); if (!into) { picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', said); } return picture; };
+    const picture = depthSvg(depthParts({ rows, columns: words, cells, ...angle, w, h, colors: HUES, show: say, cut: clip, size: big, ...(tall && { floor: 1 }) }), w, h, '#f3f1ec', '"Instrument Sans",sans-serif', into); if (!into) { picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', said); } return picture; };
   const view = turnable({ rows: () => rows.length, calm, draw, onTurn, shape: innerWidth < 640 || innerHeight > innerWidth * 1.15 ? { turn: -26, tilt: 48 } : undefined, tip: tip && ((event, cell) => { if (!cell) return tip(); const v = cells[cell[0]][cell[1]]; tip(event, [rows[cell[0]] + ', ' + words[cell[1]], v === null ? 'No report' : v === 'hidden' ? 'Hidden' : say(v)]); }) });
   new ResizeObserver(() => { if (!view.node.clientWidth) return; wide = Math.max(300, view.node.clientWidth); high = view.node.clientHeight; view.redraw(); }).observe(view.node);
   return { ...view, page: element('div', 'board-depth', element('div', '', element('h2', 'board-owner', history.orgs.get(at.org).name), element('p', 'board-label', label + ', ' + words[0] + ' to ' + words.at(-1))), view.node, element('p', 'board-note', 'Turn it by dragging. An empty place means no report' + (cells.flat().includes('hidden') ? ', and hidden figures are marked' : '') + '.')) };

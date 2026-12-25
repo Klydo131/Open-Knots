@@ -22,9 +22,9 @@ const luminance = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.sli
 const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
 
 test('words stay readable on the one palette of the app and beside every thread', async () => {
-  const css = await read('styles.css'), rule = css.match(/^:root \{ color-scheme[^}]+/m)[0] + css.match(/--gold:#[0-9a-f]{6}/)[0], color = name => rule.match(new RegExp('--' + name + ':\\s*(#[0-9a-f]{6})'))[1];
-  for (const ground of ['deep', 'glow']) { assert.ok(contrast('#ffffff', color(ground)) >= 4.5, ground); assert.ok(contrast(color('gold'), color(ground)) >= 4.5, 'gold on ' + ground); }
-  assert.ok(contrast('#50566a', color('ground')) >= 4.5, 'small words');
+  const css = await read('styles.css'), rule = css.match(/^:root \{ color-scheme[^}]+/m)[0] ; const color = name => rule.match(new RegExp('--' + name + ':\\s*(#[0-9a-f]{6})'))[1];
+  for (const ground of ['deep', 'glow']) assert.ok(contrast('#ffffff', color(ground)) >= 4.5, ground);
+  for (const words of ['gold', 'muted', 'ink']) assert.ok(contrast(color(words), color('ground')) >= 4.5, words);
   // The seven threads are drawn, not read, so 3 to 1 is enough.
   assert.equal(HUES.length, 7);
   for (const hue of HUES) assert.ok(contrast(hue, color('deep')) >= 3, hue);

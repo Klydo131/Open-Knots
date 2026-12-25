@@ -260,7 +260,7 @@ export function sampleProject() {
   const visits = makeTable('Sample home visits', [['Church', 'Homes visited', 'Goal'], ['Hope', 18, 30], ['Grace', 21, 24], ['Riverside', 26, 40], ['Hillview', 6, 15]]);
   const chart = place => ({ ...dataItem('chart', table, place), values: ['Worship service'] });
   return { title: 'Sample presentation', theme: 'Dawn', look: 'plain', tables: [table, visits], media: {}, slides: [
-    { notes: '', items: [side('plain'), textItem('Label', { text: 'FICTIONAL DATA', y: .7 }), strong('Many churches, one story', .7, 2.3, 7.8, 3.3, 72), words('Replace this sample with your own words, pictures and figures.', .7, 5.9, 7.2, 1, 22)] },
+    { notes: '', items: [side('gathering'), textItem('Label', { text: 'FICTIONAL DATA', y: .7 }), strong('Many churches, one story', .7, 2.3, 7.8, 3.3, 72), words('Replace this sample with your own words, pictures and figures.', .7, 5.9, 7.2, 1, 22)] },
     { notes: '', items: [foot('plain'), strong('409', .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('people came to worship in four churches', .7, 4.1, 11.9, .9, 36)] },
     { notes: '', items: [strong('Riverside welcomes the most people', .7, .6, 11.9, .9, 44), { ...chart({ x: .7, y: 1.9, w: 8.4, h: 5 }), mark: 'Riverside' }, words('143 came to the worship service. That is 25 more than in Hope.', 9.6, 2.6, 3, 3, 24)] },
     { notes: '', items: [strong('Every dot is a person', .7, .6, 11.9, .9, 44), { ...chart({ x: .7, y: 1.7, w: 11.9, h: 5.3 }), kind: 'people' }] },

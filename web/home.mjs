@@ -12,7 +12,7 @@ import { STEPS, threads } from './threads.mjs';
 const TITLE = 'One quarter of Sabbaths', SERVICES = ['Sabbath School', 'Worship', 'Youth service'], SABBATHS = Array.from({ length: 13 }, (_, i) => String(i + 1));
 // Sample figures, one list for each service. The thirteenth Sabbath is a special one in Adventist churches.
 const figures = [[96, 101, 99, 108, 104, 112, 109, 117, 113, 121, 118, 126, 148], [168, 174, 171, 182, 179, 190, 186, 197, 193, 205, 201, 212, 236], [52, 49, 58, 55, 63, 60, 66, 71, 64, 74, 70, 79, 92]];
-const HUES = { low: '#24398a', high: '#8df0ff', line: '#ffffff30', shade: '#050a1e' };
+const HUES = { low: '#28406a', high: '#a9cdf5', line: '#ffffff2b', shade: '#0a0b0d' };
 
 const attendance = () => makeTable('Sample attendance', [['Church', 'Sabbath School', 'Worship service'], ['Hope', 64, 118], ['Grace', 41, 86], ['Riverside', 77, 143], ['Hillview', 35, 62]]);
 const years = () => makeTable('Sample years', [['Year', 'Worship service', 'Visitors'], ['2021', 212, 18], ['2022', 248, 25], ['2023', 301, 31], ['2024', 322, 44], ['2025', 367, 52], ['2026', 409, 67]]);
@@ -27,7 +27,7 @@ export function home(ui) {
 
   const stage = element('div', 'quarter-stage'), said = element('p', 'quarter-said'), rest = 'Drag it to turn it. Point at a column to read it.';
   let w = 640 / 72, h = 296 / 72;
-  const draw = (at, into) => { return depthSvg(depthParts({ rows: SERVICES, columns: SABBATHS, cells: figures, ...at, w, h, colors: HUES, show, cut: clip, size: w < 6 ? 10.5 : 13 }), w, h, '#dfe6ff', '"Instrument Sans",sans-serif', into); };
+  const draw = (at, into) => { return depthSvg(depthParts({ rows: SERVICES, columns: SABBATHS, cells: figures, ...at, w, h, colors: HUES, show, cut: clip, size: w < 6 ? 10.5 : 13 }), w, h, '#f3f1ec', '"Instrument Sans",sans-serif', into); };
   const view = turnable({ rows: () => 3, calm, draw, tip: (event, cell) => { said.textContent = cell ? SERVICES[cell[0]] + ', Sabbath ' + SABBATHS[cell[1]] + ': ' + figures[cell[0]][cell[1]] : rest; } });
   said.textContent = rest; stage.append(view.node); new ResizeObserver(() => { w = Math.max(300, stage.clientWidth) / 72; h = Math.max(200, stage.clientHeight - 44) / 72; view.redraw(); }).observe(stage);
   const toSlide = action('Put this on a slide', attempt(async () => {

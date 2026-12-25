@@ -15,7 +15,7 @@ export function svg(tag, attributes = {}, ...children) {
 export const shownValue = row => row.hidden ? 'Hidden' : row.value === null || row.value === undefined ? 'Not in yet' : say(row.value);
 
 // Eight colors that stay apart for color-blind viewers. Every band also carries its name.
-const COLORS = ['#5674ff', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'].map(color => [color, '#070c20']), REST = ['#8b93b8', '#070c20'];
+const COLORS = ['#5b8fe0', '#d9743f', '#3aa58f', '#c9932f', '#cf6c94', '#6fa04a', '#9385dd', '#d8645f'].map(color => [color, '#141619']), REST = ['#9b978e', '#141619'];
 const paint = (path, band) => { const [color] = colorOf(band); path.style.setProperty('--band', color); path.style.setProperty('--pale', tone(color, 22, .58)); };
 const colorOf = band => band.color < 0 ? REST : COLORS[band.color % COLORS.length];
 const mix = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
@@ -220,7 +220,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
         name.textContent = widthOf(full, 17, 600) <= room ? full : short(band.name, 17, 600, room);
         group.setAttribute('class', 'field ' + (cell?.kind ?? '') + (before[now] ? ' before' : '') + (row?.fresh ? ' fresh' : ''));
         line.setAttribute('class', 'band ' + (cell?.kind ?? '') + (before[now] ? ' before' : ''));
-        group.style.setProperty('--on', before[now] || late ? '#eef2ff' : colorOf(band)[1]);
+        group.style.setProperty('--on', before[now] || late ? '#f3f1ec' : colorOf(band)[1]);
         answers(group, () => [band.name, words || 'Together', row?.compare], row?.opens && band.id);
       });
     }

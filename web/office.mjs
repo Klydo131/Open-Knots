@@ -6,6 +6,8 @@ import { MADE, MARK } from './comfort.mjs';
 
 // PowerPoint and Excel files. JSZip and PptxGenJS come from the vendored powerpoint.js.
 const hex = color => color.slice(1).toUpperCase();
+// Backgrounds of files saved before the colors changed, so that they open in the same theme.
+const BEFORE = { Palm: '0B3D2E', Marigold: 'F9B91F', Lagoon: 'DCEFEE', Dawn: '5B1A4A', Aurora: '09162F', Ember: '26122B', Iris: '160F3C', Paper: 'FFFFFF' };
 const labelled = data => data.labels.length * data.series.length <= 12;
 // Office draws steps as stacked columns: an invisible one lifts each change to where the last one ended.
 const stacks = ({ bridge }) => [['Base', bar => bar.total ? 0 : Math.min(bar.from, bar.to)], ['Total', bar => bar.total ? bar.to : 0],
@@ -493,7 +495,7 @@ export async function readPowerPoint(bytes, name, readMedia) {
       const scheme = all(paint, 'schemeClr')[0]?.getAttribute('val') ?? 'bg1', swatch = all(all(styles, 'clrScheme')[0], map?.getAttribute(scheme) ?? scheme)[0]?.children[0];
       const color = (exact ?? swatch?.getAttribute('lastClr') ?? swatch?.getAttribute('val') ?? 'FFFFFF').toUpperCase();
       const [red, green, blue] = [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16));
-      theme = Object.keys(LOOKS).find(key => hex(palette(key).bg) === color) ?? (red * .3 + green * .59 + blue * .11 < 128 ? 'Aurora' : 'Paper');
+      theme = Object.keys(LOOKS).find(key => hex(palette(key).bg) === color || BEFORE[key] === color) ?? (red * .3 + green * .59 + blue * .11 < 128 ? 'Aurora' : 'Paper');
     }
     const colors = palette(theme), items = [], marked = x => all(x, 'cNvPr')[0]?.getAttribute('name') ?? '', ours = all(page, 'grpSp').some(x => marked(x).startsWith('Open Knots '));
     const spot = (xfrm, move) => {

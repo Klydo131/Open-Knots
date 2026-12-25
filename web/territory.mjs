@@ -19,8 +19,8 @@ let towns = {}, field = '', province = '', chosen = '', sample = false, opened =
 export function showTown(p) { field = p.field; province = p.province; chosen = p.code; }
 
 // A map that is saved into slides is always the light one.
-const DAY = { church: '#2b45e0', group: '#0b7f6b', none: '#c8451b', unsaid: '#7d8799', sea: '#dcebf5', land: '#fbfcfa', coast: '#a9bccb', words: '#33425c', mark: '#14142b' };
-const DARK = { church: '#7f97ff', group: '#35b48f', none: '#ff8a5c', unsaid: '#98a3bb', sea: '#10192c', land: '#2a3450', coast: '#4d5a7c', words: '#c3cce0', mark: '#ffffff' };
+const DAY = { church: '#2a5db0', group: '#2b8472', none: '#c2532f', unsaid: '#8d8980', sea: '#e8eff2', land: '#fdfcfa', coast: '#c5c6bf', words: '#33425c', mark: '#1c1b1a' };
+const DARK = { church: '#8fb2ea', group: '#4fb08a', none: '#ec8a62', unsaid: '#a5a299', sea: '#15191c', land: '#2a2b2b', coast: '#57554f', words: '#c3cce0', mark: '#ffffff' };
 // One drawing for the page and for the slide. Shape and color both tell the answer, so it can be read without color.
 function draw(canvas, list, width, scale, mark, COLOR = DAY) {
   // One town far out at sea would shrink all the others, so it stands at the edge with its name.

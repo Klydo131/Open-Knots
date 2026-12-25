@@ -83,7 +83,7 @@ with sync_playwright() as pw:
   assert p.evaluate('document.body.scrollWidth')==360
   click('Import CSV')
   p.set_input_files('input[type=file]',{'name':'fake.csv','mimeType':'text/csv','buffer':b'date,church,mission,union,metric,reporter,event_ref,count\n2026-01-01,hope,west,north,baptism,register,evt-a,1'})
-  click('Validate and import')
+  click('Check and import')
   p.wait_for_selector('#notice:visible')
   click('Studio')
   assert p.get_by_text('Print / Save PDF').is_disabled()

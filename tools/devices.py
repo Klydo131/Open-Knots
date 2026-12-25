@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 SIZES = [(320, 568), (360, 800), (390, 844), (430, 932), (844, 390), (600, 960), (768, 1024), (820, 1180), (1024, 768), (1180, 820),
          (1280, 720), (1366, 768), (1536, 864), (1920, 1080), (2560, 1440), (3840, 2160)]
-PAGES = ['home', 'studio', 'builder', 'church', 'territory', 'board', 'sources', 'learn', 'account']
+PAGES = ['home', 'studio', 'builder', 'church', 'territory', 'board', 'sources', 'learn', 'rooms', 'account']
 FIND = r"""() => {
   const out = [], W = document.documentElement.clientWidth, seen = x => { const r = x.getBoundingClientRect(), shut = x.closest('details:not([open])'); return r.width > 1 && r.height > 1 && x.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !(shut && !x.closest('summary')) && !x.closest('[hidden],[inert],.skip,[aria-hidden=true]'); };
   const name = x => (x.getAttribute('aria-label') || x.textContent || x.id || x.className || x.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
@@ -37,18 +37,42 @@ def look(size):
         page.goto('http://127.0.0.1:4876/')
         for view in PAGES:
             if view != 'home':
+                view == 'rooms' and page.click('.tools summary')
                 page.click('#account' if view == 'account' else f'nav [data-view={view}]')
             sample = page.get_by_role('button', name='See a sample', exact=True)
-            if view in ('church', 'territory', 'board') and sample.count():
+            if view in ('church', 'territory', 'board', 'rooms') and sample.count():
                 sample.first.click()
             page.wait_for_timeout(450)
             lines += [f'{w}x{h} {view}: {x}' for x in page.evaluate(FIND)]
             if shots:
                 page.screenshot(path=shots / f'{view}_{w}.png')
+            # A window that opens over the page keeps one column, and nothing in it is cut.
+            opens = {'home': '#comfort', 'account': '#page >> text="Make an account"', 'rooms': '#page >> text="Make a public copy"'}.get(view)
+            if opens:
+                page.click(opens)
+                page.wait_for_timeout(300)
+                if page.evaluate("getComputedStyle(document.querySelector('dialog[open] > .panel-body')).gridTemplateColumns.split(' ').length") > 1:
+                    lines.append(f'{w}x{h} {view}: COLUMNS the window over the page is split')
+                lines += [f'{w}x{h} {view} window: {x}' for x in page.evaluate(FIND) if not x.startswith(('NARROW', 'OVER'))]
+                page.keyboard.press('Escape')
+            if view == 'home':
+                page.wait_for_timeout(100)
+                # The browser offers to install the app, which puts one more button at the top.
+                page.evaluate("document.querySelector('#install').hidden = false")
+                lines += [f'{w}x{h} with Install app: {x}' for x in page.evaluate(FIND) if not x.startswith(('NARROW', 'OVER'))]
+                page.evaluate("document.querySelector('#install').hidden = true")
+                page.click('#find')
+                page.wait_for_timeout(200)
+                lines += [f'{w}x{h} find: {x}' for x in page.evaluate(FIND) if not x.startswith(('NARROW', 'OVER'))]
+                page.keyboard.press('Escape')
             if view == 'board':
                 page.get_by_role('button', name='Show on screen', exact=True).click()
                 page.wait_for_timeout(600)
-                for scene in ['tour', 'explore']:
+                for scene in ['tour', 'shape', 'history', 'explore']:
+                    if scene in ('shape', 'history'):
+                        for _ in range(1 if scene == 'shape' else 3):
+                            page.keyboard.press('ArrowRight')
+                        page.wait_for_timeout(250)
                     if scene == 'explore':
                         page.get_by_role('button', name='Explore', exact=True).click()
                         page.wait_for_timeout(400)

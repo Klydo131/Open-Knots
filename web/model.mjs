@@ -149,8 +149,8 @@ export function ingest(state, input, limit) {
   }
   state.rows = [...rows.values()];
   const duplicates = incoming.length - added.length;
-  record(state, 'CSV checked', added.length + ' added · ' + duplicates + ' exact replays · ' +
-    reopenedFields.size + ' field summaries reopened · ' + reopened.size + ' approvals reopened');
+  record(state, 'CSV checked', [added.length + ' rows added.', duplicates && duplicates + ' repeated rows skipped.',
+    reopenedFields.size && reopenedFields.size + ' field summaries opened again.', reopened.size && reopened.size + ' approvals opened again.'].filter(Boolean).join(' '));
   return { added: added.length, duplicates, reopenedFields: reopenedFields.size, reopened: reopened.size };
 }
 

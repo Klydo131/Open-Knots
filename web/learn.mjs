@@ -20,7 +20,7 @@ export const LESSONS = [
     { at: named('Undo'), say: 'Made a mistake? Undo takes back your last changes, one at a time.' },
     { at: find('[data-step=export]'), say: 'Press Share to see what you can make.', click: true },
     { at: find('.ways'), say: 'PowerPoint, Excel, PDF and more. The notes on each say what does not carry over.' },
-    { at: named('Present'), say: 'Press Present to show it. The arrow keys move on, pressing a bar lights it up, and Esc brings you back here.', click: true },
+    { at: named('Present'), say: 'Press Present to show it. The arrow keys move on, pressing a bar lights it up, G shows all slides, and Esc brings you back here.', click: true },
   ] },
   { id: 'board', title: 'See a union’s whole history', about: 'Play years of figures, then open a locked report.', minutes: 3, steps: [
     page('board', 'The Union board brings the reports of many missions together. Press it.'),

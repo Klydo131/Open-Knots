@@ -18,7 +18,8 @@ Never put real member names, register records, CSV exports or screenshots of rea
 2. Run `node --test` before and after your change. All tests must pass.
 3. Add a test for any change to how reports are read, counted, approved or exported.
 4. Keep the app local: it must stay bound to 127.0.0.1 and make no new outside requests.
-5. Keep the change focused, and explain what a user would notice in the pull request.
+5. Keep the promises in [For developers who fork Open Knots](docs/for-developers.md). `test/promises.test.mjs` guards them. For a change to the Private room, also run `python3 tools/rooms_smoke.py`.
+6. Keep the change focused, and explain what a user would notice in the pull request.
 
 ## Movement must be smooth, on every device
 

@@ -92,6 +92,27 @@ def show(browser):
         yield watch(page, s, f'Show: step {i}', lambda: page.keyboard.press('ArrowRight'))
 
 
+def map_(browser):
+    # Fifty-four slides, because the whole deck is drawn while the screen shrinks into its place.
+    page, s = start(browser, 'builder')
+    page.evaluate("""async () => {
+      const { takeDeck } = await import('/builder.mjs'), { sampleProject } = await import('/layouts.mjs'), deck = sampleProject();
+      await takeDeck({ title: 'Long', theme: deck.theme, tables: deck.tables, slides: Array.from({ length: 9 }, () => structuredClone(deck.slides)).flat() }); }""")
+    page.click('nav [data-view=home]')
+    page.click('nav [data-view=builder]')
+    page.wait_for_timeout(1500)
+    button(page, 'Present').click()
+    page.wait_for_timeout(1500)
+    yield watch(page, s, 'All slides: open', lambda: page.keyboard.press('g'), 1.2)
+    assert page.locator('.slide-tile').count() >= 54
+    page.wait_for_timeout(3000)
+    yield watch(page, s, 'All slides: into another slide', lambda: page.locator('.slide-tile').nth(3).click(), 1.2)
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(500)
+    yield watch(page, s, 'Find: open', lambda: page.keyboard.press('Control+k'), .6)
+    yield watch(page, s, 'Find: type', lambda: page.keyboard.type('chart', delay=60), .5)
+
+
 def measure(part):
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -101,7 +122,7 @@ def measure(part):
 
 
 if __name__ == '__main__':
-    parts = {'home': home, 'pages': pages, 'board': board, 'show': show}
+    parts = {'home': home, 'pages': pages, 'board': board, 'show': show, 'map': map_}
     chosen = [parts[name] for name in sys.argv[1:]] or list(parts.values())
     failed = 0
     with ThreadPoolExecutor(1 if len(chosen) == 1 else 2) as pool:

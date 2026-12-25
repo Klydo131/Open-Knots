@@ -49,12 +49,15 @@ The half circle at the top of every page turns **Dark** on and off. **Comfort**,
 ## What you may type in
 
 - **Totals, never names.** My church, Territory, the Union board and Builder work with totals.
+- **Tables about people only in the Private room**, under **More → Private and public**. Use made-up ones until your organization has finished the [privacy kit](privacy-kit.md) checklist.
 - **Practice figures only in Import data and Studio.** A row there can stand for one person, so do not import a real register.
 - **Ask first.** Before you use the real totals of a church, ask the person who is responsible for its records.
 
 Your work stays on your device in every tool until you clear it. The Union board remembers only which folder you chose and reads the reports again.
 
 ## Learn to use it
+
+Three words are enough to remember: **Gather** (count, or bring in a file), **Connect** (put many reports together) and **Present** (show it). The menu, **Find** and the foot of every tool follow them. When you do not know where something is, press **Find** and type one word.
 
 Open **Learn** at the top of the app. It has five short lessons on the real app. Each one points at a button and waits for you to press it.
 

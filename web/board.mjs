@@ -1,6 +1,6 @@
 // The Union board: reads a folder of reports, shows the history of a union, and plays it on a big screen.
 // The folder is only read. Nothing is copied into the browser except which folder it was.
-import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, movesOf, changesBetween, periods, periodName, span,
+import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, inWords, togetherInWords, movesOf, changesBetween, periods, periodName, span,
   stepsIn, topOrgs, parentOf, hasMembers, measuresOf, correctionsOf, say, historyTable, membersTable, sampleFiles, latestChange, gapsIn, changeTable, recordsOf, recordsTable, tileMeasures, totalsTable, DAY_TEMPLATE, STANDARD, RULES, PROGRAMS, templateBook, earlier as sooner, latestFor, reaches, shortName, startsYear, stepOf } from './history.mjs';
 import { clip, parseDelimited, toCsv } from './table.mjs';
 import { makeWorkbook, readWorkbook } from './office.mjs';
@@ -187,7 +187,7 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
   const values = points.map(x => x.value).filter(v => v !== null), high = Math.max(1, ...values), low = level && values.length ? Math.min(...values) : Math.min(0, ...values);
   const rough = ((high - (level ? low : Math.min(0, low))) || high) / 4, unit = 10 ** Math.floor(Math.log10(rough)), tick = Math.max([1, 2, 2.5, 5, 10].find(n => n * unit >= rough) * unit, high >= 4 || Object.hasOwn(MEASURES, at.measure) ? 1 : 0);
   const floor = Math.floor(low / tick) * tick, roof = Math.ceil(high / tick) * tick || 1;
-  const left = 14 + 8 * say(roof).length, right = 14, top = 30, bottom = 30, slot = (width - left - right) / all.length;
+  const left = 14 + 8 * say(roof).length, right = level ? 14 : 14 + 7 * say(roof).length, top = 30, bottom = 30, slot = (width - left - right) / all.length;
   const x = i => left + slot * (i + .5), y = v => top + (height - top - bottom) * (1 - (v - floor) / (roof - floor || 1));
   const node = svg('svg', { viewBox: '0 0 ' + width + ' ' + height, class: 'trend', role: 'img' });
   for (let v = floor; v <= roof + tick / 2; v += tick) node.append(svg('line', { class: 'grid', x1: left, x2: width - right, y1: y(v), y2: y(v) }), svg('text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end' }, say(Math.round(v * 1e6) / 1e6)));
@@ -216,7 +216,9 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
   const now = drawn.find(point => point.p === at.period && point.value !== null);
   // Under the point when the line comes from above, so the number does not cover it.
   const under = now && level && drawn.at(-1) === now && drawn.at(-2)?.value > now.value && y(now.value) + 24 < height - bottom;
-  if (now) node.append(svg('text', { class: 'now-label', x: Math.min(width - right - 26, Math.max(left + 26, x(now.i))), y: y(now.value) + (under ? 22 : -11), 'text-anchor': 'middle' }, say(now.value)));
+  // Beside a taller column the number leans the other way, so it never sits on a column that is not its own.
+  const next = way => !level && drawn.find(point => now && point.i === now.i + way)?.value > now?.value, lean = next(-1) === next(1) ? 0 : next(-1) ? 1 : -1, edge = now && x(now.i) - lean * Math.min(44, Math.max(2, slot - 3)) / 2;
+  if (now) node.append(svg('text', { class: 'now-label', x: lean ? edge : Math.min(width - right - 26, Math.max(left + 26, edge)), y: y(now.value) + (under ? 22 : -11), 'text-anchor': ['end', 'middle', 'start'][lean + 1] }, say(now.value)));
   // The whole height of a slot answers the pointer, because a thin column is hard to hit.
   for (const point of drawn) {
     const hit = svg('rect', { class: 'hit', x: x(point.i) - slot / 2, y: top, width: slot, height: height - top - bottom });
@@ -653,9 +655,9 @@ function landscape(element, { tip, onTurn } = {}) {
   const words = list.map(p => periodName(p)), label = history.measures[at.measure].label;
   const said = label + '. ' + rows.map((name, r) => name + ': ' + cells[r].map((v, i) => words[i] + ' ' + (v === null ? 'no report' : v === 'hidden' ? 'hidden' : say(v))).join(', ')).join('; ');
   let wide = 900, high = 420;
-  const draw = (angle, into) => { const w = wide / 72, h = Math.max(260, high - 44) / 72, big = Math.min(26, Math.max(11.5, wide / 78));
-    const picture = depthSvg(depthParts({ rows, columns: words, cells, ...angle, w, h, colors: HUES, show: say, cut: clip, size: big }), w, h, '#eef2ff', '"Instrument Sans",sans-serif', into); if (!into) { picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', said); } return picture; };
-  const view = turnable({ rows: () => rows.length, calm, draw, onTurn, shape: innerWidth < 640 ? { turn: -26, tilt: 48 } : undefined, tip: tip && ((event, cell) => { if (!cell) return tip(); const v = cells[cell[0]][cell[1]]; tip(event, [rows[cell[0]] + ', ' + words[cell[1]], v === null ? 'No report' : v === 'hidden' ? 'Hidden' : say(v)]); }) });
+  const draw = (angle, into) => { const w = wide / 72, h = Math.max(260, high - 44) / 72, tall = high > wide * 1.15, big = Math.min(60, Math.max(11.5, wide / (tall ? 58 : 78)));
+    const picture = depthSvg(depthParts({ rows, columns: words, cells, ...angle, w, h, colors: HUES, show: say, cut: clip, size: big, ...(tall && { floor: 1 }) }), w, h, '#eef2ff', '"Instrument Sans",sans-serif', into); if (!into) { picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', said); } return picture; };
+  const view = turnable({ rows: () => rows.length, calm, draw, onTurn, shape: innerWidth < 640 || innerHeight > innerWidth * 1.15 ? { turn: -26, tilt: 48 } : undefined, tip: tip && ((event, cell) => { if (!cell) return tip(); const v = cells[cell[0]][cell[1]]; tip(event, [rows[cell[0]] + ', ' + words[cell[1]], v === null ? 'No report' : v === 'hidden' ? 'Hidden' : say(v)]); }) });
   new ResizeObserver(() => { if (!view.node.clientWidth) return; wide = Math.max(300, view.node.clientWidth); high = view.node.clientHeight; view.redraw(); }).observe(view.node);
   return { ...view, page: element('div', 'board-depth', element('div', '', element('h2', 'board-owner', history.orgs.get(at.org).name), element('p', 'board-label', label + ', ' + words[0] + ' to ' + words.at(-1))), view.node, element('p', 'board-note', 'Turn it by dragging. An empty place means no report' + (cells.flat().includes('hidden') ? ', and hidden figures are marked' : '') + '.')) };
 }
@@ -664,18 +666,18 @@ let depth = false; // The board shows the picture that can be turned.
 const QUIET = 90000; // An open organization gives the screen back to the tour after this long without a touch.
 function showScreen(ui) {
   const { element, action, status } = ui;
-  const player = element('dialog', 'theater board-screen'), stage = element('div', 'board-stage'), foot = element('div', 'toolbar'), live = element('p', 'board-live'), banner = element('p', 'board-banner'), rail = element('div', 'board-rail');
+  const player = element('dialog', 'theater board-screen'), stage = element('div', 'board-stage'), foot = element('div', 'toolbar'), live = element('p', 'board-live'), banner = element('p', 'board-banner'), rail = element('div', 'board-rail'), parts = element('div', 'board-parts');
   const kept = { ...at }, opener = document.activeElement, tall = innerHeight > innerWidth;
   const world = makeWorld(element, { onPick: id => explore(id) }), doors = makeWorld(element);
   let exploring = false, quiet = 0;
-  let index = 0, paused = false, turn = 0, moving = 0, resting = 0, pace = 0, awake = null;
+  let index = 0, paused = false, turn = 0, due = 0, left = 0, moving = 0, resting = 0, pace = 0, awake = null;
   const landable = m => { const was = at.measure; at.measure = m; const yes = !!at.period && !!landRows(); at.measure = was; return yes; };
   let tilting = 0;
   // Asked for at every step, and slow to work out, so it is kept until a report, a place or a choice changes.
   let scened = '', order = [], readFrom = null;
   const scenes = () => { const key = [at.org, at.step, at.shown, news.length, innerWidth < 640].join('|'); if (key !== scened || readFrom !== history) { order = listScenes(); scened = key; readFrom = history; } return order; };
   const listScenes = () => [...at.shown.flatMap(m => [{ m, kind: 'world' }, ...(joining(m) && periods(history, at.step).length > 1 ? [{ m, kind: 'history' }] : []), ...(landable(m) ? [{ m, kind: 'land' }] : []), ...(m === 'membership' && crossing() ? [{ m, kind: 'change' }] : [])]), ...(news.length ? [{ m: at.shown[0], kind: 'news' }] : [])];
-  const pause = action('Pause', () => { paused = !paused; pause.textContent = paused ? 'Continue' : 'Pause'; world.still(paused); doors.still(paused); player.classList.toggle('still', paused); tick(); if (!moving) next(); });
+  const pause = action('Pause', () => { paused = !paused; pause.textContent = paused ? 'Continue' : 'Pause'; world.still(paused); doors.still(paused); player.classList.toggle('still', paused); tick(); if (moving) return; if (paused) { left = Math.max(0, due - performance.now()); clearTimeout(turn); } else next(left || SCENE); });
   const move = kind => { const count = scenes().length; index = kind === 'next' ? (index + 1) % count : kind === 'previous' ? (index + count - 1) % count : stepIndex(index, kind, count); paint(); };
   // Anyone at the screen can open an organization. The tour waits until they are done.
   function explore(id) {
@@ -690,23 +692,28 @@ function showScreen(ui) {
     stage.replaceChildren(page); stage.dataset.org = at.org;
     if (same) { const now = stage.querySelector('.explore-list'); if (now) now.scrollTop = spot; }
     if (key) [...stage.querySelectorAll('[data-key]')].find(node => node.dataset.key === key && !node.disabled)?.focus({ preventScroll: true });
-    player.dataset.scene = 'explore'; rail.hidden = true; controls(); tick(); wait();
+    player.dataset.scene = 'explore'; rail.hidden = parts.hidden = true; controls(); tick(); wait();
   }
   const wait = () => { clearTimeout(quiet); if (exploring) quiet = setTimeout(tour, QUIET); };
   function tour() { clearTimeout(quiet); exploring = false; delete stage.dataset.org; at = { ...kept, shown: at.shown, period: '' }; settle(); controls(); paint(); player.focus(); }
   function controls() { foot.replaceChildren(...(exploring ? [action('Back to the tour', tour, true), close] : [action('Previous', () => move('previous')), where, action('Next', () => move('next')), pause, action('Explore', () => explore(at.org), true), close])); }
-  function next() { clearTimeout(turn); if (!paused) turn = setTimeout(() => move('next'), SCENE); }
+  function next(time = SCENE) { clearTimeout(turn); left = 0; due = performance.now() + time; if (!paused) turn = setTimeout(() => move('next'), time); }
+  // One part for each scene. The present one fills while it lasts, so people know how long it stays and how much is to come.
+  function showParts(count, time) {
+    parts.replaceChildren(...Array.from({ length: count }, (_, i) => { const part = element('i', i < index ? 'done' : i === index ? 'now' : '', element('b')); if (i === index) part.firstChild.style.animationDuration = time + 'ms'; return part; }));
+  }
   // Runs a drawing through time, then rests on the finished one. A pause holds it where it is.
   function run(count, each, done) {
     clearInterval(moving); clearTimeout(turn); moving = 0;
-    let i = calm() || paused ? count - 1 : 0;
+    let i = calm() || paused ? count - 1 : 0; pace = Math.min(900, Math.max(120, 11000 / count));
+    showParts(scenes().length, (count - 1 - i) * pace + SCENE);
     const step = () => { each(i); if (++i >= count) { clearInterval(moving); moving = 0; done?.(); next(); } };
-    if (i < count - 1) moving = setInterval(() => { if (!paused) step(); }, pace = Math.min(900, Math.max(120, 11000 / count)));
+    if (i < count - 1) moving = setInterval(() => { if (!paused) step(); }, pace);
     step();
   }
   function tick() {
     const state = source.kind === 'sample' ? 'Sample data, every figure is fictional' : source.state === 'live' ? 'Live · checked ' + clock.format(source.checked) : source.kind === 'files' ? 'Not live' : 'Not live since ' + (source.checked ? clock.format(source.checked) : 'the start');
-    live.replaceChildren(element('span', source.state === 'live' ? 'dot live' : 'dot'), (paused && !exploring ? 'Paused  ·  ' : '') + state + (exploring ? '' : '  ·  Touch an organization to open it'));
+    live.replaceChildren(element('span', source.state === 'live' ? 'dot live' : 'dot'), (paused && !exploring ? 'Paused  ·  ' : '') + state + (exploring ? '' : world.node.isConnected ? '  ·  Touch an organization to open it' : '  ·  Choose Explore to look closer'));
   }
   function paint(justIn) {
     clearInterval(moving); clearTimeout(tilting); moving = 0; hover.hidden = true;
@@ -730,8 +737,9 @@ function showScreen(ui) {
     rail.replaceChildren(element('div', 'track', done, ...events.map(i => { const mark = element('b'); mark.style.left = share(i); return mark; })), element('div', 'ends', ...ends));
     rail.hidden = points.length < 2 || ['news', 'change', 'land'].includes(scene.kind) || (scene.kind === 'world' && !joining(scene.m));
     const reach = i => { done.style.transform = 'scaleX(' + (points.length < 2 ? 1 : i / (points.length - 1)) + ')'; };
+    showParts(list.length, SCENE); parts.hidden = false;
     player.dataset.scene = scene.kind === 'world' && joining(scene.m) ? 'gathering' : scene.kind;
-    const title = words => element('div', '', element('h2', 'board-owner', history.orgs.get(at.org).name), element('p', 'board-label', words));
+    const title = (words, said) => element('div', '', element('h2', 'board-owner', history.orgs.get(at.org).name), element('p', 'board-label', words), ...(said ? [element('p', 'board-say', said)] : []));
     if (scene.kind === 'world') {
       if (world.node.parentNode !== stage) stage.replaceChildren(world.node);
       let caption = '', since = 0;
@@ -745,15 +753,20 @@ function showScreen(ui) {
       });
     } else if (scene.kind === 'land') {
       // First the shape, then the same picture from above with its figures. A touch gives it to the person at the screen.
-      const land = landscape(element, { tip, onTurn: () => { clearTimeout(tilting); next(); } });
+      const land = landscape(element, { tip, onTurn: () => { clearTimeout(tilting); showParts(list.length, SCENE); next(); } }), said = togetherInWords(history, at.org, at.measure, upto);
+      if (said) land.page.firstChild.append(element('p', 'board-say', said));
       stage.replaceChildren(land.page);
       tilting = setTimeout(() => { if (!paused) land.to(flat(2), 1600); }, SCENE * .45); next();
     } else if (scene.kind === 'change') {
       if (doors.node.parentNode !== stage) stage.replaceChildren(doors.node);
       doors.show({ ...crossing(), pace: 2600 }); next();
     } else if (scene.kind === 'history') {
-      const spot = element('div', 'board-chart'), draw = i => trend(tall ? 380 : 1100, tall ? 420 : 440, { upto: i }), full = draw(upto.length - 1), moves = movesOf(history, at.org);
-      stage.replaceChildren(element('div', 'board-story', title(label + ', ' + periodName(points[0]) + ' to ' + periodName(at.period)), spot, element('div', 'board-notes', ...[full.before && 'Lighter: before ' + history.orgs.get(at.org).name + ' began, the organizations in it now added together', full.partly && 'Dashed: not every report is in', full.floor && 'The scale starts at ' + say(full.floor), ...(moves.length ? [periodName(moves.at(-1).period) + ': ' + moves.at(-1).text] : [])].filter(Boolean).map(line => element('p', 'board-note', line)))));
+      const spot = element('div', 'board-chart'); let size = tall ? [380, 420] : [1100, 440];
+      const draw = i => trend(...size, { upto: i }); let full = draw(upto.length - 1); const moves = movesOf(history, at.org);
+      stage.replaceChildren(element('div', 'board-story', title(label + ', ' + periodName(points[0]) + ' to ' + periodName(at.period), inWords(history, at.org, at.measure, upto)), spot, element('div', 'board-notes', ...[full.before && 'Fainter: before ' + history.orgs.get(at.org).name + ' began, the organizations in it now added together', full.partly && 'Dashed: not every report is in', full.floor && 'The scale starts at ' + say(full.floor), ...(moves.length ? [periodName(moves.at(-1).period) + ': ' + moves.at(-1).text] : [])].filter(Boolean).map(line => element('p', 'board-note', line)))));
+      // The drawing takes the shape of its place, so a wide wall and a tall phone are both filled.
+      const shape = spot.clientWidth / spot.clientHeight;
+      if (shape > 0) { size = tall ? [380, Math.min(640, Math.max(260, 380 / shape))] : [Math.min(1280, Math.max(560, 350 * shape)), 350]; full = draw(upto.length - 1); }
       run(upto.length, i => { reach(i); spot.replaceChildren(i === upto.length - 1 ? full.node : draw(i).node); });
     } else { stage.replaceChildren(element('div', 'board-list', title('Latest reports'), element('ul', 'board-news', ...news.slice(0, 6).map(item => element('li', '', element('time', '', clock.format(item.time)), ' ' + item.text))))); next(); }
     where.textContent = (index + 1) + ' / ' + list.length;
@@ -764,7 +777,8 @@ function showScreen(ui) {
   const tip = tipOn(element, hover);
   controls();
   rail.setAttribute('aria-hidden', 'true');
-  player.append(live, stage, banner, rail, foot, hover);
+  parts.setAttribute('aria-hidden', 'true');
+  player.append(parts, live, stage, banner, rail, foot, hover);
   banner.setAttribute('role', 'status');
   player.setAttribute('aria-label', 'Union board on screen');
   player.addEventListener('cancel', event => { if (exploring) { event.preventDefault(); tour(); } });

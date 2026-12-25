@@ -9,6 +9,7 @@ import { home } from './home.mjs';
 import { wear } from './days.mjs';
 import { board } from './board.mjs';
 import { church } from './church.mjs';
+import { rooms } from './rooms.mjs';
 import { territory } from './territory.mjs';
 import { approvedTable } from './history.mjs';
 import { toCsv } from './table.mjs';
@@ -22,7 +23,8 @@ import {
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
 import { ask, handOver, newPassword, passwordBox, showBox } from './ask.mjs';
-import { learn } from './learn.mjs';
+import { LESSONS, learn, start } from './learn.mjs';
+import { isFindKey, openFind, pathFor } from './find.mjs';
 import { feedback, sawPage, tellUs, watchSteps } from './feedback.mjs';
 import { keeper } from './store.mjs';
 import { account, enter } from './account.mjs';
@@ -36,6 +38,9 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 const page = $('#page');
 const notice = $('#notice');
 const tools = $('.tools');
+const find = () => openFind({ element, navigate, extra: [...LESSONS.map(lesson => ({ name: lesson.title, about: 'Lesson, ' + lesson.minutes + ' minutes', words: 'learn how tutorial', run: () => start(lesson, { element, action, navigate }) })),
+  { name: 'Themes, movement and colors', about: 'Comfort', words: 'dark day night light animation contrast tema', run: () => $('#comfort').click() }, { name: 'Tell us what went wrong', about: 'Feedback', words: 'problem bug idea help', run: () => $('#feedback').click() }] });
+$('#find').onclick = find;
 useComfort();
 const themeButton = $('#theme'), sayTheme = () => themeButton.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'));
 themeButton.onclick = () => choose('theme', document.documentElement.dataset.theme === 'dark' ? 'day' : 'dark');
@@ -79,6 +84,7 @@ const card = (...items) => element('section', 'card', ...items);
 const toolbar = (...items) => element('div', 'toolbar', ...items);
 const heading = (title, subtitle, ...actions) => element('div', 'page-title',
   element('div', '', element('h1', '', title), text(subtitle)), toolbar(...actions));
+const clock = time => new Date(time).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 const name = key => METRICS[key][0];
 const display = key => key.split('-').filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
 
@@ -165,6 +171,9 @@ for (const button of navigation) {
 }
 document.addEventListener('click', event => {
   if (tools.open && !tools.contains(event.target)) tools.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (isFindKey(event)) { event.preventDefault(); find(); }
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !tools.open || event.defaultPrevented) return;
@@ -317,7 +326,6 @@ function overview(published = false) {
   png.disabled = !series.length;
   const toReview = action('Review reports', () => navigate('reviews'), true);
   const toReport = action('Open stakeholder report', () => navigate('report'), approved);
-  if (!approved) toReport.classList.add('quiet');
   const chartSettings = element('details', '',
     element('summary', '', 'Chart settings and values'),
     element('div', 'toolbar', ...(!published && filter.querySelector('select').options.length > 1 ? [filter] : []), metricFilter()),
@@ -388,14 +396,11 @@ function overview(published = false) {
         }
       }, true) : toReview;
   return [
-    element('section', 'hero',
-      element('div', '', text(scope, 'scope'), element('h1', '', 'Quarterly reporting'),
-        text('Review church reports, submit field summaries and share approved totals.'),
-        toolbar(mainAction, ...(availableQuarters.length && !approved ? [toReport] : []))),
-      element('div', 'hero-total', text(approved ? 'Approved baptism accessions' : 'Baptism accessions in the register', 'scope'),
-        element('strong', '', baptism ? format.format(baptism.value) : '—'))),
+    heading('Quarterly reporting', 'Review church reports, submit field summaries and share approved totals.', mainAction, ...(availableQuarters.length && !approved ? [toReport] : [])),
     steps(reviewed, current.length, submitted, fields.length, approved),
-    element('div', 'split overview-grid', caseCard, chart),
+    ...(baptism ? [element('section', 'card total-line', element('strong', '', format.format(baptism.value)),
+      element('div', '', element('h2', '', approved ? 'Approved baptism accessions' : 'Baptism accessions in the register'), text(scope)))] : []),
+    current.length ? element('div', 'split overview-grid', caseCard, chart) : caseCard,
   ];
 }
 
@@ -404,7 +409,7 @@ function intake() {
   input.type = 'file';
   input.id = 'csv-file';
   input.accept = '.csv,text/csv';
-  const importButton = action('Validate and import', async () => {
+  const importButton = action('Check and import', async () => {
     if (activeImport) return;
     const file = input.files[0];
     if (!file) return status('Choose a CSV file first.', true);
@@ -450,7 +455,7 @@ function intake() {
   label.htmlFor = input.id;
   return [
     heading('Import data', 'Add church register counts and ministry reports from a prepared CSV.'),
-    card(element('h2', '', 'Upload a CSV'),
+    card(element('h2', '', 'Bring in a CSV file'),
       text(PRACTICE + ' For the real totals of a church or a mission use My church or the Union board.','callout'),
       text(mode === 'demo'
         ? 'A successful upload replaces the demo and starts a fresh workspace.'
@@ -712,12 +717,12 @@ function reconciliation() {
 
 function model() {
   return [
-    heading('Data model', 'Metric definitions and counting rules for the reporting workspace.'),
-    card(element('h2', '', 'Membership metrics'), table(['Metric', 'Key', 'Definition'],
-      Object.entries(METRICS).map(([key, [label, description]]) => [label, key, description])),
+    heading('Data model', 'What each figure means, and how it is counted.'),
+    card(element('h2', '', 'Membership metrics'), table(['Metric', 'Word in the file', 'What it means'],
+      Object.entries(METRICS).map(([key, [label, description]]) => [label, key, description]), true),
     text('Keep baptism accessions, former-member baptisms and professions of faith separate. Compare ministry claims with the membership record. The membership record supplies the reported totals.', 'callout')),
-    element('section', 'card stacked', element('h2', '', 'Reporting lineage'),
-      text('Pilot workflow: church-week review → mission or conference summary → union-quarter approval → stakeholder report. New evidence reopens the affected week, field summary and union approval.'),
+    element('section', 'card stacked', element('h2', '', 'How a figure travels'),
+      text('Each church week is reviewed first. The mission or conference then submits its summary, the union approves the quarter, and the report can be shared. New evidence opens the week, the summary and the approval again.'),
       text('These checks are recorded in this workspace. Use the local field’s calendar, reporting roster and official reporting rules for actual submissions.')),
   ];
 }
@@ -929,19 +934,19 @@ function library() {
   });
   share.disabled = !history.rows.length;
   return [
-    heading('Library & history', 'Keep approved snapshots and inspect the checks performed in this session.', filter),
+    heading('Library & history', 'Keep approved totals, and see what was checked in this session.', ...(filter.querySelector('select').options.length > 1 ? [filter] : [])),
     card(element('h2', '', 'Approved snapshots'),
-      text('Snapshots retain the approved totals as they were at capture time. Download a copy before closing the tab.'),
+      text('A snapshot keeps the approved totals as they are now. Download a copy before you close the tab.'),
       element('div', 'help', toolbar(save, share)),
       text('The Union board file holds approved totals for each mission or conference, for the shared folder. Church figures are not in it. Small counts are, so the totals stay right. Lock it before you share it.', 'hint'),
       ...(state.library.length >= 20 ? [text('The session library has reached its limit of 20 snapshots.')] : []),
       ...(snapshots.length ? [table(['Saved at', 'Union', 'Totals', 'File'], snapshots.map(snapshot => [
-        snapshot.created, display(snapshot.union), String(snapshot.rows.length), action('Download JSON', () =>
+        clock(snapshot.created), display(snapshot.union), String(snapshot.rows.length), action('Download JSON', () =>
           downloadText('open-knots-snapshot.json', JSON.stringify(snapshot, null, 2) + '\n', 'application/json')),
-      ]))] : [text('No approved snapshots for the selected union.')])),
+      ]), true)] : [text('Nothing saved yet. Approve a quarter first, then save its totals here.')])),
     element('section', 'card stacked', element('h2', '', 'Session activity'),
       ...(state.history.length ? [table(['Time', 'Action', 'Detail'],
-        state.history.map(event => [event.time, event.label, event.detail]))] : [text('No import or review activity yet.')])),
+        state.history.map(event => [clock(event.time), event.label, event.detail]), true)] : [text('No import or review activity yet.')])),
   ];
 }
 
@@ -1345,20 +1350,24 @@ function render() {
     if (button === selected) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  tools.classList.toggle('active', tools.contains(selected));
+  $('#account').toggleAttribute('data-here', view === 'account');
+  tools.classList.toggle('active', view !== 'account' && tools.contains(selected));
   $('#environment').textContent = directoryView ? 'Public directory' :
     mode === 'demo' ? 'Demo data' : 'On this device';
   page.replaceChildren(...({ studio,
-    home: () => home({ element, action, text, toolbar, status, navigate, card, render }),
+    home: () => home({ element, action, text, toolbar, status, navigate, card, render, find }),
     builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures }),
     board: () => board({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'board' }),
     church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
+    rooms: () => rooms({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'rooms' }),
     territory: () => territory({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'territory' }),
     feedback: () => feedback({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'feedback' }),
     account: () => account({ element, action, text, toolbar, select, check, card, table, status, download, render }),
     learn: () => learn({ element, action, text, toolbar, card, render, navigate }),
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
+  const path = pathFor(view, { element, navigate });
+  if (path) page.append(path);
   page.querySelector('h1').tabIndex = -1;
   wear(view, $('#main'));
   keepReports();

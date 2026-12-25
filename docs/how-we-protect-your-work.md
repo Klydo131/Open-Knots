@@ -6,6 +6,7 @@ This page is for the person who has to decide whether to trust the app, and for 
 
 - **Your work stays with you.** There is no Open Knots server and no company that holds your figures. We cannot read your work, lose it, sell it or hand it over.
 - **With an account, your work is locked on the device.** Somebody else who uses the computer sees the name of your office and nothing of your figures, slides or notes.
+- **Figures about people have a room of their own.** The Private room is encrypted and covered. Only totals of five people or more can go from there to slides, after you have read them.
 - **We cannot reset your password.** Nobody can. That is why there are three ways back in, and why the app asks you to try them.
 - **It is not proven by an outside expert yet.** No security specialist outside the project has reviewed the app. Until that happens, and until your organization has finished its own [privacy impact assessment](privacy-impact-assessment.md), use practice figures or totals only, never real member records.
 
@@ -59,7 +60,7 @@ We compared the app with NIST SP 800-63B revision 4 and with OWASP ASVS 5.0. The
 2. **It sends nothing.** Open the browser's developer tools, choose Network and use the app. The single file also carries a rule (Content-Security-Policy) that forbids connections. The one exception is the directory map in the local edition, where the local server reads the public Adventist OrgMast directory.
 3. **It uses no outside packages.** There is nothing to install and no list of dependencies that somebody could poison. The project's own checks run on every change.
 4. **The locks work.** `node --test` tries wrong passwords, changed files, one card alone, mixed cards and swapped storage. `tools/account_smoke.py` and `tools/touch_smoke.py` do it in a real browser. `tools/store_smoke.py` looks at what the browser keeps.
-5. **Where to look.** `web/lock.mjs` locks files, `web/recover.mjs` holds the paper, the cards and the device lock, `web/card.mjs` holds accounts and signatures, `web/store.mjs` holds what is kept.
+5. **Where to look.** `web/lock.mjs` locks files, `web/recover.mjs` holds the paper, the cards and the device lock, `web/card.mjs` holds accounts and signatures, `web/store.mjs` holds what is kept, and `web/private.mjs` decides what may leave the Private room. The promises that tests guard are in [For developers](for-developers.md).
 
 A browser has no finished way yet to prove that a website sent the public code and not a changed one. [Mozilla describes the problem and an early trial](https://hacks.mozilla.org/2026/05/trustworthy-javascript-for-the-open-web/). Until then, a checked copy of the single file is safer than the web edition for sensitive work.
 

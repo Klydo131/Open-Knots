@@ -30,6 +30,8 @@ The web and single-file editions carry a rule that stops the page from sending d
 
 Open Knots opens on **Home**, with its sign: seven threads for the days of the week, and the seventh is gold. **Gather** shows them far apart, as reports from many places. **Connect** ties them into one open knot, which from the side is also the old Christian sign of the fish. **Present** lets them rise as land. Drag to turn them.
 
+**Find** opens every tool, task, lesson and button on the page from one box. Press **Find**, or Ctrl and K (Command and K on a Mac), and type a word such as chart, map, tithe or ikapu. Nothing you type there is kept. Before you type, it shows the tools in the same three steps as the sign: **Gather, Connect, Present**. The menu follows that order too, and the three steps stand under every tool, with the one you are in marked.
+
 Below it is a week, after Genesis 1: six tools, and a seventh card that stands apart for rest. Every tool lays the same seven threads in its own way: arcs, waves, hills, orbits, stems and a braid. The points on them light up as towns are answered, as you fill in the page, or as you finish lessons. The threads stand still when your device asks for less motion, or when you choose Still in **Comfort**.
 
 **See the shape, then read the figures** is a picture you can turn. In 3D the figures stand up like land. In 2D the same picture lies down as a table with every figure. **Put this on a slide** carries it into Builder.
@@ -133,7 +135,7 @@ The Union board brings the figures of many missions and conferences together, ke
 2. Each one saves its totals there as Excel or CSV. **Template by quarter** and **Template by date** are Excel files with a sheet to fill in and a sheet that explains it. [The standard](docs/data-standard.md) has the rules.
 3. Choose **Connect a folder** in Chrome or Edge. The board looks for new and changed files every five seconds. A report arrives as soon as the sync app has brought it to this computer, so this is not instant.
 4. Look at the figures by **Day, Week, Month, Quarter** or **Year**. The app adds up counts such as baptisms and averages attendance. A step that the reports do not reach is gray.
-5. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures.
+5. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures. The line at the top has one part for each picture, and the present one fills while it lasts. Under the title, one sentence says what the picture shows. It is worked out from complete reports only, it never uses or hints at a hidden count, and it names nobody who has less than others.
 
 | Column | Meaning |
 | --- | --- |
@@ -193,6 +195,15 @@ An account is optional and stays on the device. There is no server, so there is 
 
 What it does not do: it cannot stop a harmful program, or somebody who uses the device while you are signed in. The office and kind of work show on the sign-in page. Names of connected files and folders are not encrypted, and the app cannot take them back: an unlocked copy in a connected folder can still be read there. If the password, the paper and the cards are all lost, the work is lost. No security specialist outside the project has reviewed it yet. An office that stops trusting an account does so on its own device only and must tell the others.
 
+## Private and public
+
+Open **More → Private and public**. It has two rooms, and one door between them.
+
+- **The Private room** holds tables about people. It opens only with an account, keeps everything encrypted, and shows bars in place of figures. **Show** asks for your password and covers the figures again after two minutes, or when you leave. Each table needs a reason and an end date.
+- **The Public room** holds totals only. **Make a public copy** never lets out a row or a column about a person. No total stands for fewer than five people, and no sum has one giver behind more than half of it. Small groups are put together, so nobody can work them out from the total. You read the copy before it leaves.
+
+Press **See a sample** to try it with made-up people. Do not keep real records before your organization has finished its [privacy impact assessment](docs/privacy-impact-assessment.md). The [privacy kit](docs/privacy-kit.md) has a checklist and a consent form to adapt. It is not legal advice.
+
 ## Feedback
 
 Press **Tell us** at the top of any page when something is hard, wrong or good. Choose how easy it was and write a few words. The form shows the whole note before you keep it.
@@ -207,7 +218,7 @@ The person who gathers feedback opens the files on the same page. The notes are 
 
 ## Presenting
 
-Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. In a Builder show, a slide number and Enter goes to that slide. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, what comes next and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
+Present uses the same keys as a PowerPoint slide show, so most presentation clickers work: Right, Down, Page Down, Space, Enter or N for the next slide; Left, Up, Page Up, Backspace or P for the previous one; Home and End for the first and last slide; B or a full stop for a black screen and W or a comma for a white one; Esc to finish. In a Builder show, a slide number and Enter goes to that slide, and G or **All slides** shows the whole deck at once: the slide shrinks into its place, and the one you choose grows until it fills the screen. Esc goes back to where you were. The show stops at the last slide instead of starting over. Presenter view opens a second window with the speaker notes, what comes next and a timer; drag it to your own screen and project the main window. PowerPoint charts carry alt text built from the values shown on the slide.
 
 ## Review service boundaries
 
@@ -219,7 +230,7 @@ The server cannot attest to the accuracy or approval of client-supplied snapshot
 
 ## Rebuilding the offline edition and checking it
 
-The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file and the web edition in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`, `python3 tools/account_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
+The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file and the web edition in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`, `python3 tools/account_smoke.py`, `python3 tools/rooms_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
 
 ## Reporting workflow
 
@@ -235,7 +246,7 @@ Use a fully patched Node.js LTS release (22.24.0 or 24.24.0 minimum for those li
 
 Leaving **Import data** while a file is being read cancels that import. Demo CSV downloads include a demo filename and a `source` column. CSVs exported from imported records retain the original five columns.
 
-The overview banner is an original composition rendered locally with [Shaders 4.0.5](https://github.com/Klydo131/shaders). The app serves the rendered WebP and an Instrument Sans font subset locally. The font license accompanies the font file.
+The app serves its Instrument Sans and Bricolage Grotesque font subsets locally. Each license accompanies its font file.
 
 ## Keep a session
 
@@ -272,6 +283,10 @@ Design references: [Chart comparisons](https://analysisfunction.civilservice.gov
 Each chart uses a descriptive headline calculated from its displayed values. Missing months and withheld breakdowns disable trend statements. The quarterly title appears in the footer. Read chart as a table shows the same disclosure limits in plain HTML. Present and Export 4K PNG work as before. Print / Save PDF opens the browser print dialog for the selected slides only. Use landscape, no headers or margins, and Save as PDF if supported. Printed charts are raster images. Use the in-app table for accessible text.
 
 The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. Accounts separate the work that is kept on one device. They do not decide who may approve what.
+
+## Making your own version
+
+Read [For developers who fork Open Knots](docs/for-developers.md) first. It lists the promises about privacy and security, and the tests that guard them.
 
 ## Contributing
 

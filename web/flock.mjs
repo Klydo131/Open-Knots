@@ -1,7 +1,7 @@
 // What a local church counts in a quarter, and what the counts say. Totals only: there is no place for a name, a giver or a visit note.
 // Everything here is plain data, with no page and no network.
 import { makeTable } from './table.mjs';
-import { shift, periodOf } from './history.mjs';
+import { periodName, shift, periodOf } from './history.mjs';
 
 export const FORMAT = 'open-knots-church';
 // The five groups are the ones the Church Manual (2025, page 185) suggests for a membership review.
@@ -14,9 +14,13 @@ export const FIELDS = {
   attendance: 'People at worship', sabbath_school: 'People at Sabbath School', youth: 'People at the youth service', visitors: 'First-time visitors this quarter', care_groups: 'Care groups that meet',
   ...Object.fromEntries(Object.entries(GROUPS).map(([key, [, label]]) => [key, label])),
   tithe: 'Members who returned tithe', offerings: 'Members who gave offerings',
+  guide: 'New members with a friend beside them', stay3: 'Still with us after 3 months', stay6: 'Still with us after 6 months', stay12: 'Still with us after a year',
   pairs: 'Pairs who can visit', homes: 'Homes each pair can visit in a month',
 };
 export const PROMISE = { what: 'What we will do', who: 'Which team', when: 'By when' };
+// People leave quietly in their first year, so everyone baptized is asked about three times. Each step: the box, how many months ago.
+export const STAYS = [['stay3', 3, '3 months'], ['stay6', 6, '6 months'], ['stay12', 12, 'a year']];
+export const DONE = { yes: 'Done', part: 'Partly', no: 'Not yet' };
 export const KINDS = { tithe: 'Tithe', offering: 'Combined offering', budget: 'Church budget', other: 'Other' };
 export const newBook = () => ({ format: FORMAT, version: 1, church: '', town: '', parent: '', quarters: {}, months: {} });
 
@@ -25,10 +29,23 @@ export const grouped = q => { const list = Object.keys(GROUPS).map(key => q[key]
 export const toVisit = q => q.unknown == null && q.reclaim == null ? null : (q.unknown ?? 0) + (q.reclaim ?? 0);
 export const inHundred = q => q.members && q.attendance != null ? Math.round(q.attendance / q.members * 100) : null;
 
+// Those baptized 3, 6 and 12 months before a quarter, and how many of them still worship.
+export const firstYear = (book, period) => STAYS.map(([key, months, after]) => { const from = shift(period, -months); return { key, after, from, joined: book.quarters[from]?.baptism ?? 0, stay: book.quarters[period]?.[key] ?? null }; }).filter(x => x.joined);
+
 // What the figures prove, each with a next step. "check" is something to repair in the figures, "care" is something to do for people.
 export function findings(book, period) {
   const q = book.quarters[period] ?? {}, before = book.quarters[shift(period, -3)] ?? {}, found = [], add = (kind, title, text = '') => found.push({ kind, title, text });
   const away = toVisit(q), all = grouped(q), rate = inHundred(q);
+  if (before.what && !DONE[q.done]) add('check', 'Last quarter’s plan has no answer yet', 'You planned: ' + before.what + ' Say whether it was done.');
+  for (const { after, from, joined, stay } of firstYear(book, period)) {
+    const who = many(joined, 'person', 'people') + ' baptized in ' + from;
+    if (stay === null) add('care', 'Ask about the ' + who, 'It has been ' + after + '. Do they still worship, here or in another church?');
+    else if (stay > joined) add('check', 'More people stayed than were baptized in ' + from, 'Count only those who were baptized in that quarter.');
+    else if (stay < joined) add('care', say(joined - stay) + ' of the ' + who + (joined - stay === 1 ? ' is' : ' are') + ' missing after ' + after, 'Find out who, and visit this week.');
+    else add('good', (joined === 1 ? 'The person' : 'All ' + say(joined) + ' people') + ' baptized in ' + from + (joined === 1 ? ' is' : ' are') + ' still with us after ' + after);
+  }
+  if (q.baptism && q.guide > q.baptism) add('check', 'More friends than people baptized', 'Count the new members who have a friend, not the friends.');
+  else if (q.baptism && q.guide !== q.baptism) add('care', q.guide == null ? 'Does each new member have a friend?' : many(q.baptism - q.guide, 'new member has', 'new members have') + ' no friend beside them yet', 'Ask one member to sit with them, eat with them and notice when they are absent.');
   if (away) {
     const pace = (q.pairs ?? 0) * (q.homes ?? 0);
     add('care', many(away, 'person', 'people') + ' to look for', pace ? many(q.pairs, 'pair', 'pairs') + ' at ' + many(q.homes, 'home', 'homes') + ' a month can reach everyone in ' + many(Math.ceil(away / pace), 'month', 'months') + '.' : 'Write how many pairs can visit, and this will say how long it takes to reach everyone.');
@@ -43,6 +60,40 @@ export function findings(book, period) {
   if (q.visitors) add('care', many(q.visitors, 'visitor', 'visitors') + ' came for the first time', 'Who greeted them, and who will invite them back?');
   if (q.members && q.tithe != null) add(q.tithe > q.members ? 'check' : 'fact', q.tithe > q.members ? 'More people returned tithe than there are members' : say(q.tithe) + ' of ' + many(q.members, 'member', 'members') + ' returned tithe', 'Members without an income are counted among the members. This helps with planning and teaching. It never measures a person.');
   return found;
+}
+
+// What will need asking in this quarter and the next four, before it becomes a problem.
+export function ahead(book, now) {
+  return [0, 3, 6, 9, 12].flatMap(months => {
+    const period = shift(now, months), q = book.quarters[period] ?? {}, plan = book.quarters[shift(period, -3)]?.what;
+    return [...firstYear(book, period).filter(x => x.stay === null).map(x => ({ period, kind: 'stay', from: x.from, text: 'Ask about the ' + many(x.joined, 'person', 'people') + ' baptized in ' + x.from + '. It will be ' + x.after + '.' })),
+      ...(plan && !DONE[q.done] ? [{ period, kind: 'plan', text: 'Ask whether this was done: ' + plan }] : [])];
+  });
+}
+// The same as reminders for any calendar. Calendars are often copied to a company's computers, so no figure, no plan and no name of a church goes in.
+export function calendar(book, now, today) {
+  const pad = n => String(n).padStart(2, '0'), stamp = d => d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()), next = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const soon = ahead(book, now), events = [0, 3, 6, 9, 12].flatMap(months => {
+    const period = shift(now, months), first = new Date(Date.UTC(period.slice(0, 4), period[6] * 3 - 1, 1));
+    // The first Sunday of the last month leaves three weeks before the quarter closes.
+    first.setUTCDate(1 + (7 - first.getUTCDay()) % 7);
+    const day = new Date(Math.max(first, next)), mine = soon.filter(x => x.period === period);
+    return [['groups', 'Go through the church book with the elders'], ...mine.filter(x => x.kind === 'stay').map(x => [x.from, 'Ask how those baptized in ' + x.from + ' are doing']), ...(months && book.quarters[shift(period, -3)]?.what ? [['plan', 'Ask whether last quarter’s plan was done']] : [])]
+      .map(([id, title]) => ['BEGIN:VEVENT', 'UID:' + (period + '-' + id).replaceAll(' ', '-') + '@open-knots', 'DTSTAMP:' + stamp(today) + 'T000000Z', 'DTSTART;VALUE=DATE:' + stamp(day), 'SUMMARY:' + title, 'DESCRIPTION:Open Knots\\, My church\\, ' + period, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + title, 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT']);
+  });
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Open Knots//My church//EN', ...events.flat(), 'END:VCALENDAR', ''].join('\r\n');
+}
+// What the next officer needs to know on the first day. Officers change every year or two, and what only one person knew is lost.
+export function handover(book, now) {
+  const kept = quartersOf(book).filter(p => p <= now), months = monthsOf(book), open = [], q = book.quarters[kept.at(-1)] ?? {}, runs = (first, last, step) => { const list = []; for (let p = first; p && p <= last; p = shift(p, step)) list.push(p); return list; };
+  const gaps = runs(kept[0], kept.at(-1), 3).filter(p => !kept.includes(p)), lost = runs(months[0], months.at(-1), 1).filter(m => !months.includes(m));
+  if (gaps.length) open.push('No figures for ' + gaps.join(', ') + '.');
+  for (const [key, label] of [['members', 'members'], ['attendance', 'worship attendance']]) { const none = kept.filter(p => book.quarters[p][key] == null); if (none.length) open.push('No count of ' + label + ' for ' + none.join(', ') + '.'); }
+  if (lost.length) open.push('No remittance sheet for ' + lost.map(periodName).join(', ') + '.');
+  for (const m of months) { const { faults } = remittance(m, book.months[m]); if (faults.length) open.push(periodName(m) + ': ' + faults.join(' ')); }
+  if (q.members != null && q.acms != null && q.members !== q.acms) open.push('The church book and ACMS differ by ' + say(Math.abs(q.members - q.acms)) + '.');
+  if (toVisit(q)) open.push(many(toVisit(q), 'member', 'members') + ' to look for.');
+  return { kept, months, open, soon: ahead(book, now) };
 }
 
 // The quarters that hold a figure, oldest first.
@@ -104,7 +155,7 @@ export function openBook(text) {
   if (raw?.format !== FORMAT || raw.version !== 1) throw new Error('This is not a saved “My church” file.');
   const words = (v, max) => typeof v === 'string' ? v.slice(0, max) : '', whole = v => Number.isSafeInteger(v) && v >= 0 ? v : null, money = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12 ? v : null;
   const book = { ...newBook(), church: words(raw.church, 120), town: words(raw.town, 120), parent: words(raw.parent, 120) }, entries = v => Object.entries(v && typeof v === 'object' ? v : {}).filter(([, x]) => x && typeof x === 'object').slice(0, 400);
-  for (const [p, q] of entries(raw.quarters)) if (/ Q/.test(p) && periodOf(p) === p) book.quarters[p] = { ...Object.fromEntries(Object.keys(FIELDS).map(key => [key, whole(q[key])]).filter(([, v]) => v !== null)), ...Object.fromEntries([...Object.keys(PROMISE), 'parent'].map(key => [key, words(q[key], 200)]).filter(([, v]) => v)) };
+  for (const [p, q] of entries(raw.quarters)) if (/ Q/.test(p) && periodOf(p) === p) book.quarters[p] = { ...Object.fromEntries(Object.keys(FIELDS).map(key => [key, whole(q[key])]).filter(([, v]) => v !== null)), ...Object.fromEntries([...Object.keys(PROMISE), 'parent', 'done'].map(key => [key, words(q[key], 200)]).filter(([, v]) => v)) };
   for (const [m, sheet] of entries(raw.months)) if (/-/.test(m) && periodOf(m) === m && Array.isArray(sheet.lines)) book.months[m] = { ...(words(sheet.parent, 120) && { parent: words(sheet.parent, 120) }), deposit: money(sheet.deposit),
     lines: sheet.lines.slice(0, 60).filter(line => line && typeof line === 'object').map(line => ({ date: typeof line.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(line.date) ? line.date : '', from: whole(line.from), to: whole(line.to), ...Object.fromEntries(Object.keys(KINDS).map(kind => [kind, money(line[kind])])) })) };
   return book;
@@ -113,8 +164,8 @@ export function openBook(text) {
 // Fictional figures, to look around with.
 export function sampleBook(period) {
   const back = [[212, 171, 3, 118, 74, 31, 9], [214, 183, 4, 121, 78, 33, 11], [216, 196, 5, 127, 80, 36, 14]].map(([members, acms, baptism, attendance, sabbath_school, youth, visitors], i) => [shift(period, (i - 2) * 3), { members, acms, baptism, attendance, sabbath_school, youth, visitors, care_groups: 6 + i }]);
-  Object.assign(back[1][1], { often: 104, sometimes: 44, elsewhere: 12, unknown: 25, reclaim: 29 });
-  Object.assign(back[2][1], { often: 109, sometimes: 41, elsewhere: 13, unknown: 17, reclaim: 24, tithe: 88, offerings: 132, pairs: 6, homes: 2, what: 'Visit every home on the list', who: 'Elders and deaconesses', when: 'The last Sabbath of the next quarter' });
+  Object.assign(back[1][1], { what: 'Call everyone we have not seen for a month.', who: 'Sabbath School teachers', stay3: 3, often: 104, sometimes: 44, elsewhere: 12, unknown: 25, reclaim: 29 });
+  Object.assign(back[2][1], { often: 109, sometimes: 41, elsewhere: 13, unknown: 17, reclaim: 24, tithe: 88, offerings: 132, done: 'part', guide: 3, stay3: 3, stay6: 2, pairs: 6, homes: 2, what: 'Visit every home on the list', who: 'Elders and deaconesses', when: 'The last Sabbath of the next quarter' });
   const month = period.slice(0, 5) + String(period[6] * 3 - 2).padStart(2, '0'), day = n => month.replace(' ', '-') + '-' + String(n).padStart(2, '0');
   return { ...newBook(), church: 'Riverside Church (sample)', town: 'Example Town', parent: 'Example Mission', quarters: Object.fromEntries(back), months: { [month.replace(' ', '-')]: { deposit: 48250.5, lines: [
     { date: day(3), from: 101, to: 118, tithe: 14200, offering: 5150.5, budget: null, other: null }, { date: day(10), from: 119, to: 131, tithe: 9800, offering: 3600, budget: null, other: null }, { date: day(17), from: 133, to: 149, tithe: 11500, offering: 4000, budget: null, other: null }] } } };

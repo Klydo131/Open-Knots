@@ -113,7 +113,10 @@ For one local church. It asks for totals and has no place for a member's name. A
 
 - **Each quarter:** members, names in ACMS, attendance, visitors and care groups. The church board also puts every member in one of five groups: worship with us often, sometimes, attend another Adventist church, we do not know where they live now, and we know where they are but they no longer come. The page says what the figures show, how long the visits would take, and makes slides for the church board or for the whole church. The slides for the whole church leave out giving, ACMS and the groups.
 - **Each month:** the treasurer types each Sabbath's totals from the receipts. The page adds them, compares them with the deposit slip and finds receipt numbers that are missing or used twice. **Print to sign** makes one page for the treasurer, the elder and the pastor. How offerings are shared follows the mission's own plan, so it is not worked out.
-- **Send it on:** two files for the mission's Union board. The five groups, visits and plans stay at the church. The town stands behind the church's name, because many churches share a name.
+- **Their first year:** the page asks about everyone baptized 3, 6 and 12 months later, and whether each new member has a friend in the church. Totals only.
+- **Look ahead:** the coming questions, and whether last quarter's plan was done. **Add to my calendar** saves them as reminders that work without the app. They hold no figure, no plan and no name of a church.
+- **Hand over to the next officer:** one page with what is kept, what is open and what comes next, and one locked file with everything.
+- **Send it on:** two files for the mission's Union board. The five groups, the first year, visits and plans stay at the church. The town stands behind the church's name, because many churches share a name.
 
 ## Territory
 

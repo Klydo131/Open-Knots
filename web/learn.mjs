@@ -38,6 +38,7 @@ export const LESSONS = [
     { at: find('.church-form .card'), say: 'Type totals only, never names. An empty box means “not counted”, and it is left out.' },
     { at: find('.flock'), say: 'Each dot is a person. The two rows below are the people to look for.', maybe: true },
     { at: find('.found-list'), say: 'These sentences are worked out from what you typed, with a next step for each one.', maybe: true },
+    { at: named('Add to my calendar'), say: 'The app looks ahead: when to ask about new members, and whether a plan was done. This saves the days as reminders, without any figure.' },
     { at: named('Each month: remittance'), say: 'The treasurer has a page too. Press it.', click: true },
     { at: find('.church-live .card'), say: 'It adds the month, compares it with the deposit slip and finds missing receipt numbers.' },
     { at: named('Print to sign'), say: 'This prints one page for the treasurer, the elder and the pastor to sign.' },

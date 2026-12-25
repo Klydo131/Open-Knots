@@ -1,8 +1,8 @@
 // Ready compositions for a slide, other arrangements of a slide that is already filled, and sentences worked out from its figures.
 import { makeTable } from './table.mjs';
 import { WIDTH, HEIGHT, CHART_ROWS, PEOPLE_ROWS, TEXT_STYLES, adds, artItem, chartData, dataItem, newId, show, textItem } from './project.mjs';
-import { periodName, periodOf } from './history.mjs';
-import { GROUPS, grouped, inHundred, toVisit, trendTable } from './flock.mjs';
+import { periodName, periodOf, shift } from './history.mjs';
+import { GROUPS, grouped, inHundred, toVisit, trendTable, DONE, firstYear } from './flock.mjs';
 
 // The width of a line in ems, close enough to Arial to know where it breaks.
 const wide = (text, bold) => [...text].reduce((sum, c) => sum + (/[iljtfrI.,:;'|!()[\] ]/.test(c) ? .31 : /[mwMW@%—]/.test(c) ? .87 : /[A-Z]/.test(c) ? .7 : .55), 0) * (bold ? 1.06 : 1);
@@ -173,6 +173,13 @@ export function churchDeck(book, period, look, open) {
     if (joys.length) { const table = use('Welcome', [['Who', 'People'], ...joys.map(([key, label]) => [label, q[key]])]); add('', heading('Thank God for every one of them'), { ...dataItem('chart', table, { x: .7, y: 1.9, w: 11.9, h: 4.9 }), kind: 'people' }); }
     add('', strong('Who will you invite next Sabbath?', .7, 1, 11.9, 3, 80), block('accent', 0, 5, WIDTH, 2.5), strong('“Be not forgetful to entertain strangers.” Hebrews 13:2', .7, 5.75, 11.9, 1, 34, { color: 'bg' }));
     return { title: name + ' ' + period, tables, slides, apart: BOARD_TITLE };
+  }
+  const planned = book.quarters[shift(period, -3)]?.what;
+  if (planned && DONE[q.done]) add('', strong('Last quarter we said', .7, .8, 11.9, .8, 36), strong(planned, .7, 1.7, 11.9, 3, fits(planned, 11.9, 3, 60)), block('accent', 0, 5, WIDTH, 2.5), strong(DONE[q.done], .7, 5.75, 11.9, 1, 48, { color: 'bg' }));
+  const asked = firstYear(book, period).filter(x => x.stay !== null && x.stay <= x.joined), joined = asked.reduce((n, x) => n + x.joined, 0), stay = asked.reduce((n, x) => n + x.stay, 0);
+  if (joined) {
+    const table = use('The first year', [['Who', 'People'], ['Still with us', stay], ['To visit', joined - stay]]);
+    add('Speak about people by name only in private.', heading(show(stay) + ' of ' + show(joined) + ' new members are still with us'), { ...dataItem('chart', table, { x: .7, y: 1.9, w: 11.9, h: 3.9 }), kind: 'people' }, under('Baptized in ' + asked.map(x => x.from).join(', ') + '. “With us” means here or in another church.', 6.2));
   }
   if (grouped(q)) {
     const table = use('Our flock', [['Group', 'Members'], ...Object.entries(GROUPS).map(([key, [label]]) => [label, q[key] ?? 0])]);

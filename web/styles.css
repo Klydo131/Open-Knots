@@ -766,6 +766,8 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 .flock .away { fill:var(--care); }
 .verse { margin:14px 0 0; padding-top:12px; border-top:1px solid var(--line); font-size:15px; line-height:1.5; }
 .verse cite { font-style:normal; color:var(--muted); white-space:nowrap; }
+.look-ahead .toolbar { margin-top:16px; } @media (max-width:900px) { .church .church-live { display:contents; } .church-live > .card { order:-1; } .church-live > .look-ahead { order:1; } }
+.church-answer { display:grid; gap:10px; justify-items:start; margin:10px 0 14px; padding:12px 14px; border-radius:11px; background:var(--well); } .church-answer p { margin:0; } .church-answer .segmented { background:var(--paper); } .church-answer .action[aria-pressed=true] { background:var(--accent); color:var(--paper); }
 .found-list { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:12px; }
 .found-list li { display:grid; gap:2px; padding-left:14px; border-left:4px solid var(--mark-soft); font-size:15px; line-height:1.45; }
 .found-list .care { border-color:var(--care); }
@@ -812,7 +814,7 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
   body:has(.remit-paper) > :not(.remit-paper) { display:none!important; }
   body:has(.remit-paper) { margin:0; background:#fff; min-height:0; }
   .remit-paper { display:block; page:paper; color:#000; font:12pt/1.5 "Instrument Sans",sans-serif; }
-  .remit-paper h1 { font-size:22pt; margin:0; }
+  .remit-paper h1 { font-size:22pt; margin:0; } .remit-paper h2 { font-size:14pt; margin:6mm 0 0; } .remit-paper ul { margin:2mm 0 0; }
   .remit-paper table { width:100%; border-collapse:collapse; margin:8mm 0; font-size:10.5pt; }
   .remit-paper :is(th,td) { border:.3mm solid #777; padding:2mm; text-align:right; }
   .remit-paper :is(th,td):first-child { text-align:left; }

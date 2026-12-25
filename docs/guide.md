@@ -98,6 +98,7 @@ Press **Tell us** at the top of the page, or open **More → Feedback** on a sma
 | Who | Does this | Sends this |
 | --- | --- | --- |
 | Church clerk and elders | **My church**, Each quarter | The quarter's totals, locked |
+| New church officer | **My church**, Hand over to the next officer | The signed page and one locked file from the officer before |
 | Church treasurer | **My church**, Each month | The signed page, and the month's totals |
 | Personal ministries leader | **Territory**, your own town | Your town's answers, locked |
 | Mission office | **Union board** and **Territory**: open all the churches' files | **Send the totals** and **Send this territory** |

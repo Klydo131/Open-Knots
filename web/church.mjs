@@ -1,6 +1,6 @@
 // The page where a local church types its totals: one sheet a quarter and one sheet a month. The sums and sentences come from flock.mjs.
 import { madeWith } from './comfort.mjs';
-import { FIELDS, GROUPS, KINDS, PROMISE, churchTable, findings, fullName, givingTable, grouped, hasFigures, monthsOf, moved, newBook, openBook, quartersOf, remittance, sampleBook } from './flock.mjs';
+import { DONE, FIELDS, GROUPS, KINDS, PROMISE, ahead, calendar, churchTable, findings, firstYear, fullName, givingTable, grouped, handover, hasFigures, monthsOf, moved, newBook, openBook, quartersOf, remittance, sampleBook } from './flock.mjs';
 import { churchDeck } from './layouts.mjs';
 import { keepPlace, lookNow, takeDeck } from './builder.mjs';
 import { peopleParts, toSvg } from './art.mjs';
@@ -73,7 +73,7 @@ export function church(ui) {
     if (sheet === 'quarter') {
       const found = [...unread().map(title => ({ kind: 'check', title })), ...findings(book, quarter)];
       live.replaceChildren(card(element('h2', '', 'Every dot is a person'), ...dots(), element('p', 'verse', '“Be thou diligent to know the state of thy flocks.” ', element('cite', '', 'Proverbs 27:23'))),
-        card(element('h2', '', 'What the figures say'), ...(found.length ? [element('ul', 'found-list', ...found.map(x => element('li', x.kind, element('strong', '', x.title), x.text && element('span', '', x.text))))] : [text('Type what you know. Empty boxes are left out, and nothing is guessed.', 'hint')])));
+        card(element('h2', '', 'What the figures say'), ...(found.length ? [element('ul', 'found-list', ...found.map(x => element('li', x.kind, element('strong', '', x.title), x.text && element('span', '', x.text))))] : [text('Type what you know. Empty boxes are left out, and nothing is guessed.', 'hint')])), looking());
       return;
     }
     const sum = remittance(month, m());
@@ -90,16 +90,38 @@ export function church(ui) {
   const fileName = end => (sample ? 'SAMPLE ' : '') + (fullName(book) || 'church').replace(/[^\p{L}\p{N} -]/gu, '').trim().replace(/\s+/g, '-') + '-' + end;
   const deck = open => button(open ? 'Slides for the whole church' : 'Slides for the church board', async () => { await takeDeck(churchDeck(book, quarter, lookNow(), open)); navigate('builder'); status('Your slides are here. Undo takes them back.'); }, !open);
   const slides = deck(false), opens = deck(true);
-  const print = button('Print to sign', () => {
-    const sum = remittance(month, m()), kinds = Object.keys(KINDS).filter(key => sum.totals[key]), row = (tag, ...cells) => element('tr', '', ...cells.map(value => element(tag, '', value)));
-    const paper = element('div', 'remit-paper', madeWith(), element('h1', '', 'Monthly remittance'), element('p', '', name() + (book.parent ? ', ' + book.parent : '') + ' · ' + periodName(month) + (sample ? ' · SAMPLE' : '')),
-      element('table', '', element('thead', '', row('th', 'Date', 'Receipts', ...kinds.map(key => KINDS[key]), 'Total')), element('tbody', '', ...sum.lines.map(line => row('td', line.date, [line.from, line.to].filter(n => n != null).join(' to '), ...kinds.map(key => say(line[key] ?? 0)), say(remittance(month, { lines: [line], deposit: null }).total))), row('th', 'Total', '', ...kinds.map(key => say(sum.totals[key])), say(sum.total)))),
-      element('p', '', 'Deposit slip: ' + (m().deposit == null ? 'not typed' : say(m().deposit))), ...(sum.faults.length ? [element('h2', '', 'To settle'), element('ul', '', ...sum.faults.map(x => element('li', '', x)))] : []),
-      element('div', 'signs', ...['Church treasurer', 'Church elder', 'District pastor'].map(who => element('p', '', who + ', date'))), element('p', 'small', 'Attach the deposit slip and the receipts. This page has no names of givers.'));
+  const printPaper = (...parts) => {
+    const paper = element('div', 'remit-paper', madeWith(), ...parts);
     document.body.append(paper);
     addEventListener('afterprint', () => paper.remove(), { once: true });
     globalThis.print();
+  };
+  const print = button('Print to sign', () => {
+    const sum = remittance(month, m()), kinds = Object.keys(KINDS).filter(key => sum.totals[key]), row = (tag, ...cells) => element('tr', '', ...cells.map(value => element(tag, '', value)));
+    printPaper(element('h1', '', 'Monthly remittance'), element('p', '', name() + (book.parent ? ', ' + book.parent : '') + ' · ' + periodName(month) + (sample ? ' · SAMPLE' : '')),
+      element('table', '', element('thead', '', row('th', 'Date', 'Receipts', ...kinds.map(key => KINDS[key]), 'Total')), element('tbody', '', ...sum.lines.map(line => row('td', line.date, [line.from, line.to].filter(n => n != null).join(' to '), ...kinds.map(key => say(line[key] ?? 0)), say(remittance(month, { lines: [line], deposit: null }).total))), row('th', 'Total', '', ...kinds.map(key => say(sum.totals[key])), say(sum.total)))),
+      element('p', '', 'Deposit slip: ' + (m().deposit == null ? 'not typed' : say(m().deposit))), ...(sum.faults.length ? [element('h2', '', 'To settle'), element('ul', '', ...sum.faults.map(x => element('li', '', x)))] : []),
+      element('div', 'signs', ...['Church treasurer', 'Church elder', 'District pastor'].map(who => element('p', '', who + ', date'))), element('p', 'small', 'Attach the deposit slip and the receipts. This page has no names of givers.'));
   }, true);
+
+  const now = quarterOf(thisMonth), whenOf = x => x.period === now ? 'This quarter' : x.period;
+  // What belongs to the quarter on the screen is already said under “What the figures say”.
+  const soonList = () => {
+    const list = ahead(book, now).filter(x => x.period !== quarter);
+    return list.length ? element('ul', 'found-list', ...[...new Set(list.map(x => x.period))].map(period => element('li', 'care', element('strong', '', whenOf({ period })), ...list.filter(x => x.period === period).map(x => element('span', '', x.text))))) : text('When you count a baptism or write a plan, the day to ask about it appears here.', 'hint');
+  };
+  const looking = () => element('section', 'card look-ahead', element('h2', '', 'Look ahead'), text('What to ask, before someone is missing.', 'hint'), soonList(), toolbar(button('Add to my calendar', () => {
+    download((sample ? 'SAMPLE-' : '') + 'church-reminders.ics', new Blob([calendar(book, now, new Date())], { type: 'text/calendar' }));
+    status('Reminders saved for this quarter and the next four. Open the file with your calendar. It holds no figures and no names.');
+  })));
+  const printHandover = () => {
+    const h = handover(book, now), part = (title, list, none) => [element('h2', '', title), list.length ? element('ul', '', ...list.map(x => element('li', '', x))) : element('p', '', none)];
+    printPaper(element('h1', '', 'For the next officer'), element('p', '', name() + (book.parent ? ', ' + book.parent : '') + (sample ? ' · SAMPLE' : '')),
+      ...part('Kept in the file', [h.kept.length && 'Quarters: ' + h.kept.join(', '), h.months.length && 'Remittance: ' + h.months.map(periodName).join(', ')].filter(Boolean), 'Nothing yet.'),
+      ...part('Still open', h.open, 'Nothing that these figures show.'), ...part('Coming next', h.soon.map(x => whenOf(x) + ': ' + x.text), 'Nothing yet.'),
+      ...part('To hand over', ['The church book, the receipt books and all other records', 'The locked file from “Save a locked file”', 'Its password, spoken or on paper, never in the same message as the file', 'ACMS access: ask the mission to change it to the new officer', 'Then press “Clear everything” on the old device'], ''),
+      element('div', 'signs', ...['Officer until now', 'Next officer', 'Church elder'].map(who => element('p', '', who + ', date'))), element('p', 'small', 'For church officers only. Small counts can point to a person.'));
+  };
 
   const picker = Object.assign(element('input'), { type: 'file', accept: '.json', hidden: true });
   picker.setAttribute('aria-label', 'Saved church file');
@@ -113,8 +135,8 @@ export function church(ui) {
     const box = passwordBox(element, 'off');
     ask({ element, action, toolbar }, 'Open ' + file.name, 'Open', async () => { const plain = await unlock(parts, box.value).catch(() => null); if (plain === null) throw new Error('That password does not open this file.'); put(openBook(plain)); }, field('Password', box), showBox(element, box));
   });
-  const more = card(element('details', 'tool', element('summary', '', 'Save, open and clear'), text('Your figures stay in this browser on this device. Anyone who uses the same browser can read them' + (location.protocol === 'file:' ? ', and so can any other HTML file that is opened in it. Use the installed app for real figures. On' : ', so on') + ' a shared computer save a locked file and clear the page.'), toolbar(
-    button('Save a locked file', () => { const secret = newPassword({ element, text }); ask({ element, action, toolbar }, 'Save a locked file', 'Save', async () => { download(fileName('kept.json'), new Blob([await lock(JSON.stringify(book), secret.password())], { type: 'application/json' })); status('Locked file saved.'); }, secret.boxes); }),
+  const saveLocked = () => button('Save a locked file', () => { const secret = newPassword({ element, text }); ask({ element, action, toolbar }, 'Save a locked file', 'Save', async () => { download(fileName('kept.json'), new Blob([await lock(JSON.stringify(book), secret.password())], { type: 'application/json' })); status('Locked file saved.'); }, secret.boxes); });
+  const more = card(element('details', 'tool', element('summary', '', 'Open and clear'), text('Your figures stay in this browser on this device. Anyone who uses the same browser can read them' + (location.protocol === 'file:' ? ', and so can any other HTML file that is opened in it. Use the installed app for real figures. On' : ', so on') + ' a shared computer save a locked file and clear the page.'), toolbar(
     button('Open a saved file', () => picker.click()), picker,
     button('Clear everything', async () => {
       if (!confirm('Remove every quarter and month from this page and this device? This cannot be undone.')) return;
@@ -142,10 +164,15 @@ export function church(ui) {
   let form;
   if (sheet === 'quarter') {
     const before = book.quarters[shift(quarter, -3)] ?? {}, one = key => figure(FIELDS[key], q()[key], v => setQuarter(key, v), { previous: before[key] });
-    form = [...SECTIONS.map(([title, about, keys]) => card(element('h2', '', title), text(about, 'hint'), element('div', 'church-fields', ...keys.map(one)))),
-      card(element('h2', '', 'What will we do?'), text('Choose one thing with the church board. It becomes the last slide.', 'hint'), element('div', 'church-fields promise-fields', one('pairs'), one('homes'), ...Object.entries(PROMISE).map(([key, label]) => words(label, q()[key] ?? '', v => setQuarter(key, v), { what: 'Visit every home on the list', who: 'Elders and deaconesses', when: 'The last Sabbath of March' }[key]))),
+    const section = ([title, about, keys]) => card(element('h2', '', title), text(about, 'hint'), element('div', 'church-fields', ...keys.map(one))), first = firstYear(book, quarter), [people, ...others] = SECTIONS;
+    const year = card(element('h2', '', 'Their first year'), text('Give each new member a friend. Then count how many still worship, here or in another church.', 'hint'),
+      element('div', 'church-fields', one('guide'), ...first.map(x => figure('Of ' + say(x.joined) + ' baptized in ' + x.from + ', still with us', q()[x.key], v => setQuarter(x.key, v)))), ...(first.length ? [] : [text('The app asks about them 3, 6 and 12 months after baptism.', 'hint')]));
+    const answer = before.what ? [element('div', 'church-answer', element('p', '', 'Last quarter you planned: ', element('strong', '', before.what)), element('div', 'segmented', ...Object.entries(DONE).map(([key, label]) => { const b = action(label, () => { setQuarter('done', q().done === key ? '' : key); changed(); render(); }); b.setAttribute('aria-pressed', String(q().done === key)); return b; })),
+      ...(['part', 'no'].includes(q().done) && !q().what ? [button('Plan it again', () => { setQuarter('what', before.what); if (before.who) setQuarter('who', before.who); changed(); render(); })] : []))] : [];
+    form = [section(people), year, ...others.map(section),
+      card(element('h2', '', 'What will we do?'), ...answer, text('Choose one thing with the church board. It becomes the last slide.', 'hint'), element('div', 'church-fields promise-fields', one('pairs'), one('homes'), ...Object.entries(PROMISE).map(([key, label]) => words(label, q()[key] ?? '', v => setQuarter(key, v), { what: 'Visit every home on the list', who: 'Elders and deaconesses', when: 'The last Sabbath of March' }[key]))),
         text('Members are never dropped for not attending or not giving money. They are visited. (Church Manual, 2025)', 'callout')),
-      card(element('h2', '', 'Send it on'), text('The report holds members, ACMS, baptisms, attendance, visitors, care groups and the two counts of givers. The five groups and your plans stay here.', 'hint'),
+      card(element('h2', '', 'Send it on'), text('The report holds members, ACMS, baptisms, attendance, visitors, care groups and the two counts of givers. The five groups, the first year and your plans stay here.', 'hint'),
         toolbar(button('Download for the Union board', () => send('Download for the Union board', fileName(quarter.replace(' ', '-') + '.csv'), churchTable(book), 'It holds every quarter on this page, small counts included.'))))];
   } else {
     const lines = m().lines, line = (row, i) => {
@@ -164,5 +191,6 @@ export function church(ui) {
   }
   keep.tell = () => { if (saving.isConnected) saving.textContent = sample ? 'Sample. Every figure is fictional.' : keep.note; };
   paint();
-  return [top, element('div', 'church-bar', tabs, saving), who, towns, element('div', 'church', element('div', 'church-form', ...form, more), live)];
+  return [top, element('div', 'church-bar', tabs, saving), who, towns, element('div', 'church', element('div', 'church-form', ...form,
+    card(element('h2', '', 'Hand over to the next officer'), text('One page with what is kept, what is open and what comes next, and one locked file with everything.', 'hint'), toolbar(button('Print the handover page', printHandover), saveLocked())), more), live)];
 }

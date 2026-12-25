@@ -32,6 +32,8 @@ export const TASKS = [
   { name: 'Type or paste figures', view: 'builder', press: ['=data'], words: 'table spreadsheet excel sheets cells numbers data' },
   { name: 'Make a PowerPoint, Excel or PDF file', view: 'builder', press: ['=export'], words: 'download export share send print save power bi google slides i-download' },
   { name: 'Save a locked copy', view: 'builder', press: ['File', 'Save locked project'], words: 'password protect backup encrypt' },
+  { name: 'Hand over to the next officer', view: 'church', press: [], words: 'handover new clerk treasurer turnover change records' },
+  { name: 'See who to ask about next', view: 'church', press: ['Each quarter'], words: 'new members first year reminder calendar friend baptized plan' },
   { name: 'Count tithe and offerings', view: 'church', press: ['Each month: remittance'], words: 'treasurer money receipt deposit remittance ikapu handog' },
 ];
 

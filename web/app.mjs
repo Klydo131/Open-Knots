@@ -9,6 +9,7 @@ import { home } from './home.mjs';
 import { wear } from './days.mjs';
 import { board } from './board.mjs';
 import { church } from './church.mjs';
+import { rooms } from './rooms.mjs';
 import { territory } from './territory.mjs';
 import { approvedTable } from './history.mjs';
 import { toCsv } from './table.mjs';
@@ -1358,6 +1359,7 @@ function render() {
     builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures }),
     board: () => board({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'board' }),
     church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
+    rooms: () => rooms({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'rooms' }),
     territory: () => territory({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'territory' }),
     feedback: () => feedback({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'feedback' }),
     account: () => account({ element, action, text, toolbar, select, check, card, table, status, download, render }),

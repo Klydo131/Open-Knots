@@ -49,6 +49,7 @@ The half circle at the top of every page turns **Dark** on and off. **Comfort**,
 ## What you may type in
 
 - **Totals, never names.** My church, Territory, the Union board and Builder work with totals.
+- **Tables about people only in the Private room**, under **More → Private and public**. Use made-up ones until your organization has finished the [privacy kit](privacy-kit.md) checklist.
 - **Practice figures only in Import data and Studio.** A row there can stand for one person, so do not import a real register.
 - **Ask first.** Before you use the real totals of a church, ask the person who is responsible for its records.
 

@@ -9,6 +9,7 @@ import { ROADS, ROAD_ROWS, THINGS, drawnRoad, roadFrame } from './road.mjs';
 import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, openPlace, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
+import { personColumns } from './private.mjs';
 import { abandoned, place as spot, readKey, waiting, writeKey, saveLocal, loadLocal, cloudSupported, writeFile, askToKeep } from './store.mjs';
 import { angles, flat, turnable, SHAPE } from './depth.mjs';
 import { clicks, present as startShow, preview } from './show.mjs';
@@ -197,6 +198,18 @@ async function restore() {
 
 const arrived = [];
 export function receiveFiles(handles) { arrived.push(...handles); }
+async function utf8(file, advice) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); } catch { throw new Error(advice); }
+}
+export async function readTables(file) {
+  if (file.size > 10e6) throw new Error('Data files can be up to 10 MB.');
+  if (!/\.(csv|tsv|txt)$/i.test(file.name)) { const tables = await readWorkbook(await file.arrayBuffer()); return Object.assign(tables.map(figured), { notes: tables.notes }); }
+  const grid = parseDelimited(await utf8(file, 'Save this file as “CSV UTF-8” and open it again.'));
+  return [figured(makeTable(file.name.replace(/\.[^.]+$/, ''), grid.slice(headingRow(grid))))];
+}
+// Slides are made to be shown, so a table that seems to be about people is pointed to the Private room.
+const aboutPeople = tables => tables.some(t => personColumns(t, false).length) ? 'This table may hold names or contact details. If it does, press Undo and keep it under More, Private and public. Use only its totals here.' : '';
+const told = tables => [tables.notes, aboutPeople(tables)].filter(Boolean).join(' ');
 export const takeTables = list => { addTables(list); step = 'data'; };
 // Slides made on another page stand after the ones that are here, or in place of the untouched sample. Undo takes them back.
 export const lookNow = () => project.look ?? 'plain';
@@ -667,7 +680,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     if (/\.pptx$/i.test(handle.name)) await readDeck(file);
     else if (/\.json$/i.test(handle.name)) {
       await readProject(file, next => { if (untouched() || confirm(replacing)) { replaceProject(next); redraw(); } });
-    } else { let notes; if (handle.getFile) notes = await connectFile(handle); else { const tables = await readTables(file); addTables(tables); notes = tables.notes ?? ''; } step = 'data'; redraw(); status(notes); }
+    } else { let notes; if (handle.getFile) notes = await connectFile(handle); else { const tables = await readTables(file); addTables(tables); notes = told(tables); } step = 'data'; redraw(); status(notes); }
   };
   if (arrived.length) queueMicrotask(attempt(async () => { const faults = [];
     for (const handle of arrived.splice(0)) try { await openOutside(handle); } catch (error) { faults.push(handle.name + ': ' + error.message); }
@@ -679,7 +692,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     for (const t of tables) { t.link = newId(); links[t.link] = { handle, sheet: t.name, only: tables.length === 1, seen: file.lastModified, state: 'same' }; }
     addTables(tables, true);
     storeLinks();
-    return tables.notes ?? '';
+    return told(tables);
   }
   async function copy(parts, what) {
     if (!navigator.clipboard?.write) throw new Error('This browser cannot copy here. Download the file instead.');
@@ -861,16 +874,6 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         ...lost.map(name => select('“' + name + '” is now', columns, '', value => { renamed[name] = value; })));
     }
   }
-  async function readTables(file) {
-    if (file.size > 10e6) throw new Error('Data files can be up to 10 MB.');
-    if (!/\.(csv|tsv|txt)$/i.test(file.name)) { const tables = await readWorkbook(await file.arrayBuffer()); return Object.assign(tables.map(figured), { notes: tables.notes }); }
-    const grid = parseDelimited(await utf8(file, 'Save this file as “CSV UTF-8” and open it again.'));
-    return [figured(makeTable(file.name.replace(/\.[^.]+$/, ''), grid.slice(headingRow(grid))))];
-  }
-  async function utf8(file, advice) {
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); } catch { throw new Error(advice); }
-  }
-
   // What the show may do with figures: take one that was typed there, or bring in a connected file that changed.
   const LIVE = {
     linked: () => project.tables.some(t => links[t.link]),
@@ -898,10 +901,10 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const sources = card(element('h2', '', 'Add a table'),
       text('Use totals, never names. Files stay on this device.', 'callout'),
       field('Paste cells', paste),
-      toolbar(button('Add pasted table', () => { addTables([figured(makeTable('Pasted table', parseDelimited(paste.value)))]); redraw(); }, true),
+      toolbar(button('Add pasted table', () => { const tables = [figured(makeTable('Pasted table', parseDelimited(paste.value)))]; addTables(tables); redraw(); status(told(tables)); }, true),
         pickFile('Open CSV or Excel', '.csv,.tsv,.txt,.xlsx', async file => {
           const tables = await readTables(file);
-          addTables(tables); redraw(); status(tables.notes ?? '');
+          addTables(tables); redraw(); status(told(tables));
         }),
         ...(cloudSupported() ? [button('Connect a file', async () => {
           const picked = await picking(() => showOpenFilePicker({ types: [{ description: 'Excel or CSV', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'], 'text/csv': ['.csv'] } }] }));

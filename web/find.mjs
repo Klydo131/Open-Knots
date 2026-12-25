@@ -14,6 +14,7 @@ export const TOOLS = [
   { view: 'library', step: 'connect', name: 'Library & history', about: 'Approved totals of this session', words: 'snapshot saved archive' },
   { view: 'builder', step: 'present', name: 'Builder', about: 'Make and show slides', words: 'presentation powerpoint slides deck chart picture video canva gumawa presentasyon' },
   { view: 'studio', step: 'present', name: 'Studio', about: 'Brief the board on a quarter', words: 'quarterly briefing story png pdf' },
+  { view: 'rooms', name: 'Private and public', about: 'Names stay in, totals go out', words: 'sensitive secret hidden names members register gifts donors consent law room pribado lihim' },
   { view: 'home', name: 'Home', about: 'Start here', words: 'begin start front' },
   { view: 'learn', name: 'Learn', about: 'Short lessons on the real app', words: 'help tutorial guide how install tulong paano' },
   { view: 'overview', name: 'Overview', about: 'Where the quarter stands', words: 'summary status progress reporting' },

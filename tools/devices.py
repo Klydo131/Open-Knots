@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 SIZES = [(320, 568), (360, 800), (390, 844), (430, 932), (844, 390), (600, 960), (768, 1024), (820, 1180), (1024, 768), (1180, 820),
          (1280, 720), (1366, 768), (1536, 864), (1920, 1080), (2560, 1440), (3840, 2160)]
-PAGES = ['home', 'studio', 'builder', 'church', 'territory', 'board', 'sources', 'learn', 'account']
+PAGES = ['home', 'studio', 'builder', 'church', 'territory', 'board', 'sources', 'learn', 'rooms', 'account']
 FIND = r"""() => {
   const out = [], W = document.documentElement.clientWidth, seen = x => { const r = x.getBoundingClientRect(), shut = x.closest('details:not([open])'); return r.width > 1 && r.height > 1 && x.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !(shut && !x.closest('summary')) && !x.closest('[hidden],[inert],.skip,[aria-hidden=true]'); };
   const name = x => (x.getAttribute('aria-label') || x.textContent || x.id || x.className || x.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
@@ -37,16 +37,17 @@ def look(size):
         page.goto('http://127.0.0.1:4876/')
         for view in PAGES:
             if view != 'home':
+                view == 'rooms' and page.click('.tools summary')
                 page.click('#account' if view == 'account' else f'nav [data-view={view}]')
             sample = page.get_by_role('button', name='See a sample', exact=True)
-            if view in ('church', 'territory', 'board') and sample.count():
+            if view in ('church', 'territory', 'board', 'rooms') and sample.count():
                 sample.first.click()
             page.wait_for_timeout(450)
             lines += [f'{w}x{h} {view}: {x}' for x in page.evaluate(FIND)]
             if shots:
                 page.screenshot(path=shots / f'{view}_{w}.png')
             # A window that opens over the page keeps one column, and nothing in it is cut.
-            opens = {'home': '#comfort', 'account': '#page >> text="Make an account"'}.get(view)
+            opens = {'home': '#comfort', 'account': '#page >> text="Make an account"', 'rooms': '#page >> text="Make a public copy"'}.get(view)
             if opens:
                 page.click(opens)
                 page.wait_for_timeout(300)

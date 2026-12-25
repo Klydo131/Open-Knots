@@ -27,7 +27,7 @@ async function run(mode, task) {
 let vault = null;
 export const useVault = next => { vault = next; };
 export const place = (key, v = vault) => v ? 'account/' + v.id + '/' + key : key;
-const FIGURES = /^(church|territory|reports|feedback|project|damaged|mailbox|sendto|people|boardview|media\/.+)$/;
+const FIGURES = /^(church|territory|reports|feedback|project|damaged|mailbox|sendto|people|boardview|private|public|media\/.+)$/;
 // The place is part of the lock, so one sealed thing cannot be put where another one stood.
 async function seal(key, value, v = vault) {
   // A link to a file cannot be sealed, so no figures may stand beside it.
@@ -41,7 +41,10 @@ async function unseal(key, value, v = vault) {
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: value.iv, additionalData: new TextEncoder().encode(place(key, v)) }, v.vault, value.sealed)));
 }
 export const readKey = async (key, v = vault) => unseal(key, await run('readonly', store => store.get(place(key, v))), v);
+// What can point to a person is never kept without an account, whatever page asks for it.
+const ONLY_LOCKED = new Set(['private', 'public']);
 export async function writeKey(key, value, v = vault) {
+  if (ONLY_LOCKED.has(key) && !v && value !== null) throw new Error('Private figures are kept only with an account.');
   const kept = await seal(key, value, v);
   return run('readwrite', store => value === null ? store.delete(place(key, v)) : store.put(kept, place(key, v)));
 }

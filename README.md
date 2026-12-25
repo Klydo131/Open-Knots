@@ -195,6 +195,15 @@ An account is optional and stays on the device. There is no server, so there is 
 
 What it does not do: it cannot stop a harmful program, or somebody who uses the device while you are signed in. The office and kind of work show on the sign-in page. Names of connected files and folders are not encrypted, and the app cannot take them back: an unlocked copy in a connected folder can still be read there. If the password, the paper and the cards are all lost, the work is lost. No security specialist outside the project has reviewed it yet. An office that stops trusting an account does so on its own device only and must tell the others.
 
+## Private and public
+
+Open **More → Private and public**. It has two rooms, and one door between them.
+
+- **The Private room** holds tables about people. It opens only with an account, keeps everything encrypted, and shows bars in place of figures. **Show** asks for your password and covers the figures again after two minutes, or when you leave. Each table needs a reason and an end date.
+- **The Public room** holds totals only. **Make a public copy** never lets out a row or a column about a person. No total stands for fewer than five people, and no sum has one giver behind more than half of it. Small groups are put together, so nobody can work them out from the total. You read the copy before it leaves.
+
+Press **See a sample** to try it with made-up people. Do not keep real records before your organization has finished its [privacy impact assessment](docs/privacy-impact-assessment.md). The [privacy kit](docs/privacy-kit.md) has a checklist and a consent form to adapt. It is not legal advice.
+
 ## Feedback
 
 Press **Tell us** at the top of any page when something is hard, wrong or good. Choose how easy it was and write a few words. The form shows the whole note before you keep it.
@@ -221,7 +230,7 @@ The server cannot attest to the accuracy or approval of client-supplied snapshot
 
 ## Rebuilding the offline edition and checking it
 
-The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file and the web edition in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`, `python3 tools/account_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
+The app serves the vendored PptxGenJS 4.0.1 browser bundle including JSZip. Icons derive from Lucide Static 1.94.0. See THIRD_PARTY.txt and the font license. For optional build tools run `npm ci --ignore-scripts --prefix tools` from the project root. The tooling lock pins image-size 2.4.0. Run `python3 tools/icons.py` to regenerate icons and `python3 tools/build.py` to create the standalone file and the web edition in dist. On a machine with Python Playwright and its Chromium installed, start the default server and run `python3 tools/browser_smoke.py`, `python3 tools/account_smoke.py`, `python3 tools/rooms_smoke.py`. This creates synthetic outputs in dist. Browser print is intercepted for PDF testing. Manual device, Microsoft Office and assistive technology validation remain open.
 
 ## Reporting workflow
 
@@ -274,6 +283,10 @@ Design references: [Chart comparisons](https://analysisfunction.civilservice.gov
 Each chart uses a descriptive headline calculated from its displayed values. Missing months and withheld breakdowns disable trend statements. The quarterly title appears in the footer. Read chart as a table shows the same disclosure limits in plain HTML. Present and Export 4K PNG work as before. Print / Save PDF opens the browser print dialog for the selected slides only. Use landscape, no headers or margins, and Save as PDF if supported. Printed charts are raster images. Use the in-app table for accessible text.
 
 The self-contained HTML edition omits live directory access and server demo fixtures. Use only synthetic data. Accounts separate the work that is kept on one device. They do not decide who may approve what.
+
+## Making your own version
+
+Read [For developers who fork Open Knots](docs/for-developers.md) first. It lists the promises about privacy and security, and the tests that guard them.
 
 ## Contributing
 

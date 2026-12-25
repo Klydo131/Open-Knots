@@ -1227,3 +1227,26 @@ body[data-gate] #find { display:none; }
 @media(max-height:480px) and (orientation:landscape) { .board-say { font-size:.95rem; } .board-screen .board-notes > :nth-child(n+3) { display:none; } }
 .board-stage > .board-depth .depth { padding-top:calc(clamp(44px,2.7vw,120px) + 8px); }
 @media(orientation:portrait) and (min-width:900px) { .board-screen .action,.board-screen .toolbar span { font-size:clamp(1rem,1.7vw,2.6rem); } .board-screen .action { min-height:clamp(48px,5vw,120px); } }
+
+/* The two rooms: private figures lie under bars until somebody proves who they are. */
+.rooms { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; margin-bottom:16px; }
+@media(min-width:1000px) { .rooms { grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-items:start; } }
+.room-title { margin-bottom:14px; }
+.rooms .card > .toolbar { margin-bottom:14px; }
+.room-list { display:grid; gap:14px; }
+.room-table { display:grid; gap:10px; min-width:0; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--faint); }
+.room-head { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; }
+.room-head h3 { overflow-wrap:anywhere; }
+.room-state { padding:3px 10px; border-radius:99px; font-size:13px; font-weight:600; background:var(--warm); color:var(--warm-ink); }
+.room-state.open { background:var(--good-wash); color:var(--good-ink); }
+.room-grid { overflow:auto; max-height:24rem; border:1px solid var(--line); border-radius:10px; background:var(--paper); }
+.room-grid table { width:100%; }
+.room-grid :is(th,td) { padding:8px 12px; }
+.room-grid:not(.shown) td { color:transparent; user-select:none; background:linear-gradient(var(--edge) 0 0) 12px 50% / min(5.5rem,70%) 9px no-repeat; }
+:is(.room-grid,.room-preview) > *,.room-ticks .check,dialog.ask:has(.room-ticks,.room-preview) .check { margin:0; }
+.room-left { font-variant-numeric:tabular-nums; color:var(--muted); }
+.room-marks,.room-preview { display:grid; gap:8px; }
+.room-preview { max-height:19rem; overflow:auto; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--faint); }
+.room-ticks { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr)); gap:4px 12px; }
+.room-ticks small { color:var(--muted); }
+@media print { .rooms { display:none; } }

@@ -25,6 +25,8 @@ Never put real member names, register records, CSV exports or screenshots of rea
 
 `node tools/proof_bench.mjs` tries the rules of **Check slides** on true and wrong sentences. A true sentence that is called wrong costs more trust than a mistake that is missed, so a new rule must keep that number at zero. New sentences for `tools/proof_cases.json` are welcome, with made-up names and figures only. Once a sentence has been used to change a rule, it no longer measures how the rules do on new writing.
 
+`node tools/renew_bench.mjs` does the same for the sentences that follow new figures. The two numbers to keep low are sentences changed wrongly, and sentences that are out of date while nobody is told. Asking a person is always better than either.
+
 ## Movement must be smooth, on every device
 
 This is a rule, not a wish. A change that moves something, or changes a page, is ready when both tools below pass. They need Playwright for Python and the server on port 4876.

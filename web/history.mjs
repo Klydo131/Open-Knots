@@ -56,12 +56,16 @@ const key = value => String(value ?? '').normalize('NFC').toLowerCase().replace(
 // A period is text: "2026", "2026 Q3", "2026-07", "2026-07-04w" for the week that ends on that Sabbath, or "2026-07-04" for a day.
 // A week runs from Sunday to Sabbath and belongs to the month of its Sabbath. So every day is in one week, one month, one quarter and one year,
 // and nothing is counted twice. A date in a Period column is read as a month, as before, unless days are asked for.
+const QUARTERS = { '1s': 1, '2n': 2, '3r': 3, '4t': 4, fi: 1, se: 2, th: 3, fo: 4 };
 export function periodOf(raw, days = false) {
   const s = String(raw ?? '').trim().replace(/[T ]0?0:00:00(\.0+)?Z?$/, '');
   let m;
   if (/^(1[89]|20)\d\d$/.test(s)) return s;
   if ((m = s.match(/^((?:1[89]|20)\d\d)[ -]?Q([1-4])$/i))) return m[1] + ' Q' + m[2];
   if ((m = s.match(/^Q([1-4])[ -]?((?:1[89]|20)\d\d)$/i))) return m[2] + ' Q' + m[1];
+  // "1st Quarter 2025", "First Quarter of 2025" and "2025 1st Quarter".
+  if ((m = s.match(/^(1st|2nd|3rd|4th|first|second|third|fourth) (?:quarter|qtr\.?),?(?: of)? ((?:1[89]|20)\d\d)$/i))) return m[2] + ' Q' + QUARTERS[m[1].slice(0, 2).toLowerCase()];
+  if ((m = s.match(/^((?:1[89]|20)\d\d),? (1st|2nd|3rd|4th|first|second|third|fourth) (?:quarter|qtr\.?)$/i))) return m[1] + ' Q' + QUARTERS[m[2].slice(0, 2).toLowerCase()];
   if ((m = s.match(/^(week|day) ((?:1[89]|20)\d\d-\d\d-\d\d)$/i)) || (m = s.match(/^()((?:1[89]|20)\d\d-\d\d-\d\d)w$/))) return Number.isNaN(dayOf(m[2])) ? null : m[1].toLowerCase() === 'day' ? m[2] : weekOf(m[2]);
   if ((m = s.match(/^([a-z]{3,9})\.?[ -]((?:1[89]|20)\d\d)$/i)) && MONTHS.includes(m[1].slice(0, 3).toLowerCase())) return m[2] + '-' + String(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1).padStart(2, '0');
   if (days === true && /^(1[89]|20)\d\d-\d\d-\d\d$/.test(s)) return Number.isNaN(dayOf(s)) ? null : s;

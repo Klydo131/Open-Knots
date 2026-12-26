@@ -31,11 +31,11 @@ function fit(texts, w, h, most, gap) {
 const side = (look, ground) => artItem(look, { x: 9, y: 0, w: WIDTH - 9, h: HEIGHT }, 'accent', ground);
 const foot = (look, ground) => artItem(look, { x: 0, y: 5.95, w: WIDTH, h: HEIGHT - 5.95 }, 'accent', ground);
 const block = (color, x, y, w, h) => artItem('block', { x, y, w, h }, color);
-const words = (text, x, y, w, h, size, more) => textItem('Body', { text, x, y, w, h, size, ...more });
+export const words = (text, x, y, w, h, size, more) => textItem('Body', { text, x, y, w, h, size, ...more });
 const strong = (text, x, y, w, h, size, more) => words(text, x, y, w, h, size, { bold: true, ...more });
 
 // A long title gets smaller before it breaks into a second line.
-const heading = line => strong(line, .7, .6, 11.9, 1.2, [44, 40, 36, 32].find(size => linesOf(line, size, 11.8, true) === 1) ?? [36, 32, 28, 24].find(size => tall(line, size, 11.8, true) <= 1.2) ?? 20);
+export const heading = line => strong(line, .7, .6, 11.9, 1.2, [44, 40, 36, 32].find(size => linesOf(line, size, 11.8, true) === 1) ?? [36, 32, 28, 24].find(size => tall(line, size, 11.8, true) <= 1.2) ?? 20);
 
 const timed = table => table.rows.length > 1 && table.rows.every(row => periodOf(row[0]));
 // A new chart brings its highest figure forward and says so, because that is true of every table.

@@ -8,21 +8,23 @@ import { periodOf } from './history.mjs';
 
 export const LEVELS = { wrong: 'Looks wrong', look: 'Look again', better: 'Could be better' };
 export const SMALLEST = 14, MANY = 60;
-const plain = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’‘]/g, "'");
+export const plain = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’‘]/g, "'");
 const near = (a, b, room = 1e-9) => Math.abs(a - b) <= room + Math.abs(b) * 1e-12;
 const NUMBER = /(?<![\p{L}\p{N}_.,:/#-])((?:[₱$€£]|[Pp][Hh][Pp]|P)\s?)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s?%| percent\b| per cent\b| ?(?:million|thousand)\b|[kKmM]\b)?(?![\p{L}\p{N}_:/]|[.,-]\d)/gu;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
-const DATED = new RegExp(`\\b${MONTH}\\s+\\d{1,2}(?:\\s*[-–]\\s*\\d{1,2})?(?!\\d)|\\b\\d{1,2}(?:\\s*[-–]\\s*\\d{1,2})?\\s+(?:of\\s+)?${MONTH}(?![a-z])`, 'gi');
+const DATED = new RegExp(`\\b${MONTH}\\s+(?:3[01]|[12]?\\d)(?:\\s*[-–]\\s*\\d{1,2})?(?!\\d| na\\b)|\\b\\d{1,2}(?:\\s*[-–]\\s*\\d{1,2})?\\s+(?:of\\s+)?${MONTH}(?![a-z])`, 'gi');
 // Things that hold a number but are not a figure: a telephone, a verse, a time, a date, a page, a year of age.
-const NOT_FIGURES = [/\b(?:every|each|per)\s(?:₱|PHP|P)?\s?1(?:0|,0)00?0?\b/gi, /(?<!\d)(?:\+\d{1,3}[\s-]?)?0?\d{2,4}[\s-]\d{3}[\s-]\d{4}(?!\d)|(?<![\d.,])0\d{3,}/g, /(?<!\p{L})(?:[1-3]\s)?\p{L}+\s\d+:\d+(?:\s*[-–,]\s*\d+)*/gu, /\b\d{1,2}:\d{2}\b/g, DATED, /\b(?:slide|page|psalms?|chapter|verse|article|section|room|no\.|number|phase|part|step|week|day|quarter|age|aged|ages)\s+\d+\b/gi];
+const NOT_FIGURES = [/\(\d{2,3}\)\s?\d{3,4}[\s-]?\d{4}(?!\d)/g, /\b(?:every|each|per)\s(?:₱|PHP|P)?\s?1(?:0|,0)00?0?\b/gi, /(?<!\d)(?:\+\d{1,3}[\s-]?)?0?\d{2,4}[\s-]\d{3}[\s-]\d{4}(?!\d)|(?<![\d.,])0\d{3,}/g, /(?<!\p{L})(?:[1-3]\s)?\p{L}+\s\d+:\d+(?:\s*[-–,]\s*\d+)*/gu, /\b\d{1,2}:\d{2}\b/g, DATED, /\b(?:slide|page|psalms?|chapter|verse|article|section|room|no\.|number|phase|part|step|week|day|quarter|age|aged|ages)\s+\d+\b/gi];
 const ABOUT = /\b(about|around|roughly|nearly|almost|some|over|more than|under|less than|at least|below|above|beyond|up to|crossed|passed|past|halos|mga|higit|mahigit)\s*$/;
 
-const TURN = { first: 1, second: 2, third: 3, fourth: 4, last: 4 };
+const TURN = { first: 1, second: 2, third: 3, fourth: 4, last: 4, '1st': 1, '2nd': 2, '3rd': 3, '4th': 4, unang: 1, ikalawang: 2, ikatlong: 3, 'ikaapat na': 4 };
+const QUARTER = /\b(first|second|third|fourth|last|1st|2nd|3rd|4th|unang|ikalawang|ikatlong|ikaapat na) quarter(?:,| of| ng)? ((?:19|20)\d\d)\b/g;
 // "The first quarter of 2026" and "Q1 2026" are the row 2026 Q1.
 // A month is written with a capital, so that the word "may" is not one. "May 12" is a day.
-const read = sentence => plain(sentence.replace(new RegExp('\\b(' + MONTHS.join('|') + ')\\b(?! \\d{1,2}(?!\\d))', 'g'), name => name + ' month' + String(MONTHS.indexOf(name) + 1).padStart(2, '0'))).replace(/\bq([1-4])[ ,]+((?:19|20)\d\d)\b/g, '$2 q$1').replace(/\b(first|second|third|fourth|last) quarter of ((?:19|20)\d\d)\b/g, (_, n, year) => year + ' q' + TURN[n]);
-export const sentences = text => String(text ?? '').split(/\n+|(?<=[.!?])\s+(?=[\p{Lu}\d“"])/u).map(x => x.trim()).filter(Boolean);
+const SHORT = new RegExp('\\b(?:' + MONTHS.map(name => name.slice(0, 3)).join('|') + ')t?\\.?(?= (?:19|20)\\d\\d)', 'g');
+export const read = sentence => plain(sentence.replace(SHORT, name => MONTHS.find(x => x.startsWith(name.slice(0, 3)))).replace(new RegExp('\\b(' + MONTHS.join('|') + ')\\b(?! \\d{1,2}(?!\\d))', 'g'), name => name + ' month' + String(MONTHS.indexOf(name) + 1).padStart(2, '0'))).replace(/\bq([1-4])(?:,| of| ng)? ?((?:19|20)\d\d)\b/g, '$2 q$1').replace(QUARTER, (_, n, year) => year + ' q' + TURN[n]);
+export const sentences = text => String(text ?? '').split(/\n+|(?<=[.!?])(?<!\b(?:Mt|St|Sta|Sto|Dr|Ptr|Pr|Mr|Mrs|Ms|Bro|Sis|Rev|Eld|No)\.)\s+(?=[\p{Lu}\d“"])/u).map(x => x.trim()).filter(Boolean);
 export function figuresIn(sentence) {
   let text = sentence;
   for (const rule of NOT_FIGURES) text = text.replace(rule, found => ' '.repeat(found.length));
@@ -31,7 +33,7 @@ export function figuresIn(sentence) {
     const times = /^(m|million)$/.test(unit) ? 1e6 : /^(k|thousand)$/.test(unit) ? 1e3 : 1;
     // A bare year is a date, not a count.
     if (!m[1] && !unit && !raw.includes(',') && !places && n >= 1800 && n <= 2100) return [];
-    return [{ raw, value: n * times, percent, step: times / 10 ** places, about: ABOUT.exec(plain(text.slice(0, m.index)))?.[1], at: m.index + m[0].indexOf(raw) }];
+    return [{ raw, value: n * times, percent, unit: times, step: times / 10 ** places, about: ABOUT.exec(plain(text.slice(0, m.index)))?.[1], at: m.index + m[0].indexOf(raw) }];
   });
 }
 
@@ -65,7 +67,7 @@ export function provenBy(table) {
   for (const word of [...columns, ...rows.flat().filter(v => typeof v === 'string')]) for (const f of figuresIn(word)) worked.push({ value: f.value });
   return { cells, sums, worked, shares, rates };
 }
-const holds = (figure, value) => {
+export const holds = (figure, value) => {
   if (near(figure.value, value, figure.step === 1 ? .5 : figure.step / 2)) return figure.step !== 1 || Number.isInteger(value) || Math.round(value) === figure.value || Math.floor(value) === figure.value;
   if (!figure.about || !value) return false;
   const way = /over|more|least|higit|crossed|pass|past/.test(figure.about) ? 1 : /nearly|almost|under|less|up to|halos/.test(figure.about) ? -1 : 0, gap = (value - figure.value) / figure.value;
@@ -84,28 +86,29 @@ export function slip(a, b) {
   return off.length === 1 && x.length > 2 || off.length === 2 && off[1] === off[0] + 1 && x[off[0]] === y[off[1]] && x[off[1]] === y[off[0]];
 }
 
-const NOT = /\b(not|no|never|without|isn't|aren't|wasn't|didn't|hindi|if|would|could|should|may(?! month)|might|goals?|targets?|pray\w*|plans?|hope to|want|let us|let's)\b|\?/;
-const PLAN = /\b(plans?|goals?|targets?|prayers?|needs|next steps?|what we will do|plano)\b/;
-const HIGH = /\b(highest|largest|biggest|greatest|leads|tops|the most|best(?= (?:quarter|year|month|week))|pinakamataas|pinakamarami(?:ng)?|pinakamalaki(?:ng)?)\b/, LOW = /\b(lowest|smallest|the fewest|the least|pinakamababa|pinakakaunti(?:ng)?)\b/;
+export const NOT = /\b(not|no|never|without|isn't|aren't|wasn't|didn't|hindi|if|would|could|should|may(?! month| \d| mga)|might|goals?|targets?|pray\w*|plans?|hope to|want|let us|let's)\b|\?/;
+export const PLAN = /\b(vision|plans?|goals?|targets?|prayers?|needs|next steps?|what we will do|plano)\b/;
+export const HIGH = /\b(highest|largest|biggest|greatest|busiest|leads|tops|the most|best(?= (?:quarter|year|month|week))|nanguna|nangunguna|than (?:in |on )?any|than all others|pinakamataas|pinakamarami(?:ng)?|pinakamalaki(?:ng)?)\b/, LOW = /\b(lowest|smallest|the fewest|the least|pinakamababa|pinakamaliit|pinakakaunti(?:ng)?)\b/;
 // "The highest hill" is not about a column. What follows has to be a column, people, or the end of the thought.
 const ABOUT_FIGURES = /^(?:$|[.,;:!]| (?:in|with|at|of|for|on|this|last|by|again|number|total|count|figure|score|share|average|attendance|people|quarter|year|month|week|members|visitors|guests|baptisms|growth)\b)/, LEADER = new RegExp(HIGH.source + '|' + LOW.source);
 const COMPARED = /\b(then|jumped|dipped|dropped|from|more|less|fewer|ahead|behind|than|short|left|need|needs|gap|grew|rose|fell|gained|lost|up|down|by|and|both|together|total|average|remaining|difference|added|increase|decrease|kulang|dagdag)\b/;
-const HEDGE = /\b(second|third|among|one of|most of|at most|at least|except|after|than|next to|since|yet|so far|ever)\b/;
-const UP = /\b(rose|risen|grew|grown|increased|climbed|went up|goes up|is up|are up|up by|up from|tumaas|dumami|lumago)\b/, DOWN = /\b(fell|fallen|dropped|declined|decreased|shrank|went down|goes down|is down|are down|down by|down from|bumaba|kumaunti)\b/;
+export const HEDGE = /\b(second(?! quarter)|third(?! quarter)|among|one of|most of|at most|at least|except|after|than(?! (?:in |on )?(?:any|all other))|next to|since|yet|so far|ever)\b/;
+export const UP = /\b(rose|risen|grew|grown|increased|climbed|went up|goes up|is up|are up|up by|up from|tumaas|dumami|lumago)\b/, DOWN = /\b(fell|fallen|dropped|declined|decreased|shrank|went down|goes down|is down|are down|down by|down from|bumaba|kumaunti)\b/;
 const plainNames = new Map();
-const quick = name => { let n = plainNames.get(name); if (n === undefined) { if (plainNames.size > 20000) plainNames.clear(); plainNames.set(name, n = plain(name).trim().replace(/^(?:19|20)\d\d-(\d\d)$/, 'month$1')); } return n; };
+const quick = name => { let n = plainNames.get(name); if (n === undefined) { if (plainNames.size > 20000) plainNames.clear(); plainNames.set(name, n = (/q[1-4]|quarter|^[a-z]{3,9}\.? \d{4}$/i.test(name) && periodOf(name)?.toLowerCase() || plain(name).trim()).replace(/^(?:19|20)\d\d-(\d\d)$/, 'month$1')); } return n; };
 const has = (text, name) => { const n = quick(name); return n.length > 1 && text.includes(n) && new RegExp('(?<![\\p{L}\\p{N}])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'u').test(text); };
 // "Hope" inside "New Hope" is not a second church.
-const named = (text, names) => { const found = [...new Set(names.filter(name => has(text, name)))]; return found.filter(a => !found.some(b => quick(b) !== quick(a) && quick(b).includes(quick(a)) && !has(text.replaceAll(quick(b), ' '), a))); };
+export const named = (text, names) => { const found = [...new Set(names.filter(name => has(text, name)))]; return found.filter(a => !found.some(b => quick(b) !== quick(a) && quick(b).includes(quick(a)) && !has(text.replaceAll(quick(b), ' '), a))); };
 
 // "Our goal is 500" is a plan. "Hope reached 60% of its goal" is a claim, when the table has the goals and the name.
-const planned = (text, tables) => NOT.test(tables.some(t => t.columns.some(name => /\b(goal|target)s?\b/i.test(name)) && t.rows.some(row => has(text, String(row[0] ?? '')))) ? text.replace(/\b(goal|target)s?\b/g, '') : text);
-function againstTable(sentence, table, drawn = []) {
+export const planned = (text, tables) => NOT.test(tables.some(t => t.columns.some(name => /\b(goal|target)s?\b/i.test(name)) && t.rows.some(row => has(text, String(row[0] ?? '')))) ? text.replace(/\b(goal|target)s?\b/g, '') : text);
+export const leads = (text, table) => { const word = LEADER.exec(text), rest = word && text.slice(word.index + word[0].length); return Boolean(word) && (/leads|tops|nang|than/.test(word[0]) || ABOUT_FIGURES.test(rest) || table.columns.some(name => plain(name).split(/\s+/).some(w => rest.startsWith(' ' + w)))); };
+export function againstTable(sentence, table, drawn = []) {
   const text = read(sentence), labels = table.rows.map(row => String(row[0] ?? '')), numeric = table.columns.flatMap((name, c) => c && table.rows.some(row => typeof row[c] === 'number') ? [c] : []);
   if (NOT.test(text) || !numeric.length || typeof table.rows[0]?.[0] === 'number' && !periodOf(table.rows[0][0])) return null;
   const spoken = numeric.filter(c => has(text, table.columns[c])), columns = spoken.length ? spoken : [...numeric].sort((a, b) => drawn.includes(table.columns[b]) - drawn.includes(table.columns[a])), who = named(text, labels), at = c => table.rows.map(row => row[c]);
   const high = HIGH.test(text), low = LOW.test(text), up = UP.test(text), down = DOWN.test(text);
-  const word = LEADER.exec(text), rest = word && text.slice(word.index + word[0].length), fits = word && (/leads|tops/.test(word[0]) || ABOUT_FIGURES.test(rest) || table.columns.some(name => plain(name).split(/\s+/).some(w => rest.startsWith(' ' + w))));
+  const fits = leads(text, table);
   if (high !== low && fits && !HEDGE.test(text) && who.length === 1 && labels.indexOf(who[0]) === labels.lastIndexOf(who[0])) {
     const r = labels.indexOf(who[0]), best = c => { const known = at(c).filter(v => typeof v === 'number'); return high ? Math.max(...known) : Math.min(...known); };
     if (columns.every(c => typeof table.rows[r][c] === 'number' && table.rows[r][c] !== best(c))) {

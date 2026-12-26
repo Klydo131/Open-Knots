@@ -6,6 +6,7 @@ import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, 
   MEMBERSHIP, membership, membershipValues, lostColumns, replaceTable, readCaptions, plainVideo } from './project.mjs';
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
 import { ROADS, ROAD_ROWS, THINGS, drawnRoad, roadFrame } from './road.mjs';
+import { comesNext, followed, laterColumns, mainColumn, whatChanged, withChange, withWords } from './renew.mjs';
 import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, openPlace, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
@@ -211,7 +212,8 @@ export async function readTables(file) {
 // Slides are made to be shown, so a table that seems to be about people is pointed to the Private room.
 const aboutPeople = tables => tables.some(t => personColumns(t, false).length) ? 'This table may hold names or contact details. If it does, press Undo and keep it under More, Private and public. Use only its totals here.' : '';
 const told = tables => [tables.notes, aboutPeople(tables)].filter(Boolean).join(' ');
-export const takeTables = list => { addTables(list); step = 'data'; };
+export const takeTables = list => { step = 'data'; if (!untouched() && comesNext(project, list)) { nextFigures = list; return; } addTables(list); };
+let nextFigures = null;
 // Slides made on another page stand after the ones that are here, or in place of the untouched sample. Undo takes them back.
 export const lookNow = () => project.look ?? 'plain';
 // What the home page shows of the Builder: the work that is here, and a slide drawn from any project.
@@ -640,6 +642,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     if (quiet && (!next.rows.length || lostColumns(project, name, next).length)) throw new Error(file.name + ' no longer has the columns this presentation needs. The last figures stay on the screen.');
     tableAt = at;
     if (!next.rows.length || lostColumns(project, name, next).length) return replaceForm([next], done);
+    if (!quiet) { const { changes, left } = followed(project, [[name, next]]); if (changes.length || left.length) return replaceForm([next], done); }
     edit(replaceTable(project, name, next));
     done(); redraw();
     status(name + ' now has the figures from ' + file.name + '. Undo brings the old ones back.');
@@ -649,7 +652,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   async function pullWorkbook() {
     const target = out.xlsx, file = await target.handle.getFile(), tables = await readWorkbook(await file.arrayBuffer(), true);
     const names = sheetNames(project.tables);
-    let next = project, count = 0;
+    let next = project; const news = [];
     for (const [i, t] of project.tables.entries()) {
       const found = tables.find(x => x.name === names[i]);
       // Going on without it would write the old figures back over the person's work.
@@ -657,10 +660,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       if (!found || same(t, found)) continue;
       const lost = lostColumns(next, t.name, found);
       if (lost.length) throw new Error('A chart needs the column ' + lost.join(', ') + ' in the sheet “' + found.name + '”. Put it back in Excel, or replace the Excel file.');
-      next = replaceTable(next, t.name, found); count++;
+      next = replaceTable(next, t.name, found); news.push([t.name, found]);
     }
     target.seen = file.lastModified; target.state = 'saved';
-    if (count) edit(next); else { await storeOut('xlsx', target); if (target.waiting) laterFile('xlsx'); }
+    const count = news.length, words = count ? followed(project, news) : null;
+    if (count) { edit(next); if (words.changes.length || words.left.length) { const list = wordsList(words); ask('New figures are in', 'Use these words', () => { edit(withWords(project, list.chosen, [...words.left, ...list.skipped])); redraw(); }, list.node); } } else { await storeOut('xlsx', target); if (target.waiting) laterFile('xlsx'); }
     redraw();
     status(count ? 'Updated ' + count + (count === 1 ? ' table' : ' tables') + ' from ' + file.name + '. Undo brings the old figures back.' : 'The figures in ' + file.name + ' are the same as here.');
   }
@@ -684,7 +688,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     if (/\.pptx$/i.test(handle.name)) await readDeck(file);
     else if (/\.json$/i.test(handle.name)) {
       await readProject(file, next => { if (untouched() || confirm(replacing)) { replaceProject(next); redraw(); } });
-    } else { let notes; if (handle.getFile) notes = await connectFile(handle); else { const tables = await readTables(file); addTables(tables); notes = told(tables); } step = 'data'; redraw(); status(notes); }
+    } else { let notes; if (offerNext(await readTables(file))) return; if (handle.getFile) notes = await connectFile(handle); else { const tables = await readTables(file); addTables(tables); notes = told(tables); } step = 'data'; redraw(); status(notes); }
   };
   if (arrived.length) queueMicrotask(attempt(async () => { const faults = [];
     for (const handle of arrived.splice(0)) try { await openOutside(handle); } catch (error) { faults.push(handle.name + ': ' + error.message); }
@@ -839,9 +843,22 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     dataItem('chart', from, { kind: 'bridge', title: 'What changed', y: 1.85, h: 4.3 }),
     textItem('Body', { text: made.summary, y: 6.35, w: 11.9, h: .75, size: 18 })];
 
-  function replaceForm(given = [], done = () => {}) {
+  // The words that follow the figures, each with a tick, and the ones that a person has to write.
+  function wordsList({ changes, left }) {
+    const boxes = changes.filter(x => x.field !== 'mark').map(change => {
+      const box = check('', () => {}); box.firstChild.checked = true;
+      box.append(element('span', 'reworded', element('small', '', 'Slide ' + (change.slide + 1) + (change.field === 'notes' ? ', notes' : change.field === 'title' ? ', chart title' : '')), element('del', '', change.before), element('ins', '', change.after),
+        ...(left.some(x => x.slide === change.slide && x.item === change.item && x.field === change.field) ? [element('small', 'part', 'Part of this text still needs you. See below.')] : [])));
+      return [change, box];
+    });
+    const node = element('div', 'rewording',
+      ...(boxes.length ? [element('h3', '', boxes.length === 1 ? '1 text follows the figures' : boxes.length + ' texts follow the figures'), element('div', 'rewords', ...boxes.map(x => x[1]))] : []),
+      ...(left.length ? [element('h3', '', left.length === 1 ? '1 sentence needs you' : left.length + ' sentences need you'), element('ul', 'findings', ...left.slice(0, 30).map(x => element('li', 'finding look', element('span', '', element('strong', '', 'Slide ' + (x.slide + 1)), element('span', '', x.text), element('span', 'hint', x.why)))))] : []));
+    return { node, get chosen() { return [...changes.filter(x => x.field === 'mark'), ...boxes.filter(([, box]) => box.firstChild.checked).map(([change]) => change)]; }, get skipped() { return boxes.filter(([, box]) => !box.firstChild.checked).map(([change]) => change); } };
+  }
+  function replaceForm(given = [], done = () => {}, instead) {
     const old = table(), paste = element('textarea', 'speaker'), keep = keepBox(true), found = element('div', 'found');
-    let tables = given, at = 0, renamed = {};
+    let tables = given, at = 0, renamed = {}, left = [], list = null, changed = null, change = null;
     paste.rows = 4; paste.placeholder = 'Copy the new cells, with their column names, and paste them here.';
     const form = ask('Replace “' + old.name + '” with new figures', 'Replace figures', () => {
       const next = tables[at];
@@ -850,18 +867,22 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       const lost = lostColumns(project, old.name, next);
       if (lost.some(name => !renamed[name])) throw new Error('Choose the new column for ' + lost.filter(name => !renamed[name]).join(', ') + '.');
       if (keep.on) saveCopy();
-      edit(replaceTable(project, old.name, next, renamed));
+      let made = replaceTable(project, old.name, next, renamed);
+      if (list) made = withWords(made, list.chosen, [...left, ...list.skipped]);
+      if (change?.firstChild.checked) made = withChange(made, old.name, changed, mainColumn(project, old.name));
+      edit(made);
       done();
       pageAt = 0;
       const count = project.slides.filter(s => s.check).length;
       if (count) { step = 'slides'; slideAt = project.slides.findIndex(s => s.check); chosen = null; }
       redraw();
       status('New figures are in.' + (count ? ' Check the words on ' + count + (count === 1 ? ' slide.' : ' slides.') : ''));
-    }, text('Charts and tables update and your design stays. Words you typed do not change, so slides to check are marked.', 'callout'),
-    field('Paste cells', paste), toolbar(pickFile('Open new CSV or Excel', '.csv,.tsv,.txt,.xlsx', async file => {
+    }, text('Charts, tables and the sentences that these figures prove are updated together. Your design stays.', 'callout'),
+    ...(given.length ? [] : [field('Paste cells', paste), toolbar(pickFile('Open new CSV or Excel', '.csv,.tsv,.txt,.xlsx', async file => {
       try { tables = await readTables(file); paste.value = ''; at = 0; form.say(tables.notes ?? ''); } catch (error) { tables = []; form.say(error.message); }
       review();
-    })), found, keep.box);
+    }))]), found, keep.box);
+    if (instead) form.form.lastChild.append(action('Add as a new table', () => { form.form.closest('dialog').close(); instead(); }));
     paste.oninput = () => {
       try { tables = paste.value.trim() ? [figured(makeTable('New figures', parseDelimited(paste.value)))] : []; at = 0; form.say(''); } catch (error) { tables = []; form.say(error.message); }
       review();
@@ -869,13 +890,26 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     review();
     function review() {
       const next = tables[at];
-      renamed = {};
+      renamed = {}; list = null; changed = null;
       if (!next) { found.replaceChildren(); return; }
-      const lost = lostColumns(project, old.name, next);
+      const lost = lostColumns(project, old.name, next), later = laterColumns(old, next), words = element('div', 'rewording'), slides = element('div');
+      for (const name of lost) if (later[name]) renamed[name] = later[name];
+      const compare = () => {
+        list = null; changed = null; change = null; left = [];
+        if (!next.rows.length || lost.some(name => !renamed[name])) { words.replaceChildren(); slides.replaceChildren(); return; }
+        const result = followed(project, [[old.name, next, renamed]]), column = mainColumn(project, old.name);
+        left = result.left; list = wordsList(result); words.replaceChildren(list.node);
+        changed = column && whatChanged(old, next, column, renamed);
+        const room = project.slides.length < 200 && (project.tables.length < 50 || project.tables.some(t => t.name === changed?.name));
+        change = changed && room ? check('Add a slide that shows what changed in ' + column, () => {}) : null;
+        if (change) change.firstChild.checked = true;
+        slides.replaceChildren(...(change ? [change] : []));
+      };
       const columns = [['', 'Choose…'], ...next.columns.map(name => [name, name])];
       found.replaceChildren(...(tables.length > 1 ? [select('Sheet', tables.map((t, i) => [String(i), t.name]), String(at), value => { at = Number(value); review(); })] : []),
         text(next.rows.length + (next.rows.length === 1 ? ' row' : ' rows') + ' found. The table now has ' + old.rows.length + '.', 'hint'),
-        ...lost.map(name => select('“' + name + '” is now', columns, '', value => { renamed[name] = value; })));
+        ...lost.map(name => select('“' + name + '” is now', columns, renamed[name] ?? '', value => { renamed[name] = value; compare(); })), words, slides);
+      compare();
     }
   }
   // What the show may do with figures: take one that was typed there, or bring in a connected file that changed.
@@ -899,6 +933,17 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     startShow({ project: finished(project), draw: s => drawSlide(s, true), from, live: LIVE, element, action, toolbar, status, closed: () => top.querySelector('.primary')?.focus() });
   }
 
+  // The same places and columns again: the figures of the next period. A new table is one press away.
+  function offerNext(tables) {
+    const found = untouched() ? null : comesNext(project, tables);
+    if (!found) return false;
+    tableAt = project.tables.findIndex(t => t.name === found.name);
+    // A workbook may bring several tables. Each is offered in turn, and one that is new is added.
+    const rest = tables.filter(t => t !== found.next && !project.tables.some(old => same(old, t)));
+    replaceForm([found.next], () => { if (rest.length) setTimeout(() => { if (!offerNext(rest)) { addTables(rest); redraw(); } }); }, () => { addTables(tables); redraw(); status(told(tables)); });
+    return true;
+  }
+  if (nextFigures) { const tables = nextFigures; nextFigures = null; queueMicrotask(() => offerNext(tables)); }
   function dataStep() {
     const paste = element('textarea', 'speaker');
     paste.rows = 4; paste.placeholder = 'Copy cells in Excel or Google Sheets, then paste them here.';
@@ -908,6 +953,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       toolbar(button('Add pasted table', () => { const tables = [figured(makeTable('Pasted table', parseDelimited(paste.value)))]; addTables(tables); redraw(); status(told(tables)); }, true),
         pickFile('Open CSV or Excel', '.csv,.tsv,.txt,.xlsx', async file => {
           const tables = await readTables(file);
+          if (offerNext(tables)) return;
           addTables(tables); redraw(); status(told(tables));
         }),
         ...(cloudSupported() ? [button('Connect a file', async () => {

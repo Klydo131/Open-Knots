@@ -36,7 +36,8 @@ export const LOOKS = {
 const SERIES = { Palm: ['#5a97e6', '#e07f45', '#ab84d8'], Marigold: ['#2560ad', '#b1431f', '#7d3c98'], Lagoon: ['#2568b4', '#c4512b', '#0c8567'],
   Dawn: ['#2a66b0', '#c8532a', '#108768'], Paper: ['#2a6fc4', '#d1602f', '#1f9478'] };
 // One column of figures wears a color of the slide. Several columns need colors that stay apart for everyone.
-export const chartColors = (colors, data) => data.series.length === 1 ? [colors.second] : colors.series;
+// What was stands back, and what is now comes forward.
+export const chartColors = (colors, data) => data.series.length === 1 ? [colors.second] : data.series.length === 2 && data.series[0].name === 'Before' && data.series[1].name === 'Now' ? [colors.mute, colors.second] : colors.series;
 export function palette(theme) {
   const [bg, accent, second, ink] = LOOKS[theme], part = (color, i) => parseInt(color.slice(i, i + 2), 16);
   // Bars around a highlighted one stand back, between the background and the main color.

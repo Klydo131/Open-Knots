@@ -5,6 +5,7 @@ node_modules/
 *.json
 !package.json
 !/tools/proof_cases.json
+!/tools/renew_cases.json
 !package-lock.json
 !/.claude/settings.json
 /private/

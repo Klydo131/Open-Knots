@@ -1252,3 +1252,8 @@ body[data-gate] #find { display:none; }
 .finding > span { flex:1 1 320px; display:grid; gap:2px; line-height:1.45; } .finding strong { font-size:13px; color:var(--muted); } .finding.wrong strong { color:var(--bad); }
 .canvas-side > .findings { margin-top:12px; padding:0 14px; border-radius:12px; background:var(--paper); border:1px solid var(--line); } .canvas-side .finding:first-child { border-top:0; }
 .check-slides { margin-bottom:18px; } .check-slides .findings { margin:14px 0; }
+.rewording,.rewords { display:grid; gap:10px; min-width:0; } .rewording h3 { margin:6px 0 0; font-size:15px; } .rewords .check { margin:0; padding:10px 0; border-top:1px solid var(--line); min-height:44px; }
+.rewords .check input { width:20px; height:20px; min-height:0; margin:2px 4px 0 0; } .reworded { display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; white-space:pre-line; font-size:15px; } .reworded small { font-size:13px; color:var(--muted); }
+.reworded del { color:var(--muted); text-decoration-thickness:1px; } .reworded ins { text-decoration:none; font-weight:600; }
+.reworded .part { color:var(--warm-ink); } dialog.ask:has(.found) form > .toolbar:last-child { position:sticky; bottom:-1px; margin:0; padding:12px 0; background:var(--paper); border-top:1px solid var(--line); }
+dialog.ask:has(.found) label.check { margin:0; }

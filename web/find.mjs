@@ -31,6 +31,7 @@ export const TASKS = [
   { name: 'Change colors and design', view: 'builder', press: ['=slides', 'Design'], words: 'theme look background kulay' },
   { name: 'Type or paste figures', view: 'builder', press: ['=data'], words: 'table spreadsheet excel sheets cells numbers data' },
   { name: 'Make a PowerPoint, Excel or PDF file', view: 'builder', press: ['=export'], words: 'download export share send print save power bi google slides i-download' },
+  { name: 'Bring in the figures of the next period', view: 'builder', press: ['=data'], words: 'replace update new quarter month next report refresh last time what changed bago' },
   { name: 'Check slides for mistakes', view: 'builder', press: ['=export'], words: 'proof review wrong numbers error verify spelling contrast check mali' },
   { name: 'Save a locked copy', view: 'builder', press: ['File', 'Save locked project'], words: 'password protect backup encrypt' },
   { name: 'Hand over to the next officer', view: 'church', press: [], words: 'handover new clerk treasurer turnover change records' },

@@ -21,6 +21,8 @@ Never put real member names, register records, CSV exports or screenshots of rea
 5. Keep the promises in [For developers who fork Open Knots](docs/for-developers.md). `test/promises.test.mjs` guards them. For a change to the Private room, also run `python3 tools/rooms_smoke.py`.
 6. Keep the change focused, and explain what a user would notice in the pull request.
 
+When you rename a button or move a step, run `python3 tools/learn_smoke.py`. It plays all eight lessons on a desktop and a phone, so a lesson can not point at something that is gone.
+
 ## Checking words against figures
 
 `node tools/proof_bench.mjs` tries the rules of **Check slides** on true and wrong sentences. A true sentence that is called wrong costs more trust than a mistake that is missed, so a new rule must keep that number at zero. New sentences for `tools/proof_cases.json` are welcome, with made-up names and figures only. Once a sentence has been used to change a rule, it no longer measures how the rules do on new writing.

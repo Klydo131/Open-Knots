@@ -71,6 +71,16 @@ def pages(browser):
         yield watch(page, s, 'Open page: ' + view, lambda: page.click(f'nav [data-view={view}]'), .9)
 
 
+def lesson(browser):
+    page, s = start(browser, 'learn')
+    page.locator('.learn-next button').click(); page.wait_for_timeout(800)
+    show = lambda: page.locator('.tour').get_by_role('button', name='Show me').click()
+    show(); page.wait_for_timeout(2000)
+    yield watch(page, s, 'Lesson: waiting beside a button', lambda: None, 1.5)
+    # The pointer travels for three quarters of a second and then presses, which opens the next page.
+    yield watch(page, s, 'Lesson: the pointer moves', show, .6)
+
+
 def board(browser):
     page, s = start(browser, 'board')
     button(page, 'See a sample').click()
@@ -123,7 +133,7 @@ def measure(part):
 
 
 if __name__ == '__main__':
-    parts = {'home': home, 'pages': pages, 'board': board, 'show': show, 'map': map_}
+    parts = {'home': home, 'pages': pages, 'lesson': lesson, 'board': board, 'show': show, 'map': map_}
     chosen = [parts[name] for name in sys.argv[1:]] or list(parts.values())
     failed = 0
     with ThreadPoolExecutor(1 if len(chosen) == 1 else 2) as pool:

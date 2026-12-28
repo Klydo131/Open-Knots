@@ -4,7 +4,7 @@ import { calm } from './comfort.mjs';
 import { depthParts, depthSvg, turnable } from './depth.mjs';
 import { atHome, pictureOf, receiveFiles, takeDeck } from './builder.mjs';
 import { LAYOUTS, sampleProject } from './layouts.mjs';
-import { LESSONS, start } from './learn.mjs';
+import { LESSONS } from './learn.mjs';
 import { dataItem, newId, show, textItem } from './project.mjs';
 import { clip, makeTable } from './table.mjs';
 import { STEPS, threads } from './threads.mjs';
@@ -83,7 +83,7 @@ export function home(ui) {
       element('div', 'home-head', element('h2', '', 'Where do you want to start?'), seek), doors, quarter,
       element('div', 'home-head', element('h2', '', 'Start from a slide'), text(mine?.title ? 'It is added after your slides.' : 'Pick one, then replace the sample figures with yours.')), starts,
       element('div', 'home-foot',
-        element('div', '', element('h2', '', 'New here?'), text('A short lesson points at the real buttons and waits for you.'), toolbar(action('Start the lesson', () => start(LESSONS[0], ui)), go('All lessons', 'learn'))),
+        element('div', '', element('h2', '', 'New here?'), text('A short lesson points at the real buttons and waits for you.'), toolbar(action('Start the lesson', () => ui.teach(LESSONS[0])), go('All lessons', 'learn'))),
         element('div', '', element('h2', '', 'Quarterly reports'), text('Check reports from churches, approve them and brief the board.'), toolbar(go('Import data', 'sources'), go('Open Studio', 'studio'))),
         element('div', '', element('h2', '', 'Yours, and private'), text('No account needed, and no cost. Nothing leaves this device unless you send it. Save a locked copy so that you never lose your work.')))));
   // A file can be dropped anywhere on the page.

@@ -4,7 +4,7 @@ import { calm, choose, comfort, fileNamed, madeWith, stamped, useComfort } from 
 import { atlas } from './atlas.mjs';
 import { officeLocations } from './directory-map.mjs';
 import { reviewPanel } from './review.mjs';
-import { builder, receiveFiles, restoreBuilder } from './builder.mjs';
+import { builder, practice, receiveFiles, restoreBuilder } from './builder.mjs';
 import { home } from './home.mjs';
 import { wear } from './days.mjs';
 import { board } from './board.mjs';
@@ -23,7 +23,7 @@ import {
 } from './model.mjs';
 import { chartCanvas } from './chart.mjs';
 import { ask, handOver, newPassword, passwordBox, showBox } from './ask.mjs';
-import { LESSONS, learn, start } from './learn.mjs';
+import { LESSONS, learn, nextFor, start } from './learn.mjs';
 import { isFindKey, openFind, pathFor } from './find.mjs';
 import { feedback, sawPage, tellUs, watchSteps } from './feedback.mjs';
 import { keeper } from './store.mjs';
@@ -38,7 +38,10 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 const page = $('#page');
 const notice = $('#notice');
 const tools = $('.tools');
-const find = () => openFind({ element, navigate, extra: [...LESSONS.map(lesson => ({ name: lesson.title, about: 'Lesson, ' + lesson.minutes + ' minutes', words: 'learn how tutorial', run: () => start(lesson, { element, action, navigate }) })),
+// Every lesson starts here, so that each one can work on a practice copy. "Show me how" starts the next lesson of the page that is open.
+const teach = lesson => start(lesson, { element, action, navigate, render, practice, view: () => view }).catch(error => status(error.message, true));
+const howTo = () => { const lesson = nextFor(view); if (!lesson) return null; const b = action('Show me how', () => teach(lesson)); b.title = 'A lesson of about ' + lesson.minutes + ' minutes: ' + lesson.title; b.classList.add('how'); return b; };
+const find = () => openFind({ element, navigate, extra: [...LESSONS.map(lesson => ({ name: lesson.title, about: 'Lesson, ' + lesson.minutes + ' minutes', words: 'learn how tutorial', run: () => teach(lesson) })),
   { name: 'Themes, movement and colors', about: 'Comfort', words: 'dark day night light animation contrast tema', run: () => $('#comfort').click() }, { name: 'Tell us what went wrong', about: 'Feedback', words: 'problem bug idea help', run: () => $('#feedback').click() }] });
 $('#find').onclick = find;
 useComfort();
@@ -1355,17 +1358,18 @@ function render() {
   $('#environment').textContent = directoryView ? 'Public directory' :
     mode === 'demo' ? 'Demo data' : 'On this device';
   page.replaceChildren(...({ studio,
-    home: () => home({ element, action, text, toolbar, status, navigate, card, render, find }),
-    builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures }),
+    home: () => home({ element, action, text, toolbar, status, navigate, card, render, find, teach }),
+    builder: () => builder({ element, action, text, toolbar, select, check, card, status, download, render, figures: studioFigures, how: howTo() }),
     board: () => board({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'board' }),
     church: () => church({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'church' }),
     rooms: () => rooms({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'rooms' }),
     territory: () => territory({ element, action, text, toolbar, select, check, card, status, download, render, navigate, active: () => view === 'territory' }),
     feedback: () => feedback({ element, action, text, toolbar, select, check, card, table, status, download, render, navigate, active: () => view === 'feedback' }),
     account: () => account({ element, action, text, toolbar, select, check, card, table, status, download, render }),
-    learn: () => learn({ element, action, text, toolbar, card, render, navigate }),
+    learn: () => learn({ element, action, text, toolbar, card, render, teach }),
     overview, report: () => overview(true), sources: intake,
     reviews: reconciliation, model, directory: directoryMap, institutions: institutionDirectory, library })[view]());
+  if (view !== 'builder') { const title = page.querySelector('.page-title:not(.led) > div'), how = title && howTo(); if (how) title.append(how); }
   const path = pathFor(view, { element, navigate });
   if (path) page.append(path);
   page.querySelector('h1').tabIndex = -1;

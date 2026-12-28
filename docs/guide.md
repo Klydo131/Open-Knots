@@ -59,15 +59,20 @@ Your work stays on your device in every tool until you clear it. The Union board
 
 Three words are enough to remember: **Gather** (count, or bring in a file), **Connect** (put many reports together) and **Present** (show it). The menu, **Find** and the foot of every tool follow them. When you do not know where something is, press **Find** and type one word.
 
-Open **Learn** at the top of the app. It has five short lessons on the real app. Each one points at a button and waits for you to press it.
+Open **Learn** at the top of the app. It has eight short lessons. In each one you do a real job with sample figures, and the lesson waits for you. Lessons in Builder use a practice copy, so your own slides are never touched. If a step is not clear, press **Show me** and the lesson does it for you.
 
 | Lesson | You will |
 | --- | --- |
-| Make a presentation | Type figures, make slides and present |
-| See a union's whole history | Play years of figures and open a locked report |
-| Count your church for a quarter | Type totals, check a month's remittance and look at the territory map |
-| Tell the story of a quarter | Go through one measure in four steps |
+| Make your first slides | Type a figure, get finished slides and present them |
+| Make next quarter's report | Open the new file and watch charts and sentences change |
+| Find three mistakes | Correct wrong figures before the board sees them |
+| Count your church for a quarter | Type totals, see what they say and close the month |
+| See your territory | Find the towns that still wait for a church |
 | Keep your work safe | Lock files with a password |
+| See a union's whole history | Play years of figures and open a locked report |
+| Tell the story of a quarter | Go through one measure in four steps |
+
+Later, press **Show me how** on any of these pages (a question mark in Builder on a tablet or phone) to start the lesson for that page.
 
 To send a report to a union: open **Union board**, choose **Lock a report** (under **More** when the board shows figures), pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
 

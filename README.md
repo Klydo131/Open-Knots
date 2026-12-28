@@ -4,7 +4,7 @@ A local reporting prototype for reconciling organization submissions, reviewing 
 
 This is release candidate 1.0.0-rc.1, with the quarterly presentation Studio. Practise with made-up figures, never enter names or member records, and keep the MIT and third-party notices with any copy.
 
-New here? Read [the guide](docs/guide.md): install it, learn it, and make an app like it with AI or by hand. Inside the app, **Learn** has short lessons on the real buttons.
+New here? Read [the guide](docs/guide.md): install it, learn it, and make an app like it with AI or by hand. Inside the app, **Learn** has eight short lessons. You do a real job with sample figures, on a practice copy, so your own slides are never touched. **Show me** does a step for you, and **Show me how** on a page starts the lesson for that page.
 
 ## First five minutes
 

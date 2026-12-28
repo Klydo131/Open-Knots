@@ -718,7 +718,7 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 }
 
 /* Learn */
-.learn-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:16px; margin-bottom:16px; }
+.learn-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); gap:16px; margin-bottom:16px; }
 .learn-grid .card { display:grid; gap:8px; align-content:start; margin:0; }
 .learn-grid .card > * { margin:0; }
 .learn-grid h2 { font-size:1.15rem; }
@@ -845,7 +845,6 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 @media(max-width:360px) { .app-end .action { padding-inline:9px; } }
 .promise-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .promise-fields > :nth-child(3),.promise-fields > :nth-child(5) { grid-column:1 / -1; }
-.learn-grid .card { grid-template-rows:auto auto 1fr auto; }
 .learn-install + .card a,#directory-source { display:inline-flex; align-items:center; min-height:40px; color:var(--accent-dark); }
 label.check { min-height:32px; }
 @media(max-width:670px) {
@@ -1257,3 +1256,20 @@ body[data-gate] #find { display:none; }
 .reworded del { color:var(--muted); text-decoration-thickness:1px; } .reworded ins { text-decoration:none; font-weight:600; }
 .reworded .part { color:var(--warm-ink); } dialog.ask:has(.found) form > .toolbar:last-child { position:sticky; bottom:-1px; margin:0; padding:12px 0; background:var(--paper); border-top:1px solid var(--line); }
 dialog.ask:has(.found) label.check { margin:0; }
+/* Learn: one lesson leads, the others wait in lists. The pointer shows a step. */
+.learn-next { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px 24px; margin-bottom:16px; padding:22px 24px; border:1px solid var(--line); border-radius:16px; background:var(--paper); }
+.learn-next > div { min-width:0; flex:1 1 260px; } .learn-next :is(h2,p) { margin:0; } .learn-next h2 { margin:4px 0; font-size:clamp(1.4rem,2.4vw,1.8rem); } .learn-next .action { min-height:48px; padding-inline:22px; }
+.lesson { display:grid; grid-template-columns:32px minmax(0,1fr); gap:2px 12px; align-items:start; width:100%; min-height:64px; padding:12px 10px; border:0; border-radius:12px; background:none; color:var(--ink); text-align:left; cursor:pointer; }
+.lesson + .lesson { border-top:1px solid var(--line); border-radius:0 0 12px 12px; } .lesson:hover { background:var(--well); }
+.lesson-mark { display:grid; place-items:center; width:32px; height:32px; border:1px solid var(--edge); border-radius:50%; font-weight:600; } .lesson[data-done] .lesson-mark { border-color:var(--accent); color:var(--accent-dark); }
+.lesson strong { display:block; font-size:16px; } .lesson strong + span { display:block; color:var(--muted); font-size:14px; line-height:1.4; } .lesson small { grid-column:2; color:var(--muted); font-size:13px; }
+.tour-bar { height:3px; margin:0 0 10px; border-radius:2px; background:#4a4741; overflow:hidden; } .tour-bar i { display:block; height:100%; background:#ffb02e; transform:scaleX(0); transform-origin:0 50%; transition:transform .35s cubic-bezier(.2,.8,.3,1); }
+.tour .action.primary { background:#ffb02e; color:#1c1b1a; border-color:#ffb02e; } .tour .action.primary:hover { background:#ffc35c; }
+.tour .action[hidden],.tour-hand[hidden] { display:none; }
+.tour-hand { position:fixed; inset:0 auto auto 0; width:28px; height:28px; margin:-14px 0 0 -14px; padding:0; border:3px solid #1c1b1a; border-radius:50%; background:#ffb02e; pointer-events:none; will-change:transform; }
+.how { justify-self:start; margin-top:10px; min-height:40px; } .bar-end .how { margin:0; }
+@media(max-width:1000px) { .bar-end .how { min-width:40px; justify-content:center; font-size:0; gap:0; padding-inline:11px; } .bar-end .how::after { content:"?"; font-size:16px; font-weight:700; } }
+@media(min-width:761px) and (max-width:819px) { .bar-end { gap:3px; } .bar-end .primary { padding-inline:10px; } .bar-end .icon { padding-inline:7px; } }
+@media(max-width:360px) { .bar-end .how { display:none; } }
+@media(prefers-reduced-motion:reduce) { .tour-bar i { transition:none; } }
+@media print { .how,.tour-hand { display:none; } }

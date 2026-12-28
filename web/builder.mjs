@@ -144,11 +144,43 @@ async function lookForChanges() {
 }
 setInterval(lookForChanges, 3000);
 function touched() {
+  if (rehearsal) return;
   unsaved = true;
   clearTimeout(localTimer); localTimer = setTimeout(keepLocal, 500);
   for (const kind in out) { out[kind].waiting = true; laterFile(kind); }
 }
+// Practising. A lesson works on a copy that is never saved, while the real work waits here untouched and saved on this device.
+let rehearsal = null;
+export const practice = {
+  get on() { return Boolean(rehearsal); },
+  now: () => project,
+  wrong: () => checked().filter(x => x.level === 'wrong'),
+  async begin(copy = sampleProject()) {
+    while (!opened) await new Promise(done => setTimeout(done, 50));
+    practice.end();
+    if (owner && unsaved) { await keepLocal(); if (unsaved) throw new Error('Your work could not be saved, so practising is not safe now. Press File, then Save project.'); }
+    clearTimeout(localTimer);
+    for (const target of Object.values(out)) { clearTimeout(target.timer); if (target.waiting) keepFile(Object.keys(out).find(kind => out[kind] === target)); }
+    rehearsal = { project, past, ahead, slideAt, tableAt, pageAt, chosen, step, links, owner, unsaved, out: { ...out } };
+    for (const kind in out) delete out[kind];
+    // Nothing is written while the tab does not own the saved copy.
+    owner = false; links = {}; project = copy; past = []; ahead = []; lastEdit = null; slideAt = tableAt = pageAt = 0; chosen = null; step = 'slides'; nextFigures = null;
+  },
+  bring(tables) { nextFigures = tables; step = 'data'; },
+  data() { step = 'data'; },
+  end() {
+    if (!rehearsal) return false;
+    for (const target of Object.values(out)) clearTimeout(target.timer);
+    for (const kind in out) delete out[kind];
+    const { out: files, ...was } = rehearsal;
+    ({ project, past, ahead, slideAt, tableAt, pageAt, chosen, step, links, owner, unsaved } = was);
+    rehearsal = null; lastEdit = null; nextFigures = null; Object.assign(out, files);
+    for (const kind in out) if (out[kind].waiting) laterFile(kind);
+    return true;
+  },
+};
 function replaceProject(next, target = null) {
+  practice.end();
   // The last changes still go to the files that were connected, unless the same file was just opened again.
   for (const kind in out) if (out[kind].waiting) {
     const old = out[kind], was = project, same = kind === 'cloud' && target ? target.handle.isSameEntry(old.handle) : Promise.resolve(false);
@@ -212,14 +244,15 @@ export async function readTables(file) {
 // Slides are made to be shown, so a table that seems to be about people is pointed to the Private room.
 const aboutPeople = tables => tables.some(t => personColumns(t, false).length) ? 'This table may hold names or contact details. If it does, press Undo and keep it under More, Private and public. Use only its totals here.' : '';
 const told = tables => [tables.notes, aboutPeople(tables)].filter(Boolean).join(' ');
-export const takeTables = list => { step = 'data'; if (!untouched() && comesNext(project, list)) { nextFigures = list; return; } addTables(list); };
+export const takeTables = list => { practice.end(); step = 'data'; if (!untouched() && comesNext(project, list)) { nextFigures = list; return; } addTables(list); };
 let nextFigures = null;
 // Slides made on another page stand after the ones that are here, or in place of the untouched sample. Undo takes them back.
 export const lookNow = () => project.look ?? 'plain';
 // What the home page shows of the Builder: the work that is here, and a slide drawn from any project.
 export const pictureOf = (deck, index) => drawSlide(deck.slides[index], false, deck);
-export const atHome = () => !opened ? null : untouched() ? {} : { title: project.title || 'My presentation', theme: project.theme, count: project.slides.length, saved: localSaved, picture: () => pictureOf(project, 0) };
+export const atHome = () => !opened || rehearsal ? null : untouched() ? {} : { title: project.title || 'My presentation', theme: project.theme, count: project.slides.length, saved: localSaved, picture: () => pictureOf(project, 0) };
 export async function takeDeck({ title, theme, tables, slides, pictures = {}, apart }) {
+  practice.end();
   if (apart && (JSON.stringify(project.slides).includes(apart) || apart === BOARD_TITLE && project.tables.some(t => /^Our (flock|records)/.test(t.name)))) throw new Error('The open presentation holds slides ' + (apart === BOARD_TITLE ? 'for the church board' : 'for the whole church') + '. Save it, start a new one in the Builder, and then make these. The two must not travel in one file.');
   const media = {}, ids = new Map();
   for (const [name, file] of Object.entries(pictures)) { const id = newId(); ids.set(name, id); media[id] = await readImage(file); }
@@ -237,6 +270,7 @@ function edit(next, key = null) {
   project = { ...project, ...next };
   touched();
 }
+const alone = () => !rehearsal && untouched(); // Nothing of anybody's is lost when this is replaced.
 const table = () => project.tables[tableAt];
 const slide = () => project.slides[slideAt];
 const setTable = (next, key) => edit({ tables: project.tables.map((t, i) => i === tableAt ? next : t) }, key);
@@ -493,7 +527,7 @@ function drawSlide(slide, playing = false, deck = project) {
   return node;
 }
 
-export function builder({ element, action, text, toolbar, select, check, card, status, download, render, figures }) {
+export function builder({ element, action, text, toolbar, select, check, card, status, download, render, figures, how }) {
   if (!opened) return [element('h1', '', 'Opening your saved work…')];
   const attempt = task => async (...input) => {
     try { status(''); await task(...input); } catch (error) { status(error instanceof DOMException || !error.message ? 'The browser did not allow that. Try again.' : error.message, true); }
@@ -670,7 +704,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
   }
   async function readDeck(file) {
     if (file.size > MAX_PROJECT) throw new Error('This presentation is too large.');
-    if (!untouched() && !confirm(replacing)) return;
+    if (!alone() && !confirm(replacing)) return;
     status('Opening ' + file.name + '…');
     let room = MAX_MEDIA;
     const { project: next, left, redrawn } = await readPowerPoint(await file.arrayBuffer(), file.name.replace(/\.pptx$/i, ''), async item => {
@@ -687,7 +721,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const file = handle.getFile ? await handle.getFile() : handle;
     if (/\.pptx$/i.test(handle.name)) await readDeck(file);
     else if (/\.json$/i.test(handle.name)) {
-      await readProject(file, next => { if (untouched() || confirm(replacing)) { replaceProject(next); redraw(); } });
+      await readProject(file, next => { if (alone() || confirm(replacing)) { replaceProject(next); redraw(); } });
     } else { let notes; if (offerNext(await readTables(file))) return; if (handle.getFile) notes = await connectFile(handle); else { const tables = await readTables(file); addTables(tables); notes = told(tables); } step = 'data'; redraw(); status(notes); }
   };
   if (arrived.length) queueMicrotask(attempt(async () => { const faults = [];
@@ -727,6 +761,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       redraw(); }, target.lock);
   }
   announce = () => {
+    if (rehearsal) {
+      connections.replaceChildren(); saving.replaceChildren(iconed(element('span', 'saved', 'Practice copy. Your own presentation is safe and comes back after the lesson.'), 'save'),
+        button('Back to my presentation', () => { practice.end(); redraw(); }));
+      return;
+    }
     const parts = [iconed(element('span', 'saved', localSaved || 'Your work saves on this device as you go.'), 'save')];
     if (keeps === false && !out.cloud) parts.push(element('span', 'warn', 'This browser may clear it if the disk gets full. Install the app or keep a cloud copy.'));
     if (!cloudSupported()) parts.push(element('span', '', 'Cloud copy: use File, Save locked project and put the file in your Google Drive, OneDrive or Dropbox folder. Chrome and Edge can do this by themselves.'));
@@ -797,7 +836,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     element('div', 'bar-start', menu('File', 'file-text',
       iconed(button('New presentation', () => { if (confirm(replacing)) { replaceProject(sampleProject()); redraw(); } }), 'file-plus-2'),
       openFile, openPowerPoint, iconed(button('Save project', saveFile), 'save'), iconed(button('Save locked project', saveLocked), 'save')), title), steps,
-    element('div', 'bar-end', undo, redo, iconed(action('Present', () => present(), true), 'play')));
+    element('div', 'bar-end', ...(how ? [how] : []), undo, redo, iconed(action('Present', () => present(), true), 'play')));
 
   const saveCopy = () => download(fileName('-before-' + new Date().toLocaleDateString('en-CA') + '.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
   const ask = (...parts) => askOver({ element, action, toolbar }, ...parts);
@@ -935,7 +974,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
 
   // The same places and columns again: the figures of the next period. A new table is one press away.
   function offerNext(tables) {
-    const found = untouched() ? null : comesNext(project, tables);
+    const found = alone() ? null : comesNext(project, tables);
     if (!found) return false;
     tableAt = project.tables.findIndex(t => t.name === found.name);
     // A workbook may bring several tables. Each is offered in turn, and one that is new is added.

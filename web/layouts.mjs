@@ -1,7 +1,8 @@
 // Ready compositions for a slide, other arrangements of a slide that is already filled, and sentences worked out from its figures.
 import { makeTable } from './table.mjs';
 import { WIDTH, HEIGHT, CHART_ROWS, PEOPLE_ROWS, TEXT_STYLES, adds, artItem, chartData, dataItem, newId, show, textItem } from './project.mjs';
-import { periodName, periodOf, shift } from './history.mjs';
+import { inYear, periodName, periodOf, shift, step } from './history.mjs';
+import { usual, usualInWords } from './usual.mjs';
 import { GROUPS, grouped, inHundred, toVisit, trendTable, DONE, firstYear } from './flock.mjs';
 
 // The width of a line in ems, close enough to Arial to know where it breaks.
@@ -67,6 +68,16 @@ export function headlines(data) {
   if (sorted.at(-1)[1] !== sorted[0][1]) found.push(name + ': from ' + show(sorted.at(-1)[1]) + ' in ' + sorted.at(-1)[0] + ' to ' + show(sorted[0][1]) + ' in ' + sorted[0][0]);
   if (adds(name) && known.length === values.length && values.every(v => Number.isInteger(v) && v >= 0)) found.push(name + ': ' + show(values.reduce((sum, v) => sum + v, 0)) + ' in total');
   return found;
+}
+
+// The newest figure of one row of periods, beside what is usual. Null when the past is too short or has a gap.
+export function usualOfData(data) {
+  if (!data || data.bridge || data.series.length !== 1 || data.table.rows.length > CHART_ROWS || !adds(data.series[0].name) || /\bmembers(hip)?\b/i.test(data.series[0].name)) return null;
+  // A table from the Union board says which totals still wait for reports. They are low because of that.
+  const when = data.labels.map(label => periodOf(label)), cover = data.table.columns.indexOf('Coverage'), waits = i => cover >= 0 && !/^(Complete|Draft)$/.test(data.table.rows[i]?.[cover]), { name, values } = data.series[0], last = values.findLastIndex(v => v !== null), list = [];
+  for (let i = last; i >= 0 && when[i] && values[i] !== null && !waits(i) && (i === last || step(when[i], 1) === when[i + 1]); i--) list.unshift(values[i]);
+  const around = list.length ? inYear(when[last]) : 0, found = usual(list, around === 4 || around === 12 ? around : 0);
+  return found && { ...found, around, at: last, words: usualInWords(found, show, around), line: `${name} in ${data.labels[last]}: ${show(values[last])}, ${usualInWords(found, show, around, true).toLowerCase()}` };
 }
 
 const panel = look => [block('second', 0, 0, 4.4, HEIGHT), ...(look === 'plain' ? [] : [artItem(look, { x: .55, y: 0, w: 3.3, h: HEIGHT }, 'accent', 'second')])];

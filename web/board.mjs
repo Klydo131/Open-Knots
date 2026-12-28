@@ -1,6 +1,6 @@
 // The Union board: reads a folder of reports, shows the history of a union, and plays it on a big screen.
 // The folder is only read. Nothing is copied into the browser except which folder it was.
-import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, inWords, togetherInWords, movesOf, changesBetween, periods, periodName, span,
+import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, usualOf, inWords, togetherInWords, movesOf, changesBetween, periods, periodName, span,
   stepsIn, topOrgs, parentOf, hasMembers, measuresOf, correctionsOf, say, historyTable, membersTable, sampleFiles, latestChange, gapsIn, changeTable, recordsOf, recordsTable, tileMeasures, totalsTable, DAY_TEMPLATE, STANDARD, RULES, PROGRAMS, templateBook, earlier as sooner, latestFor, reaches, shortName, startsYear, stepOf } from './history.mjs';
 import { clip, parseDelimited, toCsv } from './table.mjs';
 import { makeWorkbook, readWorkbook } from './office.mjs';
@@ -200,7 +200,7 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
     if (i >= 0 && i <= upto) node.append(svg('g', {}, svg('title', {}, period + ': ' + text), svg('line', { class: 'move', x1: x(i) - slot / 2, x2: x(i) - slot / 2, y1: top - 14, y2: height - bottom }), ...(x(i) - labeled > 90 ? [svg('text', { class: 'move-label', x: x(i) - slot / 2 + 5, y: top - 6 }, 'Reorganized')] : [])));
     if (i >= 0 && i <= upto && x(i) - labeled > 90) labeled = x(i);
   }
-  const drawn = points.filter(point => point.i <= upto);
+  const drawn = points.filter(point => point.i <= upto), band = usualOf(history, at.org, at.measure, at.period), here = points.find(point => point.p === at.period);
   if (level) {
     let path = '', open = false;
     for (const point of drawn) { if (point.value === null) { open = false; continue; } path += (open ? 'L' : 'M') + x(point.i) + ' ' + y(point.value); open = true; }
@@ -213,6 +213,11 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
     node.append(level ? svg('circle', { class: kind, cx: x(point.i), cy: y(point.value), r: point.p === at.period ? 6 : Math.min(4, slot / 3) })
       : svg('rect', { class: kind, x: x(point.i) - wide / 2, y: Math.min(y(point.value), base), width: wide, height: Math.max(1, Math.abs(base - y(point.value))), rx: Math.min(3, wide / 4) }));
   }
+  // What is usual for the chosen time, from where its past begins.
+  if (band && here && here.i <= upto) {
+    const high = y(Math.min(roof, band.high)), low = y(Math.max(floor, band.low)), start = x(Math.max(0, here.i - band.past)) - slot / 2, end = x(here.i) + slot / 2, line = v => svg('line', { x1: start, x2: end, y1: v, y2: v });
+    node.append(svg('g', { class: 'usual' }, svg('title', {}, band.words), svg('rect', { x: start, y: high, width: end - start, height: Math.max(1, low - high) }), line(high), line(low), svg('text', { x: start + 4, y: high - 6 }, band.season ? 'usual at this time of year' : 'usual')));
+  }
   const now = drawn.find(point => point.p === at.period && point.value !== null);
   // Under the point when the line comes from above, so the number does not cover it.
   const under = now && level && drawn.at(-1) === now && drawn.at(-2)?.value > now.value && y(now.value) + 24 < height - bottom;
@@ -224,7 +229,7 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
     const hit = svg('rect', { class: 'hit', x: x(point.i) - slot / 2, y: top, width: slot, height: height - top - bottom });
     if (onPick) hit.onclick = () => onPick(point.p);
     if (tip) {
-      hit.onpointermove = event => tip(event, [periodName(point.p), point.hidden ? 'Hidden' : point.value === null ? 'No report' : say(point.value), point.full ? comparison(history, at.org, at.measure, point.p) : point.value === null ? '' : 'Not complete']);
+      hit.onpointermove = event => tip(event, [periodName(point.p), point.hidden ? 'Hidden' : point.value === null ? 'No report' : say(point.value), point.full ? comparison(history, at.org, at.measure, point.p) : point.value === null ? '' : 'Not complete', point.full && usualOf(history, at.org, at.measure, point.p)?.short]);
       hit.onpointerleave = () => tip();
     }
     node.append(hit);
@@ -257,7 +262,7 @@ function facts() {
   if (total?.draft) notes.push('Includes draft figures');
   if (adds !== null) notes.push('Its own report. The organizations in it add up to ' + say(adds));
   if (before && total && total.basis !== 'reported') notes.push('Before ' + history.orgs.get(at.org).name + ' began. The organizations in it now are added together');
-  return { value: total?.value ?? null, words: !total ? 'No report' : total.hidden ? 'Hidden' : say(total.value), compare: total ? comparison(history, at.org, at.measure, at.period) : '', notes };
+  return { value: total?.value ?? null, words: !total ? 'No report' : total.hidden ? 'Hidden' : say(total.value), compare: total ? comparison(history, at.org, at.measure, at.period) : '', usual: total ? usualOf(history, at.org, at.measure, at.period)?.words ?? '' : '', notes };
 }
 
 // Whether an organization is the given one or somewhere under it. It may be gone when its file was removed.
@@ -269,7 +274,7 @@ function picture(period = at.period) {
   const was = at.period;
   at.period = period;
   const view = breakdown(history, at.org, at.measure, period), states = new Map(reporting(history, at.org, period, at.measure).map(x => [x.id, x.state])), now = Date.now() < freshUntil;
-  const rows = view.rows.map(row => ({ ...row, state: states.get(row.id), opens: measuresOf(history, row.id).length > 0, fresh: now && [...fresh].some(key => { const [org, measure, when] = key.split('|'); return measure === at.measure && covers(period, when) && within(org, row.id); }), compare: row.value === null ? '' : comparison(history, row.id, at.measure, period) }));
+  const rows = view.rows.map(row => ({ ...row, state: states.get(row.id), opens: measuresOf(history, row.id).length > 0, fresh: now && [...fresh].some(key => { const [org, measure, when] = key.split('|'); return measure === at.measure && covers(period, when) && within(org, row.id); }), compare: row.value === null ? '' : comparison(history, row.id, at.measure, period), usual: row.value === null ? '' : usualOf(history, row.id, at.measure, period)?.short }));
   const known = facts(), list = periods(history, at.step), upto = list.slice(0, Math.max(list.indexOf(at.last), list.indexOf(period)) + 1), kind = joining(at.measure) ? 'gathering' : 'ribbons', series = bandsOf(history, at.org, at.measure, upto, MOST()), moves = movesOf(history, at.org);
   if (kind === 'gathering' && series.bands.at(-1)?.color < 0) known.notes.push('The ' + (series.bands.length - 1) + ' largest are drawn, ' + series.bands.at(-1).name + ' are not');
   const result = { ...known, kind, series, rows, list: upto, index: upto.indexOf(period), key: [at.org, at.measure, at.step].join('|'), flow: history.measures[at.measure].kind === 'flow',
@@ -632,7 +637,7 @@ function explorer(ui, { redraw, go, tip }) {
   const find = Object.assign(element('input', 'action'), { type: 'search', placeholder: 'Find a church' });
   find.setAttribute('aria-label', 'Find an organization in this list');
   find.oninput = () => rows.forEach((row, n) => { inside.children[n].hidden = !row.name.toLowerCase().includes(find.value.trim().toLowerCase()); });
-  const notes = [drawing.partly && 'Dashed: not every report is in.', drawing.hidden && '* Hidden, so that no count of 1 to 4 people can be worked out.', drawing.floor && 'The scale starts at ' + say(drawing.floor) + '.'].filter(Boolean).join(' ');
+  const notes = [drawing.partly && 'Dashed: not every report is in.', drawing.hidden && '* Hidden, so that no count of 1 to 4 people can be worked out.', drawing.floor && 'The scale starts at ' + say(drawing.floor) + '.', usualOf(h, at.org, at.measure, at.period)?.words].filter(Boolean).join(' ');
   return element('div', 'explore' + (rows.length ? '' : ' alone'), element('div', 'explore-head', way, element('div', 'explore-time', stepsRow(ui, redraw), when)), element('div', 'board-tiles', ...tiles.map(tile => tile.node)),
     element('section', 'explore-past', element('h3', '', h.measures[at.measure].label), drawing.node, text(notes || 'Touch a point to see that time.', 'board-note')),
     ...(rows.length ? [element('section', 'explore-in', element('h3', '', 'In ' + h.orgs.get(at.org).name), ...(rows.length > 12 ? [find] : []), inside)] : []));

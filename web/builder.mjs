@@ -7,7 +7,7 @@ import { WIDTH, HEIGHT, FONTS, EFFECTS, CHARTS, COLORS, TEXT_STYLES, MAX_IMAGE, 
 import { makePowerPoint, makeWorkbook, readWorkbook, readPowerPoint, sheetNames } from './office.mjs';
 import { ROADS, ROAD_ROWS, THINGS, drawnRoad, roadFrame } from './road.mjs';
 import { comesNext, followed, laterColumns, mainColumn, whatChanged, withChange, withWords } from './renew.mjs';
-import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, openPlace, settled, sizeFor, isSample, headlines, sampleProject, tall } from './layouts.mjs';
+import { BOARD_TITLE, LAYOUTS, arrangements, deckFrom, finished, clearest, openPlace, settled, sizeFor, isSample, headlines, usualOfData, sampleProject, tall } from './layouts.mjs';
 import { ARTS, SIGNATURES, toSvg } from './art.mjs';
 import { icon } from './icons.mjs';
 import { personColumns } from './private.mjs';
@@ -1466,11 +1466,11 @@ export function builder({ element, action, text, toolbar, select, check, card, s
         const sizeTo = up => () => { const now = item(), next = up ? SIZES.find(n => n > now.size) : SIZES.findLast(n => n < now.size); if (next) { fitWords(now, { size: next }, 'size' + now.id); refresh(); } };
         tools.push(tool('pencil', 'Edit', write), tool('a-arrow-down', 'Smaller', sizeTo(false)), tool('a-arrow-up', 'Larger', sizeTo(true)), menu('Color', 'palette', colorsFor('color')));
       } else if (it.type === 'chart') {
-        const data = chartData(project, it), says = headlines(data);
+        const data = chartData(project, it), fair = usualOfData(data), says = [...headlines(data), ...(fair ? [fair.line] : [])];
         const choice = (label, on, task) => { const b = button(label, task); b.setAttribute('aria-pressed', String(on)); return b; };
         if (markable(data)) tools.push(menu('Highlight', 'highlighter', choice('Nothing', data.mark < 0, () => { bind('mark', undefined); refresh(); }), ...marks(data).map(([label]) => choice(label, data.labels[data.mark] === label, () => { if (item().mark !== label) highlight(label); }))));
         // The sentence goes into the largest text of the slide. Only words that are already there can be replaced, and Undo brings them back.
-        if (says.length) tools.push(menu('Headline', 'lightbulb', text('Worked out from your figures. Choose one for the title.', 'hint'), ...says.map(line => button(line, () => {
+        if (says.length) tools.push(menu('Headline', 'lightbulb', text((fair ? fair.words + ' ' : '') + 'Worked out from your figures. Choose one for the title.', 'hint'), ...says.map(line => button(line, () => {
           const title = slide().items.filter(x => x.type === 'text').sort((a, b) => b.size - a.size)[0];
           if (title) fitWords(title, { text: line }); else setSlide({ items: [...slide().items, textItem('Headline', { text: line })] });
           refresh();

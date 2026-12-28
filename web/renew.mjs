@@ -3,7 +3,7 @@
 // such as "grew" where it now fell, a person has to write it, so the sentence stays and the reason is given.
 import { adds, chartData, dataItem, replaceTable, show } from './project.mjs';
 import { makeTable } from './table.mjs';
-import { headlines, heading, isSample, sizeFor, words } from './layouts.mjs';
+import { headlines, usualOfData, heading, isSample, sizeFor, words } from './layouts.mjs';
 import { periodOf, span } from './history.mjs';
 import { DOWN, HEDGE, HIGH, LOW, PLAN, UP, againstTable, figuresIn, holds, leads, named, plain, planned, read, sentences } from './proof.mjs';
 
@@ -226,7 +226,7 @@ export function renew(before, after, name, renamed = {}) {
   renamed = { ...laterColumns(old, next), ...renamed };
   const pair = pairOf(old, next, renamed), rest = before.tables.filter(t => t !== old), seen = new Set(rest.flatMap(t => numbers(t).flatMap(c => [...t.rows.map(row => row[c]), sum(t.rows.map(row => row[c]).filter(v => typeof v === 'number'))])));
   // Headlines that the app wrote itself are simply written again, whichever way the figures went.
-  const own = new Map(), learn = (item, fresh) => { const a = headlines(chartData(before, item)), b = headlines(chartData(after, fresh)); a.forEach((line, i) => { if (b.length === a.length) own.set(line, b[i]); else if (!i && b[0]) own.set(line, b[0]); }); };
+  const own = new Map(), learn = (item, fresh) => { const a = headlines(chartData(before, item)), b = headlines(chartData(after, fresh)); a.forEach((line, i) => { if (b.length === a.length) own.set(line, b[i]); else if (!i && b[0]) own.set(line, b[0]); }); const was = usualOfData(chartData(before, item)), now = usualOfData(chartData(after, fresh)); if (was && now) own.set(was.line, now.line); };
   for (const c of numbers(old)) learn({ ...dataItem('chart', old), values: [old.columns[c]] }, { ...dataItem('chart', next), values: [next.columns[pair.column(c)]] });
   before.slides.forEach((slide, i) => {
     const shown = slide.items.filter(x => x.table === name), foreign = slide.items.some(x => x.table && x.table !== name);

@@ -94,6 +94,15 @@ To be confirmed: press **Download the request** and send the file to your missio
 
 For a mission or union: open **Account**, press **Confirm an account** and choose the request. Call the church on a number that you already know, and type the four words that you hear. Choose the end of their term as the last day. When somebody leaves the work early, press **Stop trusting** and tell the other offices.
 
+### Is this change real, or just chance?
+
+Open **Union board** and choose a figure. Under the number, one sentence says whether it is **within**, **above** or **below the usual**, and the chart shows the usual range between two dashed lines.
+
+- **Within the usual:** this change may be chance. Be careful before you praise, blame or change a plan because of it. Something may still have happened, so ask the people who were there.
+- **Above or below the usual:** something may be different. Ask why.
+- **On the higher or lower side many times in a row:** a slow change that looks lasting.
+- **No sentence:** there are fewer than eight full reports, a figure is hidden, or it is a count such as membership that is not judged this way.
+
 ### Tell us how it went
 
 Press **Tell us** at the top of the page, or open **More → Feedback** on a small screen. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.

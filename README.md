@@ -146,6 +146,10 @@ The Union board brings the figures of many missions and conferences together, ke
 4. Look at the figures by **Day, Week, Month, Quarter** or **Year**. The app adds up counts such as baptisms and averages attendance. A step that the reports do not reach is gray.
 5. Choose **Show on screen**. The screen plays the history period by period, rests on the latest figures and puts a new report on the screen when it comes in. **Pause** stops all movement, and devices set to reduce motion get still pictures. The line at the top has one part for each picture, and the present one fills while it lasts. Under the title, one sentence says what the picture shows. It is worked out from complete reports only, it never uses or hints at a hidden count, and it names nobody who has less than others.
 
+**Is it unusual?** Every figure goes up and down a little by itself. After eight full periods the board says whether the newest one is within, above or below what is usual for that organization, and draws the range on the chart. After three years a quarter is compared with the same quarter of earlier years, when the figures follow the seasons. While reports are missing it says what to expect. It compares an organization only with its own past, uses only complete figures that are shown to everyone, and never says that somebody did well or badly. Builder offers the same sentence as a headline, and **Check slides** asks about a slide that says “rose” when the step may be chance.
+
+It is a hint, not proof. In made-up figures where nothing had changed it called up to 4 in 100 unusual, and in a church with 12 baptisms a quarter it saw only about 2 in 100 of the quarters that were cut in half. “Within the usual” never means that nothing happened. `node tools/usual_bench.mjs` repeats the measurement.
+
 | Column | Meaning |
 | --- | --- |
 | Period | `2019`, `2026 Q3` or `2026-07`. For days, a column named Date with `2026-10-03`. For weeks, Week ending |

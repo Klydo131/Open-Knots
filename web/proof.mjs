@@ -2,7 +2,7 @@
 // (Kong, Liu and Karahalios, CHI 2019), so a wrong title is the worst mistake a slide can make.
 // Plain rules, no guessing and nothing sent anywhere. A rule that cannot say why it speaks stays silent.
 import { chartData, palette, adds, show, textItem, CHART_ROWS, SLIDE_ROWS } from './project.mjs';
-import { headlines, isSample, settled, sizeFor, tall } from './layouts.mjs';
+import { usualOfData, headlines, isSample, settled, sizeFor, tall } from './layouts.mjs';
 import { personColumns } from './private.mjs';
 import { periodOf } from './history.mjs';
 
@@ -202,6 +202,14 @@ export function proofSlide(project, slide) {
     const line = headlines(chartData(project, chart))[0];
     if (line && !title) add('better', chart, 'title', 'This slide has no headline. A full sentence is remembered better than a topic.', { fix: { say: `Write “${line}”`, headline: line } });
     else if (line && title.text.trim().split(/\s+/).length <= 3 && !/\d/.test(title.text)) add('better', title, 'title', `“${title.text.trim()}” names a topic. A full sentence is remembered better.`, { fix: { say: `Write “${line}”`, item: title.id, text: line } });
+  }
+  // "It rose" can be true and still be nothing but chance.
+  const fair = chart && usualOfData(chartData(project, chart));
+  if (fair?.verdict === 'usual') {
+    // Growth over many years is another matter. This is about one step: from the period before, or from a year ago.
+    const rows = tables.find(t => t.name === chart.table)?.rows.map(row => String(row[0] ?? '')) ?? [], newest = rows[fair.at] ?? '', steps = [newest, rows[fair.at - 1], rows[fair.at - fair.around]];
+    const claim = texts.find(item => sentences(item.text).some(s => { const said = read(s); return (UP.test(said) || DOWN.test(said)) && !planned(said, tables) && !/\b(usual|chance)\b/.test(said) && named(said, [newest]).length && named(said, rows).every(name => steps.includes(name)); }));
+    if (claim) add('better', claim, 'chance', `The words are right, but ${newest} is ${fair.words[0].toLowerCase() + fair.words.slice(1)} Say so if people will decide something from it.`, { fix: { say: `Write “${fair.line}”`, item: claim.id, text: fair.line } });
   }
   const count = texts.reduce((sum, x) => sum + x.text.trim().split(/\s+/).length, 0);
   if (count > MANY) add('better', title, 'long', `${count} words on one slide. People cannot read and listen at the same time: move some to the presenter notes.`);

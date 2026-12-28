@@ -580,6 +580,7 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 .board-screen .board-label { margin:0; font-size:clamp(1.05rem,1.6vw,1.4rem); color:var(--words); font-variant-numeric:tabular-nums; }
 .board-screen .board-number { font-size:calc(clamp(3rem,8vw,6.6rem)*var(--fit,1)); font-weight:800; line-height:.95; letter-spacing:-.035em; color:var(--ink); font-variant-numeric:tabular-nums; }
 .board-compare { min-height:1.4em; font-size:clamp(1rem,1.4vw,1.25rem); font-weight:650; }
+.board-usual { min-height:1.4em; color:var(--words); font-size:clamp(.9rem,1.15vw,1.05rem); max-width:44ch; text-wrap:pretty; }
 .board-screen .board-note { margin:.3em 0 0; font-size:15px; color:var(--words); }
 .board-screen .board-reports { display:flex; flex-wrap:wrap; align-items:center; gap:.35em; min-height:1.6em; margin:.5em 0 0; font-size:15px; font-weight:650; }
 .board-reports i { width:.95em; height:.95em; border-radius:3px; border:2px dashed currentColor; }
@@ -649,6 +650,9 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 .trend { display:block; width:100%; height:auto; font-family:inherit; }
 .trend text { font-size:13px; fill:var(--words); font-variant-numeric:tabular-nums; }
 .trend .grid { stroke:var(--rule); }
+.trend .usual rect { fill:var(--strong); opacity:.07; }
+.trend .usual line { stroke:var(--strong); stroke-width:1.25; stroke-dasharray:5 4; opacity:.6; }
+.trend .usual text { font-size:12px; paint-order:stroke; stroke:var(--paper); stroke-width:4px; stroke-linejoin:round; }
 .trend .level { fill:none; stroke:var(--mark); stroke-width:2; stroke-linejoin:round; }
 .trend .mark { fill:var(--mark); stroke:var(--paper); stroke-width:1; }
 .trend .before { fill:var(--soft); }
@@ -676,6 +680,7 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 .theater .board-number { font-size:calc(clamp(3.4rem,min(10vw,19vh),27rem)*var(--fit,1)); }
 .theater [data-kind=gathering] .board-number { font-size:calc(clamp(3.4rem,9vw,25rem)*var(--fit,1)); }
 .theater .board-compare { font-size:clamp(1.05rem,1.75vw,4.8rem); }
+.theater .board-usual { font-size:clamp(1rem,1.4vw,3.8rem); }
 .theater :is(.board-note,.board-reports) { font-size:clamp(.95rem,1.25vw,3.4rem); }
 .theater .board-caption { font-size:clamp(1rem,1.35vw,3.6rem); }
 .theater .board-world .board-ring { height:auto; min-height:0; margin-top:0; }

@@ -1,5 +1,6 @@
 // The history of a union: which organizations exist, who belonged to whom and when, what each measure means,
 // and which file every figure came from. Everything here is plain data, with no page and no network.
+import { usual, usualInWords } from './usual.mjs';
 import { METRICS, quarter } from './model.mjs';
 import { cellValue } from './table.mjs';
 import { adds } from './project.mjs';
@@ -610,6 +611,21 @@ export function comparison(h, id, measure, period) {
     return gap ? say(Math.abs(gap)) + (gap > 0 ? ' more than ' : ' fewer than ') + when : 'The same as ' + when;
   }
   return '';
+}
+// Whether the figure is unusual for this organization, judged only by its own past and only by figures that everyone may see here.
+// A count at a date, such as membership, moves by its changes, so it is not judged this way.
+export function usualOf(h, id, measure, period) {
+  const kind = h.measures[measure], list = [], fits = p => { const x = shown(h, id, measure, p); return x?.complete && !x.hidden ? x.value : null; };
+  if (kind.kind === 'level' && !kind.mean) return null;
+  // Only quarters with the same organizations in it are compared, so a reorganization is not taken for growth.
+  const inside = p => members(h, id, p).ids.join('|'), same = inside(period), now = fits(period), newest = shown(h, id, measure, period), waiting = now === null && newest && !newest.hidden;
+  if (now === null && !waiting) return null;
+  for (let p = step(period, -1); list.length < 24; p = step(p, -1)) { const value = inside(p) === same ? fits(p) : null; if (value === null) break; list.unshift(value); }
+  // While reports are missing there is nothing to judge yet, but what to expect is known.
+  const around = inYear(period), found = usual([...list, now ?? list.at(-1)], around === 4 || around === 12 ? around : 0, !kind.things);
+  if (!found) return null;
+  if (waiting) return { ...found, around, verdict: 'waiting', words: 'When every report is in, ' + (found.low > 0 ? say(found.low) + ' to ' : 'up to ') + say(found.high) + ' is usual' + (found.season ? ' for this time of year' : '') + '.', short: '' };
+  return { ...found, around, words: usualInWords(found, say, around), short: usualInWords(found, say, around, true) };
 }
 // One plain sentence for people who look at a picture for a moment. It uses only figures that are complete and may be shown,
 // and it never names who has less than others.

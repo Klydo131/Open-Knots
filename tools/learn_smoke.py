@@ -85,7 +85,7 @@ def main(url, shots=None, only=None):
             page.get_by_role('button', name='Back to my presentation').click(); box.wait_for(state='detached')
             assert 'Our own words' in page.locator('.stage').inner_text()
             page.get_by_role('button', name='Show me how').first.click(); page.get_by_text('Practice copy.').wait_for()
-            page.set_viewport_size({'width': 1366, 'height': 900}); page.locator('.stage .piece.text').first.click(); words = page.locator('.builder-panel textarea').first; words.fill('Only practice'); words.blur(); page.wait_for_timeout(900)
+            page.wait_for_function('!document.fullscreenElement'); page.wait_for_timeout(200); page.set_viewport_size({'width': 1366, 'height': 900}); page.locator('.stage .piece.text').first.click(); words = page.locator('.builder-panel textarea').first; words.fill('Only practice'); words.blur(); page.wait_for_timeout(900)
             page.reload(); page.locator('nav [data-view=builder]').first.click()
             page.locator('.stage').get_by_text('Our own words').first.wait_for(); assert not page.locator('.stage').get_by_text('Only practice').count()
             page.set_viewport_size({'width': width, 'height': height}); assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

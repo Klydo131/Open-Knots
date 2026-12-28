@@ -774,6 +774,7 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 .verse cite { font-style:normal; color:var(--muted); white-space:nowrap; }
 .look-ahead .toolbar { margin-top:16px; } @media (max-width:900px) { .church .church-live { display:contents; } .church-live > .card { order:-1; } .church-live > .look-ahead { order:1; } }
 .church-answer { display:grid; gap:10px; justify-items:start; margin:10px 0 14px; padding:12px 14px; border-radius:11px; background:var(--well); } .church-answer p { margin:0; } .church-answer .segmented { background:var(--paper); } .church-answer .action[aria-pressed=true] { background:var(--accent); color:var(--paper); }
+.found-list span { white-space:pre-line; }
 .found-list { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:12px; }
 .found-list li { display:grid; gap:2px; padding-left:14px; border-left:4px solid var(--mark-soft); font-size:15px; line-height:1.45; }
 .found-list .care { border-color:var(--care); }

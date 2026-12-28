@@ -103,6 +103,8 @@ Open **Union board** and choose a figure. Under the number, one sentence says wh
 - **On the higher or lower side many times in a row:** a slow change that looks lasting.
 - **No sentence:** there are fewer than eight full reports, a figure is hidden, or it is a count such as membership that is not judged this way.
 
+**My church** says the same under **What the figures say**, about baptisms, attendance, Sabbath School, the youth service and visitors. It needs eight earlier quarters in a row. You can go back with **Quarter before** and type them from the old reports.
+
 ### Tell us how it went
 
 Press **Tell us** at the top of the page, or open **More → Feedback** on a small screen. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.

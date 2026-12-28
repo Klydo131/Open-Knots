@@ -1,6 +1,6 @@
 // The page where a local church types its totals: one sheet a quarter and one sheet a month. The sums and sentences come from flock.mjs.
 import { madeWith } from './comfort.mjs';
-import { DONE, FIELDS, GROUPS, KINDS, PROMISE, ahead, calendar, churchTable, findings, firstYear, fullName, givingTable, grouped, handover, hasFigures, monthsOf, moved, newBook, openBook, quartersOf, remittance, sampleBook } from './flock.mjs';
+import { DONE, FIELDS, GROUPS, KINDS, PROMISE, ahead, calendar, churchTable, findings, firstYear, fullName, givingTable, grouped, handover, hasFigures, monthsOf, moved, newBook, usuals, openBook, quartersOf, remittance, sampleBook } from './flock.mjs';
 import { churchDeck } from './layouts.mjs';
 import { keepPlace, lookNow, takeDeck } from './builder.mjs';
 import { peopleParts, toSvg } from './art.mjs';
@@ -72,8 +72,10 @@ export function church(ui) {
     if (active()) grown(boxes.length ? boxes.filter(([, box]) => box.value.trim()).length / boxes.length : 0);
     if (sheet === 'quarter') {
       const found = [...unread().map(title => ({ kind: 'check', title })), ...findings(book, quarter)];
+      // Said only while no count has a long enough past, so that nobody waits for a sentence that cannot come yet.
+      const moving = usuals(book, quarter), wait = moving.length && !moving.some(x => x.verdict) ? Math.min(...moving.map(x => x.missing)) : 0;
       live.replaceChildren(card(element('h2', '', 'Every dot is a person'), ...dots(), element('p', 'verse', '“Be thou diligent to know the state of thy flocks.” ', element('cite', '', 'Proverbs 27:23'))),
-        card(element('h2', '', 'What the figures say'), ...(found.length ? [element('ul', 'found-list', ...found.map(x => element('li', x.kind, element('strong', '', x.title), x.text && element('span', '', x.text))))] : [text('Type what you know. Empty boxes are left out, and nothing is guessed.', 'hint')])), looking());
+        card(element('h2', '', 'What the figures say'), ...(found.length ? [element('ul', 'found-list', ...found.map(x => element('li', x.kind, element('strong', '', x.title), x.text && element('span', '', x.text))))] : [text('Type what you know. Empty boxes are left out, and nothing is guessed.', 'hint')]), ...(wait ? [text('With ' + wait + ' more ' + (wait === 1 ? 'quarter' : 'quarters') + ' in a row, older ones included, this page can say whether a change is unusual or may be chance.', 'hint')] : [])), looking());
       return;
     }
     const sum = remittance(month, m());

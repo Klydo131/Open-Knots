@@ -4,6 +4,7 @@ import { LEAST, usual, usualInWords } from '../web/usual.mjs';
 import { buildHistory, usualOf } from '../web/history.mjs';
 import { usualOfData, sampleProject } from '../web/layouts.mjs';
 import { proof } from '../web/proof.mjs';
+import { findings, newBook, sampleBook, usuals } from '../web/flock.mjs';
 import { makeTable } from '../web/table.mjs';
 import { chartData, dataItem } from '../web/project.mjs';
 
@@ -56,4 +57,14 @@ test('a slide that says "rose" is asked whether it was chance', () => {
   assert.equal(ask('Baptisms rose from 12 in 2020 Q1 to 14 in 2022 Q1').length, 0, 'growth over years is not one step');
   assert.equal(ask(fair.line).length, 0);
   assert.equal(ask('Baptisms by quarter').length, 0);
+});
+test('My church says it about its own counts, and only when the past is long enough', () => {
+  const book = figures => ({ ...newBook(), quarters: Object.fromEntries(quarters(figures.length).map((q, i) => [q, figures[i] === null ? {} : { baptism: figures[i], members: 500 + i }])) }), told = figures => findings(book(figures), quarters(figures.length).at(-1)).filter(x => /usual/.test(x.title + x.text));
+  assert.match(told([...calm, 7])[0].text, /^Baptisms: 7, usual 1 to 20$/);
+  const high = told([...calm, 40])[0];
+  assert.deepEqual([high.kind, high.title, high.text], ['care', 'Baptisms: 40', 'Above the usual 1 to 20. Something may be different: ask why.']);
+  assert.equal(told(calm).length, 0); assert.equal(usuals(book(calm), '2021 Q4')[0].missing, 1);
+  assert.equal(told([...calm.slice(0, 5), null, 11, 9, 8, 7]).length, 0, 'an empty box is not a zero');
+  assert.deepEqual(usuals(book([...calm, 7]), '2022 Q1').map(x => x.key), ['baptism'], 'members are not judged');
+  assert.ok(usuals(sampleBook('2026 Q3'), '2026 Q3').some(x => x.verdict));
 });

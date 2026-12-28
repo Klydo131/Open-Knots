@@ -2,6 +2,7 @@
 // Everything here is plain data, with no page and no network.
 import { makeTable } from './table.mjs';
 import { periodName, shift, periodOf } from './history.mjs';
+import { LEAST, usual, usualInWords } from './usual.mjs';
 
 export const FORMAT = 'open-knots-church';
 // The five groups are the ones the Church Manual (2025, page 185) suggests for a membership review.
@@ -32,6 +33,18 @@ export const inHundred = q => q.members && q.attendance != null ? Math.round(q.a
 // Those baptized 3, 6 and 12 months before a quarter, and how many of them still worship.
 export const firstYear = (book, period) => STAYS.map(([key, months, after]) => { const from = shift(period, -months); return { key, after, from, joined: book.quarters[from]?.baptism ?? 0, stay: book.quarters[period]?.[key] ?? null }; }).filter(x => x.joined);
 
+// The counts that go up and down by themselves. Members and the five groups move by their changes, so they are not judged this way.
+const MOVING = { baptism: 'Baptisms', attendance: 'People at worship', sabbath_school: 'People at Sabbath School', youth: 'People at the youth service', visitors: 'First-time visitors' };
+// Each of them beside this church's own past. An empty box ends the past, because it is not a zero. "missing" is how many earlier quarters are still needed.
+export function usuals(book, period) {
+  return Object.entries(MOVING).flatMap(([key, name]) => {
+    const list = []; for (let p = period; list.length < 25 && book.quarters[p]?.[key] != null; p = shift(p, -3)) list.unshift(book.quarters[p][key]);
+    if (!list.length) return [];
+    const found = usual(list, 4);
+    return [{ key, name, value: list.at(-1), missing: Math.max(0, LEAST - list.length + 1), ...(found && { ...found, words: usualInWords(found, say, 4), short: usualInWords(found, say, 4, true) }) }];
+  });
+}
+
 // What the figures prove, each with a next step. "check" is something to repair in the figures, "care" is something to do for people.
 export function findings(book, period) {
   const q = book.quarters[period] ?? {}, before = book.quarters[shift(period, -3)] ?? {}, found = [], add = (kind, title, text = '') => found.push({ kind, title, text });
@@ -55,6 +68,9 @@ export function findings(book, period) {
   if (moved.length) add('fact', 'Since last quarter: ' + moved.join(', '), toVisit(q) !== null && toVisit(before) !== null && away < toVisit(before) && q.members < before.members ? 'The book is shorter too. Make sure that people were found, and not only taken off the list.' : 'A group changes when a person is found, comes back, moves or drifts away.');
   if (rate !== null) add('fact', 'For every 100 names in the book, ' + say(rate) + ' people come to worship', 'Visitors and children are among them, so this is not the share of members who come.');
   if (q.attendance != null && before.attendance != null && q.attendance !== before.attendance) add('fact', say(Math.abs(q.attendance - before.attendance)) + (q.attendance > before.attendance ? ' more' : ' fewer') + ' at worship than last quarter');
+  const judged = usuals(book, period).filter(x => x.verdict), calm = judged.filter(x => x.verdict === 'usual');
+  for (const x of judged) if (!calm.includes(x)) add('care', x.name + ': ' + say(x.value), x.words);
+  if (calm.length) add('fact', 'Within the usual, so these changes may be chance', calm.map(x => x.name + ': ' + say(x.value) + ', ' + x.short.replace('Within the ', '')).join('\n'));
   if (q.members != null && all !== null && all !== q.members) add('check', all < q.members ? many(q.members - all, 'member is', 'members are') + ' in no group yet' : 'The groups hold ' + say(all - q.members) + ' more than the church book', all < q.members ? 'Go through the book together until everyone has a place.' : 'Someone may be counted twice.');
   if (q.members != null && q.acms != null && q.acms !== q.members) add('check', q.acms < q.members ? many(q.members - q.acms, 'member is', 'members are') + ' not in ACMS yet' : 'ACMS holds ' + many(q.acms - q.members, 'name', 'names') + ' more than the church book', q.acms < q.members ? 'Enter them, or find out whether they moved, passed away or were counted twice.' : 'Look for a transfer, a death or a double entry that one of the two is missing.');
   if (q.visitors) add('care', many(q.visitors, 'visitor', 'visitors') + ' came for the first time', 'Who greeted them, and who will invite them back?');
@@ -163,10 +179,12 @@ export function openBook(text) {
 
 // Fictional figures, to look around with.
 export function sampleBook(period) {
+  // Ten older quarters of the counts that go up and down, so that the page can say what is usual here.
+  const older = [[109, 70, 28, 8], [114, 73, 30, 12], [107, 69, 27, 7], [112, 71, 31, 10], [110, 74, 29, 9], [117, 72, 32, 13], [111, 70, 30, 8], [115, 76, 31, 10], [113, 73, 29, 9], [119, 75, 33, 12]].map(([attendance, sabbath_school, youth, visitors], i) => [shift(period, (i - 12) * 3), { attendance, sabbath_school, youth, visitors }]);
   const back = [[212, 171, 3, 118, 74, 31, 9], [214, 183, 4, 121, 78, 33, 11], [216, 196, 5, 127, 80, 36, 14]].map(([members, acms, baptism, attendance, sabbath_school, youth, visitors], i) => [shift(period, (i - 2) * 3), { members, acms, baptism, attendance, sabbath_school, youth, visitors, care_groups: 6 + i }]);
   Object.assign(back[1][1], { what: 'Call everyone we have not seen for a month.', who: 'Sabbath School teachers', stay3: 3, often: 104, sometimes: 44, elsewhere: 12, unknown: 25, reclaim: 29 });
   Object.assign(back[2][1], { often: 109, sometimes: 41, elsewhere: 13, unknown: 17, reclaim: 24, tithe: 88, offerings: 132, done: 'part', guide: 3, stay3: 3, stay6: 2, pairs: 6, homes: 2, what: 'Visit every home on the list', who: 'Elders and deaconesses', when: 'The last Sabbath of the next quarter' });
   const month = period.slice(0, 5) + String(period[6] * 3 - 2).padStart(2, '0'), day = n => month.replace(' ', '-') + '-' + String(n).padStart(2, '0');
-  return { ...newBook(), church: 'Riverside Church (sample)', town: 'Example Town', parent: 'Example Mission', quarters: Object.fromEntries(back), months: { [month.replace(' ', '-')]: { deposit: 48250.5, lines: [
+  return { ...newBook(), church: 'Riverside Church (sample)', town: 'Example Town', parent: 'Example Mission', quarters: Object.fromEntries([...older, ...back]), months: { [month.replace(' ', '-')]: { deposit: 48250.5, lines: [
     { date: day(3), from: 101, to: 118, tithe: 14200, offering: 5150.5, budget: null, other: null }, { date: day(10), from: 119, to: 131, tithe: 9800, offering: 3600, budget: null, other: null }, { date: day(17), from: 133, to: 149, tithe: 11500, offering: 4000, budget: null, other: null }] } } };
 }

@@ -804,7 +804,7 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 .mailbox p { margin:0; }
 .ticks .check { display:flex; }
 .territory .check input { width:18px; height:18px; min-height:0; flex:none; margin:0; }
-.size-card { margin-top:16px; } .size-card[hidden] { display:none; } .size-card .toolbar { margin-top:12px; }
+.size-card { margin-top:16px; } .size-card[hidden] { display:none; } .size-card .toolbar { margin-top:12px; } .size-card .segmented { margin:10px 0 4px; }
 .size-rows { display:grid; gap:4px; margin:14px 0 10px; }
 .size-rows > div { display:grid; grid-template-columns:minmax(0,220px) minmax(120px,1fr) 210px; gap:4px 18px; align-items:center; min-height:36px; font-size:15px; }
 .size-track { position:relative; height:26px; margin:0 8px; } .size-track::before { content:""; position:absolute; left:var(--middle); top:0; bottom:0; border-left:1px solid var(--line); }

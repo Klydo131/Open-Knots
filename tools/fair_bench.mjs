@@ -1,5 +1,6 @@
 // Made-up churches of different sizes with a known truth: how often does the comparison by size accuse a church that is like the others,
-// how often does it see one that is not, and what would a ranking have said? Run: node tools/fair_bench.mjs
+// how often does it see one that is not, and what would a ranking have said? The lines with 12, 48 and 144 in 1,000 are the same small
+// churches after one quarter, one year and three years. Run: node tools/fair_bench.mjs
 import { fairly } from '../web/usual.mjs';
 let seed = 11;
 const random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -10,7 +11,7 @@ const size = middle => Math.max(15, Math.round(middle * Math.exp(.8 * normal()))
 const WORLDS = { 'pure chance': () => 1, 'places differ a little': () => gamma(12) / 12, 'places differ much': () => gamma(4) / 4 };
 const rounds = 2000, pick = (list, of) => list.reduce((a, b) => of(b) > of(a) ? b : a);
 let worst = 0;
-for (const [middle, each] of [[120, .012], [120, .05], [20000, .01]]) for (const [name, spread] of Object.entries(WORLDS)) for (const n of [4, 8, 30, 60]) {
+for (const [middle, each] of [[120, .012], [120, .048], [120, .144], [20000, .01]]) for (const [name, spread] of Object.entries(WORLDS)) for (const n of [4, 8, 30, 60]) {
   if (n === 60 && middle === 120 && each === .012) { const rows = Array.from({ length: 400 }, () => ({ size: size(middle), value: poisson(middle * each * 4 * spread()) })), start = performance.now(); fairly(rows); console.log('400 places at once: ' + Math.round(performance.now() - start) + ' ms'); }
   let wrong = 0, any = 0, small = 0, seen = 0, half = 0;
   for (let r = 0; r < rounds; r++) {

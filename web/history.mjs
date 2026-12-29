@@ -1,6 +1,6 @@
 // The history of a union: which organizations exist, who belonged to whom and when, what each measure means,
 // and which file every figure came from. Everything here is plain data, with no page and no network.
-import { PLACES, fairly, usual, usualInWords } from './usual.mjs';
+import { ENOUGH, PLACES, fairly, usual, usualInWords } from './usual.mjs';
 import { METRICS, quarter } from './model.mjs';
 import { cellValue } from './table.mjs';
 import { adds } from './project.mjs';
@@ -632,15 +632,33 @@ export function usualOf(h, id, measure, period) {
 export const sizeable = measure => MEASURES[measure]?.kind === 'flow' && !MEASURES[measure].things;
 // The members of an organization beside each other, each compared with what its number of members leads us to expect.
 // Only complete figures that everyone may see are used, so that nothing hidden can be worked out from what is expected.
-export function fairOf(h, id, measure, period) {
+// With "years", whole calendar years are added up instead of the period: the newest full one, and the ones before it.
+// Four quarters in a row would show what a hidden quarter was. Calendar years are part of the sums that hiddenIn protects.
+export function fairOf(h, id, measure, period, years = 0) {
   if (!sizeable(measure) || !h.measures.membership) return null;
-  const people = new Map(breakdown(h, id, 'membership', period).rows.map(row => [row.id, row])), fit = [], left = [];
-  for (const row of breakdown(h, id, measure, period).rows) { const size = people.get(row.id); if (row.complete && size.complete && !row.hidden && size.value > 0 && row.value !== null) fit.push({ id: row.id, name: row.name, value: row.value, size: size.value }); else left.push(row.name); }
-  const rows = fairly(fit);
-  return fit.length < PLACES ? null : { measure, period, left, rows: rows?.sort((a, b) => b.size - a.size) ?? [] };
+  let last = period;
+  if (years) {
+    while (rank(last) < 4) last = carry(last);
+    const full = p => { const rows = breakdown(h, id, measure, p).rows, ready = rows.filter(row => row.complete).length; return ready >= PLACES && ready * 2 >= rows.length; };
+    if (!full(last)) last = step(last, -1);
+  }
+  const when = Array.from({ length: years || 1 }, (_, i) => step(last, i + 1 - (years || 1))), fit = [], left = [], use = x => x?.complete && !x.hidden && x.value !== null;
+  const seen = m => when.map(p => new Map(breakdown(h, id, m, p).rows.map(row => [row.id, row]))), people = seen('membership'), counts = seen(measure);
+  for (const { id: kid, name } of breakdown(h, id, measure, last).rows) {
+    const sizes = people.map(at => at.get(kid)), values = counts.map(at => at.get(kid)), add = list => list.reduce((all, x) => all + x.value, 0);
+    if (sizes.every(use) && values.every(use) && sizes.every(x => x.value > 0)) fit.push({ id: kid, name, value: add(values), size: Math.round(add(sizes) / when.length) }); else left.push(name);
+  }
+  if (fit.length < PLACES) return null;
+  const rows = fairly(fit), middle = [...fit.map(x => x.value), ...left.map(() => 0)].sort((a, b) => a - b)[fit.length + left.length >> 1];
+  return { measure, years, left, few: middle < ENOUGH, when: periodName(when[0]) + (years > 1 ? ' to ' + periodName(last) : ''), rows: rows?.sort((a, b) => b.size - a.size) ?? [] };
 }
-export const fairTable = (h, id, fair) => ({ name: h.orgs.get(id).name + ' by size ' + fair.period, columns: ['Organization', 'Membership', h.measures[fair.measure].label, 'For every 1,000 members', 'Expected from', 'Expected to'],
-  rows: fair.rows.map(x => [x.name, x.size, x.value, Math.round(x.value / x.size * 10000) / 10, x.low, x.high]) });
+// The period on the screen, a whole year and three years. "best" is the shortest one with enough in it, or the longest there is.
+export function fairTimes(h, id, measure, period) {
+  const times = [...(rank(period) < 4 ? [0] : []), 1, 3].map(years => fairOf(h, id, measure, period, years)).filter(Boolean), spoken = times.filter(x => x.rows.length);
+  return { times, best: spoken.find(x => !x.few) ?? spoken.at(-1) ?? times[0] };
+}
+export const fairTable = (h, id, fair) => ({ name: h.orgs.get(id).name + ' by size ' + fair.when, columns: ['Organization', 'Membership', h.measures[fair.measure].label, 'For every 1,000 members' + (fair.years ? ' in a year' : ''), 'Expected from', 'Expected to'],
+  rows: fair.rows.map(x => [x.name, x.size, x.value, Math.round(x.value / x.size / (fair.years || 1) * 10000) / 10, x.low, x.high]) });
 // One plain sentence for people who look at a picture for a moment. It uses only figures that are complete and may be shown,
 // and it never names who has less than others.
 const newest = (h, id, measure, list) => list.findLast(p => { const x = shown(h, id, measure, p); return x?.complete && !x.hidden; });

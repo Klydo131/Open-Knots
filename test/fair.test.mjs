@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fairly } from '../web/usual.mjs';
-import { buildHistory, fairOf, fairTable, sampleFiles, shown } from '../web/history.mjs';
+import { buildHistory, fairOf, fairTable, fairTimes, sampleFiles, shown } from '../web/history.mjs';
 import { fairOfData } from '../web/layouts.mjs';
 import { proof } from '../web/proof.mjs';
 import { renew } from '../web/renew.mjs';
@@ -33,6 +33,27 @@ test('the board uses only what everyone may see, and only counts of people', () 
   assert.ok(!kept || !kept.rows.some(x => x.name === 'E') && kept.left.includes('E'));
   // What is expected of the others is the same whether the hidden count is 1 or 4, so it gives nothing away.
   assert.deepEqual(fairOf(union({ E: 1 }), id, 'baptism', '2026 Q3'), fairOf(union({ E: 4 }), id, 'baptism', '2026 Q3'));
+});
+// Four years of small churches. Each quarter has a few baptisms, so only whole years say something.
+const small = (change = () => undefined) => buildHistory([file('s.csv', [['Bukal', 160], ['Silangan', 140], ['Burol', 130], ['Batis', 120], ['Look', 110]].flatMap(([name, size], i) => Array.from({ length: 15 }, (_, q) => [`${2023 + (q >> 2)} Q${q % 4 + 1}`, name, 'Field', size, change(name, q) === undefined ? 5 + (i + q) % 3 : change(name, q), 1])))]);
+test('small churches are compared over whole years', () => {
+  const { times, best } = fairTimes(small(), 'field', 'baptism', '2026 Q3');
+  assert.deepEqual(times.map(x => x.when), ['2026 Q3', '2025', '2023 to 2025']);
+  assert.equal(times[0].few, true); assert.equal(best.when, '2025', 'the shortest time with enough in it');
+  assert.equal(times[1].rows[0].value, 25); assert.equal(times[2].rows[0].size, 160, 'members are not added up over the years');
+  assert.equal(fairTable(small(), 'field', times[2]).rows[0][3], Math.round(times[2].rows[0].value / 160 / 3 * 10000) / 10, 'for one year');
+  assert.deepEqual(fairTimes(small(), 'field', 'baptism', '2025').times.map(x => x.when), ['2025', '2023 to 2025']);
+  assert.deepEqual(fairTimes(small(), 'field', 'baptism', '2023 Q1').times.map(x => x.when), ['2023 Q1', '2023']);
+});
+test('a year never gives a hidden quarter away', () => {
+  const h = n => small((name, q) => name === 'Look' && q === 9 ? n : undefined), said = n => { const all = h(n); return ['2025 Q2', '2025 Q3', '2025 Q4', '2026 Q3'].flatMap(p => fairTimes(all, 'field', 'baptism', p).times); };
+  assert.equal(shown(h(2), 'look', 'baptism', '2025 Q2').hidden, true);
+  for (const fair of said(2)) for (const row of fair.rows) if (row.name === 'Look' && fair.years) {
+    // When the year is shown, at least two of its quarters are not, so the hidden one cannot be worked out.
+    assert.ok(['2025 Q1', '2025 Q2', '2025 Q3', '2025 Q4'].filter(p => shown(h(2), 'look', 'baptism', p).hidden).length > 1);
+  }
+  const late = small((name, q) => name === 'Look' && q === 11 ? null : undefined);
+  assert.ok(fairTimes(late, 'field', 'baptism', '2026 Q3').times.find(x => x.years === 1).left.includes('Look'), 'an unfinished year waits');
 });
 test('no range is shown when it would say nothing', () => {
   assert.equal(fairly(rows([900, 6], [800, 90], [700, 0], [600, 40])), null, 'too different');

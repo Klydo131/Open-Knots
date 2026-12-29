@@ -32,6 +32,13 @@ def main(url, shots=None):
             assert card.locator('.size-rows .more').count() == 1 and not card.locator('.size-rows .fewer').count()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'the page is wider than the screen'
             card.scroll_into_view_if_needed(); page.wait_for_timeout(500); shot('churches')
+            years = (HEAD + ''.join(f'{2023 + q // 4} Q{q % 4 + 1},{n},Example Mission,{s},{(18 if n == "Batis" else 5) + (i * 2 + q) % 3}\n' for q in range(15) for i, (n, s) in enumerate([('Bukal', 180), ('Silangan', 170), ('Burol', 165), ('Batis', 160), ('Look', 150), ('Pag-asa', 140), ('Kawayan', 130)]))).encode()
+            page.locator('input[type=file][accept=".csv,.xlsx,.json"]').first.set_input_files({'name': 'years.csv', 'mimeType': 'text/csv', 'buffer': years})
+            card.get_by_text('More than the size leads us to expect: Batis').wait_for(); page.wait_for_timeout(400)
+            assert card.locator('.segmented [aria-pressed=true]').text_content() == '2025', 'the whole year is not chosen first'
+            card.scroll_into_view_if_needed(); page.wait_for_timeout(400); shot('year')
+            card.get_by_role('button', name='2023 to 2025', exact=True).click(); assert card.locator('.segmented [aria-pressed=true]').text_content() == '2023 to 2025'
+            card.locator('.segmented .action').first.click(); assert '2026' in card.locator('.segmented [aria-pressed=true]').text_content()
             wild = (HEAD + ''.join(f'2026 Q3,{n},Example Mission,{s},{v}\n' for n, s, v in [('Bukal', 900, 6), ('Mapayapa', 800, 90), ('Silangan', 700, 0), ('Burol', 600, 40)])).encode()
             page.locator('input[type=file][accept=".csv,.xlsx,.json"]').first.set_input_files({'name': 'wild.csv', 'mimeType': 'text/csv', 'buffer': wild}); card.get_by_text('too small or too different').wait_for()
         assert not errors, errors

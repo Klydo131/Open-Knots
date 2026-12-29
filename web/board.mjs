@@ -1,6 +1,6 @@
 // The Union board: reads a folder of reports, shows the history of a union, and plays it on a big screen.
 // The folder is only read. Nothing is copied into the browser except which folder it was.
-import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, usualOf, fairOf, fairTable, sizeable, inWords, togetherInWords, movesOf, changesBetween, periods, periodName, span,
+import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, usualOf, fairTimes, fairTable, sizeable, inWords, togetherInWords, movesOf, changesBetween, periods, periodName, span,
   stepsIn, topOrgs, parentOf, hasMembers, measuresOf, correctionsOf, say, historyTable, membersTable, sampleFiles, latestChange, gapsIn, changeTable, recordsOf, recordsTable, tileMeasures, totalsTable, DAY_TEMPLATE, STANDARD, RULES, PROGRAMS, templateBook, earlier as sooner, latestFor, reaches, shortName, startsYear, stepOf } from './history.mjs';
 import { clip, parseDelimited, toCsv } from './table.mjs';
 import { makeWorkbook, readWorkbook } from './office.mjs';
@@ -456,7 +456,7 @@ export function board(ui) {
     }, 700);
     if (at.period === list.at(-1)) { at.period = list[0]; paint(); }
   });
-  let every = false, everySize = false;
+  let every = false, everySize = false, sizeYears = null;
   const tiles = tilesOf(ui, redraw), ground = element('div'), kinds = [['Movement', false], ['3D and 2D', true]].map(([words, deep]) => { const b = button(words, () => { depth = deep; paint(); }); b.setAttribute('aria-pressed', 'false'); return b; }), choice = element('div', 'picture-choice', ...kinds);
   // While the history plays, the picture that moves goes first and each other part gets a frame of its own.
   let nextPart = 0;
@@ -502,17 +502,18 @@ export function board(ui) {
   }
   // The places in order of size, each with the range that its number of members leads us to expect. In baptisms, when the chosen figure cannot be compared this way.
   function paintSizes() {
-    const fair = fairOf(h, at.org, sizeable(at.measure) ? at.measure : 'baptism', at.period);
+    const { times, best } = fairTimes(h, at.org, sizeable(at.measure) ? at.measure : 'baptism', at.period), fair = times.find(x => x.years === sizeYears) ?? best;
     sizes.hidden = !fair;
     if (!fair) return sizes.replaceChildren();
-    const { rows, left, measure } = fair, label = h.measures[measure].label, out = rows.filter(x => x.verdict !== 'fits'), some = everySize ? rows : [...out, ...rows.filter(x => x.verdict === 'fits')].slice(0, Math.max(8, out.length)).sort((a, b) => b.size - a.size), names = verdict => out.filter(x => x.verdict === verdict).map(x => x.name).join(', ');
-    if (!rows.length) return sizes.replaceChildren(element('h2', '', label + ' for the number of members'), text('In ' + periodName(at.period) + ', these places are too small or too different for a fair comparison by size. Look at each one beside its own past.'));
+    const { rows, left, measure, few } = fair, label = h.measures[measure].label, out = rows.filter(x => x.verdict !== 'fits'), some = everySize ? rows : [...out, ...rows.filter(x => x.verdict === 'fits')].slice(0, Math.max(8, out.length)).sort((a, b) => b.size - a.size), names = verdict => out.filter(x => x.verdict === verdict).map(x => x.name).join(', ');
+    const pick = times.length > 1 ? [element('div', 'segmented', ...times.map(x => { const b = button(x.when, () => { sizeYears = x.years; paintSizes(); sizes.querySelector('.segmented [aria-pressed=true]').focus(); }); b.setAttribute('aria-pressed', String(x === fair)); return b; }))] : [];
+    if (!rows.length) return sizes.replaceChildren(element('h2', '', label + ' for the number of members'), ...pick, text('In ' + fair.when + ', these places are too small or too different for a fair comparison by size. Look at each one beside its own past.'));
     // Every line has its own middle: what is expected there. So a wide range means a small place, not a large figure.
     const most = Math.min(3, Math.max(1.5, ...some.map(x => Math.max(x.high, x.value) / x.expected))), at100 = (n, x) => Math.min(100, n / x.expected / most * 100);
     const line = x => { const track = element('div', 'size-track'), range = element('i'), dot = element('b'), row = element('div', x.verdict, element('span', '', x.name), track, element('span', 'size-words', element('strong', '', say(x.value)), ', expected ' + (x.low === x.high ? say(x.low) : x.low ? say(x.low) + ' to ' + say(x.high) : 'up to ' + say(x.high))));
       range.style.left = at100(x.low, x) + '%'; range.style.right = 100 - at100(x.high, x) + '%'; dot.style.left = at100(x.value, x) + '%'; track.style.setProperty('--middle', 100 / most + '%'); track.append(range, dot); return row; };
-    sizes.replaceChildren(element('h2', '', label + ' for the number of members'),
-      text(!out.length ? 'In ' + periodName(at.period) + ', every figure fits the size of the place. A ranking would say more than the figures do.' : [names('more') && 'More than the size leads us to expect: ' + names('more') + '.', names('fewer') && 'Fewer than the size leads us to expect: ' + names('fewer') + '.', 'Ask what is different there.'].filter(Boolean).join(' ')),
+    sizes.replaceChildren(element('h2', '', label + ' for the number of members'), ...pick,
+      text(!out.length ? 'In ' + fair.when + ', every figure fits the size of the place. ' + (few ? 'The figures are small, so a real difference can still hide here.' : 'A ranking would say more than the figures do.') : [names('more') && 'More than the size leads us to expect: ' + names('more') + '.', names('fewer') && 'Fewer than the size leads us to expect: ' + names('fewer') + '.', 'Ask what is different there.'].filter(Boolean).join(' ')),
       element('div', 'size-rows', ...some.map(line)), ...(some.length < rows.length ? [button('Show all ' + rows.length, () => { everySize = true; paintSizes(); })] : []),
       text('The pale bar is what fits the number of members. It is wider where there are few, because there one family can change the figure. The dot is the report.' + (left.length ? ' Not compared, because a figure is hidden or not in yet: ' + left.slice(0, 6).join(', ') + (left.length > 6 ? ' and ' + (left.length - 6) + ' more' : '') + '.' : ''), 'hint'),
       toolbar(button('Use the comparison in Builder', () => { takeTables([fairTable(h, at.org, fair)]); ui.navigate('builder'); })));

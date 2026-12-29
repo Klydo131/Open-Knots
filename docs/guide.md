@@ -116,6 +116,8 @@ On the **Union board**, look for **Baptisms for the number of members**. Each li
 - **The dot is on the bar:** the figure fits the size. There is nothing to praise or blame yet.
 - **The dot is beside the bar:** something may be different there. Ask. The app does not know why.
 
+**One quarter is too short for small churches.** Above the lines you can choose the quarter, the last full year, or three years. The page starts with the shortest one that has enough in it. “Every figure fits” does not prove that all is well: when the figures are small, the page says that a real difference can still hide.
+
 At least four places need complete reports. If a slide says that one place is highest and this only fits its size, **Check slides** tells you.
 
 ### Tell us how it went

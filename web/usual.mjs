@@ -40,7 +40,8 @@ export function usualInWords(x, say, around, short) {
     higher: `, but on the higher side ${x.run} ${TIMES[around] ?? 'time'}s in a row. That looks lasting.`, lower: `, but on the lower side ${x.run} ${TIMES[around] ?? 'time'}s in a row. That looks lasting.` }[x.verdict];
 }
 
-export const PLACES = 4;
+// Health offices call a rate that rests on fewer than 20 events unreliable, and join years until there are enough.
+export const PLACES = 4, ENOUGH = 20;
 // Places of different sizes beside each other. In a small place one family moves the rate, so by chance alone small places stand at the
 // top and at the bottom of every ranking. Each place is compared with what the others would lead us to expect for its size
 // (Spiegelhalter 2005, doi 10.1002/sim.1970). tools/fair_bench.mjs measures how often this is wrong.

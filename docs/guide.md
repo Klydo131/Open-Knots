@@ -105,6 +105,19 @@ Open **Union board** and choose a figure. Under the number, one sentence says wh
 
 **My church** says the same under **What the figures say**, about baptisms, attendance, Sabbath School, the youth service and visitors. It needs eight earlier quarters in a row. You can go back with **Quarter before** and type them from the old reports.
 
+### Which church did better? Look at the size first
+
+A church with 1,000 members should have more baptisms than a church with 100. And in the small one, a single family can double the figure. A list from highest to lowest hides both.
+
+On the **Union board**, look for **Baptisms for the number of members**. Each line is one place:
+
+- **The pale bar** is what fits its number of members. It is wide where there are few members.
+- **The dot** is what was reported.
+- **The dot is on the bar:** the figure fits the size. There is nothing to praise or blame yet.
+- **The dot is beside the bar:** something may be different there. Ask. The app does not know why.
+
+At least four places need complete reports. If a slide says that one place is highest and this only fits its size, **Check slides** tells you.
+
 ### Tell us how it went
 
 Press **Tell us** at the top of the page, or open **More → Feedback** on a small screen. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.

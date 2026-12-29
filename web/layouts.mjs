@@ -1,8 +1,8 @@
 // Ready compositions for a slide, other arrangements of a slide that is already filled, and sentences worked out from its figures.
 import { makeTable } from './table.mjs';
 import { WIDTH, HEIGHT, CHART_ROWS, PEOPLE_ROWS, TEXT_STYLES, adds, artItem, chartData, dataItem, newId, show, textItem } from './project.mjs';
-import { inYear, periodName, periodOf, shift, step } from './history.mjs';
-import { usual, usualInWords } from './usual.mjs';
+import { MEASURES, inYear, periodName, periodOf, shift, sizeable, step } from './history.mjs';
+import { fairly, usual, usualInWords } from './usual.mjs';
 import { GROUPS, grouped, inHundred, toVisit, trendTable, DONE, firstYear } from './flock.mjs';
 
 // The width of a line in ems, close enough to Arial to know where it breaks.
@@ -78,6 +78,15 @@ export function usualOfData(data) {
   for (let i = last; i >= 0 && when[i] && values[i] !== null && !waits(i) && (i === last || step(when[i], 1) === when[i + 1]); i--) list.unshift(values[i]);
   const around = list.length ? inYear(when[last]) : 0, found = usual(list, around === 4 || around === 12 ? around : 0);
   return found && { ...found, around, at: last, words: usualInWords(found, show, around), line: `${name} in ${data.labels[last]}: ${show(values[last])}, ${usualInWords(found, show, around, true).toLowerCase()}` };
+}
+
+// One column of organizations beside each other, when the same table holds their members. Only columns this app knows by name are compared.
+export function fairOfData(data) {
+  if (!data || data.bridge || data.series.length !== 1 || data.labels.some(label => !label || periodOf(label) || /\btotals?\b/i.test(label))) return null;
+  const { name } = data.series[0], key = Object.keys(MEASURES).find(m => MEASURES[m].label.toLowerCase() === name.toLowerCase()), size = data.table.columns.findIndex(c => /^members(hip)?$/i.test(c));
+  if (size < 0 || !key || !sizeable(key) || data.table.rows.length > CHART_ROWS) return null;
+  const rows = fairly(data.table.rows.flatMap((row, i) => typeof row[size] === 'number' && data.series[0].values[i] !== null ? [{ name: data.labels[i], value: data.series[0].values[i], size: row[size] }] : []));
+  return rows && rows.sort((a, b) => b.value - a.value).map(x => ({ ...x, line: `${name} in ${x.name}: ${show(x.value)}, ${{ fits: 'as expected', more: 'more than expected', fewer: 'fewer than expected' }[x.verdict]} for ${show(x.size)} members` }));
 }
 
 const panel = look => [block('second', 0, 0, 4.4, HEIGHT), ...(look === 'plain' ? [] : [artItem(look, { x: .55, y: 0, w: 3.3, h: HEIGHT }, 'accent', 'second')])];

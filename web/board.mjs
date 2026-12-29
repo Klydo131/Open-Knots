@@ -1,6 +1,6 @@
 // The Union board: reads a folder of reports, shows the history of a union, and plays it on a big screen.
 // The folder is only read. Nothing is copied into the browser except which folder it was.
-import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, usualOf, inWords, togetherInWords, movesOf, changesBetween, periods, periodName, span,
+import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, usualOf, fairOf, fairTable, sizeable, inWords, togetherInWords, movesOf, changesBetween, periods, periodName, span,
   stepsIn, topOrgs, parentOf, hasMembers, measuresOf, correctionsOf, say, historyTable, membersTable, sampleFiles, latestChange, gapsIn, changeTable, recordsOf, recordsTable, tileMeasures, totalsTable, DAY_TEMPLATE, STANDARD, RULES, PROGRAMS, templateBook, earlier as sooner, latestFor, reaches, shortName, startsYear, stepOf } from './history.mjs';
 import { clip, parseDelimited, toCsv } from './table.mjs';
 import { makeWorkbook, readWorkbook } from './office.mjs';
@@ -434,7 +434,7 @@ export function board(ui) {
   const h = history, measures = measuresOf(h, at.org), list = periods(h, at.step), org = h.orgs.get(at.org), up = parentOf(h, at.org), roots = tops();
   const go = id => { at.org = id; settle(); remember(); redraw(); };
   const setPeriod = p => { at.period = p; paint(); };
-  const chart = element('div', 'board-chart'), under = element('div'), fields = element('div', 'found'), sums = element('div', 'board-sums'), hover = element('div', 'board-tip');
+  const chart = element('div', 'board-chart'), under = element('div'), fields = element('div', 'found'), sums = element('div', 'board-sums'), sizes = element('section', 'card size-card'), hover = element('div', 'board-tip');
   const narrow = innerWidth < 640, ring = hasMembers(h, at.org);
   hover.hidden = true; hover.setAttribute('aria-hidden', 'true');
   const tip = tipOn(element, hover);
@@ -456,7 +456,7 @@ export function board(ui) {
     }, 700);
     if (at.period === list.at(-1)) { at.period = list[0]; paint(); }
   });
-  let every = false;
+  let every = false, everySize = false;
   const tiles = tilesOf(ui, redraw), ground = element('div'), kinds = [['Movement', false], ['3D and 2D', true]].map(([words, deep]) => { const b = button(words, () => { depth = deep; paint(); }); b.setAttribute('aria-pressed', 'false'); return b; }), choice = element('div', 'picture-choice', ...kinds);
   // While the history plays, the picture that moves goes first and each other part gets a frame of its own.
   let nextPart = 0;
@@ -474,7 +474,7 @@ export function board(ui) {
     tip();
     const land = playing ? null : landscape(element, { tip }), deep = depth && !!land;
     if (!playing || !depth) { ground.replaceChildren(...(deep ? [land.page] : [])); world.node.hidden = deep; const note = world.node.parentNode?.querySelector(':scope > .board-note'); if (note) note.hidden = deep; choice.hidden = !land; kinds.forEach((b, i) => b.setAttribute('aria-pressed', String(deep === !!i))); }
-    inTurn([...tiles.map(tile => () => tile.draw()), paintTrend, paintFields, ...(playing ? [] : [showChange])]);
+    inTurn([...tiles.map(tile => () => tile.draw()), paintTrend, paintFields, ...(playing ? [] : [paintSizes, showChange])]);
     if (!playing) workAhead();
   }
   // Adds up the other periods while nothing else happens, so that Play history has them ready.
@@ -499,6 +499,23 @@ export function board(ui) {
     fields.replaceChildren(rows.length ? table(['Organization', periodName(at.period), periodName(then), 'Report'], some.map(row => [
       named(row), shownValue(row), old.has(row.id) ? shownValue(old.get(row.id)).replace('Not in yet', 'No report') : 'No report',
       { reported: 'In', draft: 'In, draft', partly: 'Partly in', waiting: 'Not in yet' }[states.get(row.id)]])) : text('No organization belonged here in ' + periodName(at.period) + '.'), ...(some.length < rows.length ? [button('Show all ' + rows.length, () => { every = true; paint(); })] : []));
+  }
+  // The places in order of size, each with the range that its number of members leads us to expect. In baptisms, when the chosen figure cannot be compared this way.
+  function paintSizes() {
+    const fair = fairOf(h, at.org, sizeable(at.measure) ? at.measure : 'baptism', at.period);
+    sizes.hidden = !fair;
+    if (!fair) return sizes.replaceChildren();
+    const { rows, left, measure } = fair, label = h.measures[measure].label, out = rows.filter(x => x.verdict !== 'fits'), some = everySize ? rows : [...out, ...rows.filter(x => x.verdict === 'fits')].slice(0, Math.max(8, out.length)).sort((a, b) => b.size - a.size), names = verdict => out.filter(x => x.verdict === verdict).map(x => x.name).join(', ');
+    if (!rows.length) return sizes.replaceChildren(element('h2', '', label + ' for the number of members'), text('In ' + periodName(at.period) + ', these places are too small or too different for a fair comparison by size. Look at each one beside its own past.'));
+    // Every line has its own middle: what is expected there. So a wide range means a small place, not a large figure.
+    const most = Math.min(3, Math.max(1.5, ...some.map(x => Math.max(x.high, x.value) / x.expected))), at100 = (n, x) => Math.min(100, n / x.expected / most * 100);
+    const line = x => { const track = element('div', 'size-track'), range = element('i'), dot = element('b'), row = element('div', x.verdict, element('span', '', x.name), track, element('span', 'size-words', element('strong', '', say(x.value)), ', expected ' + (x.low === x.high ? say(x.low) : x.low ? say(x.low) + ' to ' + say(x.high) : 'up to ' + say(x.high))));
+      range.style.left = at100(x.low, x) + '%'; range.style.right = 100 - at100(x.high, x) + '%'; dot.style.left = at100(x.value, x) + '%'; track.style.setProperty('--middle', 100 / most + '%'); track.append(range, dot); return row; };
+    sizes.replaceChildren(element('h2', '', label + ' for the number of members'),
+      text(!out.length ? 'In ' + periodName(at.period) + ', every figure fits the size of the place. A ranking would say more than the figures do.' : [names('more') && 'More than the size leads us to expect: ' + names('more') + '.', names('fewer') && 'Fewer than the size leads us to expect: ' + names('fewer') + '.', 'Ask what is different there.'].filter(Boolean).join(' ')),
+      element('div', 'size-rows', ...some.map(line)), ...(some.length < rows.length ? [button('Show all ' + rows.length, () => { everySize = true; paintSizes(); })] : []),
+      text('The pale bar is what fits the number of members. It is wider where there are few, because there one family can change the figure. The dot is the report.' + (left.length ? ' Not compared, because a figure is hidden or not in yet: ' + left.slice(0, 6).join(', ') + (left.length > 6 ? ' and ' + (left.length - 6) + ' more' : '') + '.' : ''), 'hint'),
+      toolbar(button('Use the comparison in Builder', () => { takeTables([fairTable(h, at.org, fair)]); ui.navigate('builder'); })));
   }
   function showChange() {
     const view = crossing();
@@ -577,6 +594,7 @@ export function board(ui) {
         ...(waiting.length ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + '. Still waiting for ' + waiting.slice(0, 12).map(x => x.name).join('; ') + (waiting.length > 12 ? '; and ' + (waiting.length - 12) + ' more' : '') + '.'), button('Copy a reminder', async () => { await navigator.clipboard.writeText('Peace to you. We are still waiting for this figure: ' + h.measures[at.measure].label + ', ' + periodName(at.last) + '\n\n' + waiting.map(x => '- ' + x.name).join('\n') + '\nThank you for your faithful service.'); status('Reminder copied. Paste it in your group chat.'); }), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': every report is in.')] : []),
         text('Counts of 1 to 4 are hidden, with others so they cannot be worked out from the totals, the years or the membership.', 'hint'))] : [past])),
     element('div', 'board-grid' + (ring ? '' : ' alone'), ...(ring ? [past] : []), element('div', 'board-stack', happening, sums)),
+    sizes,
     ...(crossed ? [changed] : []),
     ...(records ? [recordsCard()] : []),
     card(mailboxTool(ui, reopen), element('details', 'tool', element('summary', '', 'What the big screen goes through'),

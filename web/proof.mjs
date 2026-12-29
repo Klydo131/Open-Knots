@@ -2,7 +2,7 @@
 // (Kong, Liu and Karahalios, CHI 2019), so a wrong title is the worst mistake a slide can make.
 // Plain rules, no guessing and nothing sent anywhere. A rule that cannot say why it speaks stays silent.
 import { chartData, palette, adds, show, textItem, CHART_ROWS, SLIDE_ROWS } from './project.mjs';
-import { usualOfData, headlines, isSample, settled, sizeFor, tall } from './layouts.mjs';
+import { fairOfData, usualOfData, headlines, isSample, settled, sizeFor, tall } from './layouts.mjs';
 import { personColumns } from './private.mjs';
 import { periodOf } from './history.mjs';
 
@@ -210,6 +210,13 @@ export function proofSlide(project, slide) {
     const rows = tables.find(t => t.name === chart.table)?.rows.map(row => String(row[0] ?? '')) ?? [], newest = rows[fair.at] ?? '', steps = [newest, rows[fair.at - 1], rows[fair.at - fair.around]];
     const claim = texts.find(item => sentences(item.text).some(s => { const said = read(s); return (UP.test(said) || DOWN.test(said)) && !planned(said, tables) && !/\b(usual|chance)\b/.test(said) && named(said, [newest]).length && named(said, rows).every(name => steps.includes(name)); }));
     if (claim) add('better', claim, 'chance', `The words are right, but ${newest} is ${fair.words[0].toLowerCase() + fair.words.slice(1)} Say so if people will decide something from it.`, { fix: { say: `Write “${fair.line}”`, item: claim.id, text: fair.line } });
+  }
+  // "Hope is highest" can be true only because Hope is large, and a small church can lead or trail by chance.
+  const sizes = chart && fairOfData(chartData(project, chart));
+  if (sizes) for (const item of texts) for (const sentence of sentences(item.text)) {
+    const text = read(sentence), who = named(text, sizes.map(x => x.name)), one = who.length === 1 && sizes.find(x => x.name === who[0]), high = HIGH.test(text);
+    if (!one || one.verdict !== 'fits' || high === LOW.test(text) || NOT.test(text) || planned(text, tables) || /\b(size|per|for every|expected)\b/.test(text) || !(sizes[high ? 0 : sizes.length - 1] === one)) continue;
+    add('better', item, 'size', `The words are right, but ${one.name} has ${show(one.value)} with ${show(one.size)} members, and that fits its size. Say so if people will compare.`, { fix: sentences(item.text).length === 1 ? { say: `Write “${one.line}”`, item: item.id, text: one.line } : undefined });
   }
   const count = texts.reduce((sum, x) => sum + x.text.trim().split(/\s+/).length, 0);
   if (count > MANY) add('better', title, 'long', `${count} words on one slide. People cannot read and listen at the same time: move some to the presenter notes.`);

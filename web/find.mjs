@@ -33,6 +33,7 @@ export const TASKS = [
   { name: 'Make a PowerPoint, Excel or PDF file', view: 'builder', press: ['=export'], words: 'download export share send print save power bi google slides i-download' },
   { name: 'Bring in the figures of the next period', view: 'builder', press: ['=data'], words: 'replace update new quarter month next report refresh last time what changed bago' },
   { name: 'See whether a change is unusual', view: 'board', press: [], words: 'usual range chance normal real change rose fell trend compare control chart karaniwan' },
+  { name: 'Compare churches of different sizes fairly', view: 'board', press: [], words: 'size small large rank ranking best highest lowest members rate expected funnel laki' },
   { name: 'Check slides for mistakes', view: 'builder', press: ['=export'], words: 'proof review wrong numbers error verify spelling contrast check mali' },
   { name: 'Save a locked copy', view: 'builder', press: ['File', 'Save locked project'], words: 'password protect backup encrypt' },
   { name: 'Hand over to the next officer', view: 'church', press: [], words: 'handover new clerk treasurer turnover change records' },

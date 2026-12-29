@@ -1,6 +1,6 @@
 // The history of a union: which organizations exist, who belonged to whom and when, what each measure means,
 // and which file every figure came from. Everything here is plain data, with no page and no network.
-import { usual, usualInWords } from './usual.mjs';
+import { PLACES, fairly, usual, usualInWords } from './usual.mjs';
 import { METRICS, quarter } from './model.mjs';
 import { cellValue } from './table.mjs';
 import { adds } from './project.mjs';
@@ -627,6 +627,20 @@ export function usualOf(h, id, measure, period) {
   if (waiting) return { ...found, around, verdict: 'waiting', words: 'When every report is in, ' + (found.low > 0 ? say(found.low) + ' to ' : 'up to ') + say(found.high) + ' is usual' + (found.season ? ' for this time of year' : '') + '.', short: '' };
   return { ...found, around, words: usualInWords(found, say, around), short: usualInWords(found, say, around, true) };
 }
+// Counts of people that can be put beside the number of members. Money, buildings and averages do not go up and down like that,
+// and nobody guesses what a column is that this app has never seen.
+export const sizeable = measure => MEASURES[measure]?.kind === 'flow' && !MEASURES[measure].things;
+// The members of an organization beside each other, each compared with what its number of members leads us to expect.
+// Only complete figures that everyone may see are used, so that nothing hidden can be worked out from what is expected.
+export function fairOf(h, id, measure, period) {
+  if (!sizeable(measure) || !h.measures.membership) return null;
+  const people = new Map(breakdown(h, id, 'membership', period).rows.map(row => [row.id, row])), fit = [], left = [];
+  for (const row of breakdown(h, id, measure, period).rows) { const size = people.get(row.id); if (row.complete && size.complete && !row.hidden && size.value > 0 && row.value !== null) fit.push({ id: row.id, name: row.name, value: row.value, size: size.value }); else left.push(row.name); }
+  const rows = fairly(fit);
+  return fit.length < PLACES ? null : { measure, period, left, rows: rows?.sort((a, b) => b.size - a.size) ?? [] };
+}
+export const fairTable = (h, id, fair) => ({ name: h.orgs.get(id).name + ' by size ' + fair.period, columns: ['Organization', 'Membership', h.measures[fair.measure].label, 'For every 1,000 members', 'Expected from', 'Expected to'],
+  rows: fair.rows.map(x => [x.name, x.size, x.value, Math.round(x.value / x.size * 10000) / 10, x.low, x.high]) });
 // One plain sentence for people who look at a picture for a moment. It uses only figures that are complete and may be shown,
 // and it never names who has less than others.
 const newest = (h, id, measure, list) => list.findLast(p => { const x = shown(h, id, measure, p); return x?.complete && !x.hidden; });

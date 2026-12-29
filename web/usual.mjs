@@ -39,3 +39,42 @@ export function usualInWords(x, say, around, short) {
   return first + { above: '. Something may be different: ask why.', below: '. Something may be different: ask why.', usual: ', so this change may be chance.',
     higher: `, but on the higher side ${x.run} ${TIMES[around] ?? 'time'}s in a row. That looks lasting.`, lower: `, but on the lower side ${x.run} ${TIMES[around] ?? 'time'}s in a row. That looks lasting.` }[x.verdict];
 }
+
+export const PLACES = 4;
+// Places of different sizes beside each other. In a small place one family moves the rate, so by chance alone small places stand at the
+// top and at the bottom of every ranking. Each place is compared with what the others would lead us to expect for its size
+// (Spiegelhalter 2005, doi 10.1002/sim.1970). tools/fair_bench.mjs measures how often this is wrong.
+// Rows are { value, size }. Returns the same rows with what is expected, or null when there are too few to compare,
+// or when they are so small or so different that even the largest place could have three times what is expected and nobody would learn anything.
+export function fairly(rows) {
+  if (rows.length < PLACES || !rows.every(row => Number.isFinite(row.value) && row.value >= 0 && row.size > 0) || !rows.some(row => row.value)) return null;
+  const root = x => 2 * Math.sqrt(x + .25), sum = (list, of) => list.reduce((all, x) => all + of(x), 0);
+  const others = list => {
+    const people = sum(list, x => x.size), rate = Math.max(sum(list, x => x.value), .5) / people, n = list.length;
+    const off = list.map(x => (root(x.value) - root(rate * x.size)) ** 2).sort((a, b) => a - b), most = off[Math.ceil(n * .9) - 1];
+    // Places differ for more reasons than chance: a campaign, a harvest, a festival. How much they usually do is read from the others
+    // and counts for more in a large place (Spiegelhalter 2005, doi 10.1136/qshc.2005.013755). From few others it is known badly, so the room is wider.
+    const differ = Math.max(0, sum(off, x => Math.min(x, most) - 1) / (rate * people));
+    return { people, rate, n, differ };
+  };
+  const beside = (row, { people, rate, n, differ }) => {
+    const expected = rate * row.size;
+    const wide = Math.sqrt(9 * (1 + row.size / people) + (3 + 8 / n + 90 / n ** 2) ** 2 * differ * expected), edge = side => Math.max(0, root(expected) + side * wide) ** 2 / 4 - .25;
+    const low = Math.max(0, Math.ceil(edge(-1))), high = Math.max(low, Math.floor(edge(1)));
+    return { ...row, expected, low, high, far: Math.abs(root(row.value) - root(expected)) / wide, verdict: row.value > high ? 'more' : row.value < low ? 'fewer' : 'fits' };
+  };
+  // One place that is really different stretches what is expected of all the others. So the most different one is set aside first, and the rest are looked at again without it.
+  const apart = new Set(), judge = () => {
+    // The figure of a place stays out of what is expected of it. Among many places that changes nothing, so the work is done once.
+    const kept = rows.filter(x => !apart.has(x)), all = kept.length > 40 && others(kept);
+    return rows.map(row => beside(row, all || others(kept.filter(x => x !== row))));
+  };
+  let found = judge();
+  while (rows.length - apart.size >= PLACES) {
+    const next = found.reduce((best, x, i) => x.verdict !== 'fits' && !apart.has(rows[i]) && (best < 0 || x.far > found[best].far) ? i : best, -1);
+    if (next < 0) break;
+    apart.add(rows[next]); found = judge();
+  }
+  const largest = found.reduce((a, b) => b.size > a.size ? b : a);
+  return largest.high > 3 * largest.expected ? null : found.map(({ far, ...x }) => x);
+}

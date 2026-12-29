@@ -151,6 +151,10 @@ The Union board brings the figures of many missions and conferences together, ke
 
 It is a hint, not proof. In made-up figures where nothing had changed it called up to 4 in 100 unusual, and in a church with 12 baptisms a quarter it saw only about 2 in 100 of the quarters that were cut in half. “Within the usual” never means that nothing happened. `node tools/usual_bench.mjs` repeats the measurement.
 
+**Is it fair for their size?** A large place has more baptisms because it is large, and in a small one a single family moves the rate. So the board does not rank. It compares each place with what its number of members leads us to expect from the others, and shows how much room chance leaves: wide for a few members, narrow for many. It needs four places with complete figures that everyone may see, says so when they are too small or too different for a fair answer, and it works for counts of people such as baptisms, transfers and visitors, not for money or attendance. **Check slides** asks about “X is highest” when that only fits its size, and Builder offers the fair sentence as a headline.
+
+This is a hint too. With made-up places that were like the others, at most 5 in 100 were called different. But one comparison looks at many places, so with 60 places up to 4 in 10 comparisons named at least one of them wrongly. In churches of about 120 members it seldom saw a church with three times as many baptisms as the rest. The number of members is the only size it knows: it knows nothing of the town, the workers or the age of a church. `node tools/fair_bench.mjs` repeats the measurement.
+
 | Column | Meaning |
 | --- | --- |
 | Period | `2019`, `2026 Q3` or `2026-07`. For days, a column named Date with `2026-10-03`. For weeks, Week ending |

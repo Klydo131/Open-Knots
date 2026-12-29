@@ -33,6 +33,8 @@ When you rename a button or move a step, run `python3 tools/learn_smoke.py`. It 
 
 `node tools/fair_bench.mjs` does the same for **the comparison by size**. Keep the share of places accused wrongly at 5 in 100 or less in every line. Never put a hidden, waiting or unknown figure into it, and never turn it into a ranking.
 
+`node tools/decide_bench.mjs` measures **What we decided** when nothing was done after a weak quarter. Keep the share called more than usual under 1 in 100, and never let any text say that a decision caused a result.
+
 ## Movement must be smooth, on every device
 
 This is a rule, not a wish. A change that moves something, or changes a page, is ready when both tools below pass. They need Playwright for Python and the server on port 4876.

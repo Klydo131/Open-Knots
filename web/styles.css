@@ -805,6 +805,11 @@ body[data-tool=builder] h2,.ask h2 { font-size:15px; letter-spacing:-.01em; }
 .ticks .check { display:flex; }
 .territory .check input { width:18px; height:18px; min-height:0; flex:none; margin:0; }
 .size-card { margin-top:16px; } .size-card[hidden] { display:none; } .size-card .toolbar { margin-top:12px; } .size-card .segmented { margin:10px 0 4px; }
+.decide-card { margin-top:16px; } .decide-card > .toolbar, .decide-form { margin-top:14px; } .decide-card details.tool { margin-top:12px; }
+.decision { padding:16px 0; border-top:1px solid var(--line); } .decision:first-of-type { margin-top:14px; }
+.decision h3 { margin:0 0 2px; font-size:17px; line-height:1.4; } .decision p { margin:0; } .decision .decision-result { margin:8px 0 12px; max-width:76ch; } .decision.waiting .decision-result strong { font-weight:500; }
+.decision-answer { display:flex; flex-wrap:wrap; align-items:center; gap:10px; } .decision-answer > .action { margin-left:auto; } @media (max-width:640px) { .decision-answer > .action { margin-left:0; } }
+.decide-form { display:grid; gap:14px; padding:16px; border-radius:11px; background:var(--well); } .decide-form p { margin:0; } .decide-form :is(input,select,textarea) { width:100%; min-width:0; font-size:16px; } .decide-form textarea { font-family:inherit; font-weight:400; resize:vertical; } .decide-two { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); align-items:end; }
 .size-rows { display:grid; gap:4px; margin:14px 0 10px; }
 .size-rows > div { display:grid; grid-template-columns:minmax(0,220px) minmax(120px,1fr) 210px; gap:4px 18px; align-items:center; min-height:36px; font-size:15px; }
 .size-track { position:relative; height:26px; margin:0 8px; } .size-track::before { content:""; position:absolute; left:var(--middle); top:0; bottom:0; border-left:1px solid var(--line); }

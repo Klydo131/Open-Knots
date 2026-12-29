@@ -155,6 +155,10 @@ It is a hint, not proof. In made-up figures where nothing had changed it called 
 
 This is a hint too. With made-up places that were like the others, at most 5 in 100 were called different. But one comparison looks at many places, so with 60 places up to 4 in 10 comparisons named at least one of them wrongly. In churches of about 120 members, with 30 of them and nothing but chance between them, it saw a church with three times as many baptisms in about 11 of 100 quarters, 59 of 100 years and 91 of 100 spans of three years. So it starts with the shortest time in which the middle church has 20 or more, and one press shows the quarter, the year or three years. Whole calendar years only: any four quarters in a row could give a hidden quarter away. The number of members is the only size it knows: it knows nothing of the town, the workers or the age of a church. `node tools/fair_bench.mjs` repeats the measurement.
 
+**What became of what we decided?** Under the figures, **Write down a decision** keeps what a meeting decided, which office looks after it and when to look again. When that report arrives, the decision comes back with the figure then, the figure now and whether that is unusual. **Make slides of the decisions** puts each one on a slide for the next meeting.
+
+The board never says that a decision worked. Meetings act after weak figures, and a weak figure usually recovers by itself: in made-up churches where nothing at all was done, the quarter after the weakest of twelve was better in about 92 of 100 cases. The words on the board called fewer than 1 in 100 of those more than usual. The price is that in a church with 12 baptisms a quarter, a true doubling was seen only about half the time. `node tools/decide_bench.mjs` repeats this. Decisions are kept on this device, locked when you use an account, and never shown on the live screen. No figure is stored with them.
+
 | Column | Meaning |
 | --- | --- |
 | Period | `2019`, `2026 Q3` or `2026-07`. For days, a column named Date with `2026-10-03`. For weeks, Week ending |

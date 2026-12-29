@@ -6,7 +6,8 @@ import { clip, parseDelimited, toCsv } from './table.mjs';
 import { makeWorkbook, readWorkbook } from './office.mjs';
 import { readKey, writeKey } from './store.mjs';
 import { calm, svg, makeWorld, shownValue } from './world.mjs';
-import { keepPlace, takeTables } from './builder.mjs';
+import { keepPlace, lookNow, takeDeck, takeTables } from './builder.mjs';
+import { decisionsDeck } from './layouts.mjs';
 import { keyAction, stepIndex } from './story.mjs';
 import { LOCKED_REPORT, SAMPLE_PASSWORD, lockReport, lockedName, openReport } from './lock.mjs';
 import { confirmed } from './account.mjs';
@@ -14,6 +15,7 @@ import { STANDING, checkReport, nameOf, sameOffice, session, standing } from './
 import { mailboxTool, openedMailboxes, tryMailbox } from './mailbox.mjs';
 import { ask, handOver, lockChoice, passwordBox, showBox } from './ask.mjs';
 import { grown } from './days.mjs';
+import { decideCard, restartSample } from './decide.mjs';
 import { depthParts, depthSvg, flat, turnable } from './depth.mjs';
 
 const EVERY = 5000, SCENE = 14000, MOST = () => innerHeight > innerWidth ? 6 : 8;
@@ -371,7 +373,7 @@ export function board(ui) {
     for (const file of input.files) { let name = file.name; for (let n = 2; files.has(name); n++) name = file.name + ' (' + n + ')'; await take(name, file); }
     rebuild(); redraw(); ready();
   });
-  const sample = last => { if (!last) begin({ kind: 'sample', name: 'Sample data', state: 'files' }); sampleFiles(last).forEach(file => files.set(file.name, file)); if (last) source.done = true; rebuild(); redraw(); if (!last) ready(); };
+  const sample = last => { if (!last) restartSample(); if (!last) begin({ kind: 'sample', name: 'Sample data', state: 'files' }); sampleFiles(last).forEach(file => files.set(file.name, file)); if (last) source.done = true; rebuild(); redraw(); if (!last) ready(); };
   // The last sample report, sent the way a careful mission would send it.
   const lockedSample = async () => {
     const [{ name, tables: [table] }] = sampleFiles(true).slice(3), csv = new TextEncoder().encode(toCsv({ ...table, rows: table.rows.slice(-1) }));
@@ -474,7 +476,7 @@ export function board(ui) {
     tip();
     const land = playing ? null : landscape(element, { tip }), deep = depth && !!land;
     if (!playing || !depth) { ground.replaceChildren(...(deep ? [land.page] : [])); world.node.hidden = deep; const note = world.node.parentNode?.querySelector(':scope > .board-note'); if (note) note.hidden = deep; choice.hidden = !land; kinds.forEach((b, i) => b.setAttribute('aria-pressed', String(deep === !!i))); }
-    inTurn([...tiles.map(tile => () => tile.draw()), paintTrend, paintFields, ...(playing ? [] : [paintSizes, showChange])]);
+    inTurn([...tiles.map(tile => () => tile.draw()), paintTrend, paintFields, ...(playing ? [] : [paintSizes, showChange, decided.follow])]);
     if (!playing) workAhead();
   }
   // Adds up the other periods while nothing else happens, so that Play history has them ready.
@@ -577,6 +579,7 @@ export function board(ui) {
     ...(source.kind === 'sample' && !source.done ? [toolbar(button('Add the last sample report', () => sample(true)), button('Try a locked report', lockedSample))] : []),
     ...movesOf(h, at.org).map(move => text(periodName(move.period) + ': ' + move.text)));
   happening.classList.add('board-happening');
+  const decided = decideCard(ui, { h, at, sample: source.kind === 'sample', makeDeck: (found, table) => takeDeck(decisionsDeck(h, at.org, found, table, lookNow(), source.kind === 'sample')) });
   const page = [
     element('div', 'page-title led', element('div', '', element('p', 'board-eyebrow', 'Union board'), element('h1', '', org.name), line),
       toolbar(button('Use in Builder', () => { takeTables([historyTable(h, at.org, at.measure, at.step), ...(ring ? [membersTable(h, at.org, at.shown, at.period)] : []), ...(crossing() ? [changeTable(h, at.org, crossing().change)] : [])]); ui.navigate('builder'); }), more, button('Show on screen', () => showScreen(ui), true))),
@@ -595,7 +598,7 @@ export function board(ui) {
         ...(waiting.length ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + '. Still waiting for ' + waiting.slice(0, 12).map(x => x.name).join('; ') + (waiting.length > 12 ? '; and ' + (waiting.length - 12) + ' more' : '') + '.'), button('Copy a reminder', async () => { await navigator.clipboard.writeText('Peace to you. We are still waiting for this figure: ' + h.measures[at.measure].label + ', ' + periodName(at.last) + '\n\n' + waiting.map(x => '- ' + x.name).join('\n') + '\nThank you for your faithful service.'); status('Reminder copied. Paste it in your group chat.'); }), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': every report is in.')] : []),
         text('Counts of 1 to 4 are hidden, with others so they cannot be worked out from the totals, the years or the membership.', 'hint'))] : [past])),
     element('div', 'board-grid' + (ring ? '' : ' alone'), ...(ring ? [past] : []), element('div', 'board-stack', happening, sums)),
-    sizes,
+    sizes, decided.node,
     ...(crossed ? [changed] : []),
     ...(records ? [recordsCard()] : []),
     card(mailboxTool(ui, reopen), element('details', 'tool', element('summary', '', 'What the big screen goes through'),

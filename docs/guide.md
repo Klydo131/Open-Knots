@@ -120,6 +120,17 @@ On the **Union board**, look for **Baptisms for the number of members**. Each li
 
 At least four places need complete reports. If a slide says that one place is highest and this only fits its size, **Check slides** tells you.
 
+### What became of what we decided?
+
+A plan is easily forgotten once the meeting ends. On the **Union board**, choose the figure and the time, then press **Write down a decision**:
+
+1. Write what was decided, and which office looks after it. Do not write names of people.
+2. Choose when to look at it again.
+3. When that report arrives, the decision comes back with its result. First say whether it was done.
+4. Press **Make slides of the decisions** for the next meeting.
+
+**Be careful with a better figure.** After a very weak quarter, the next one is usually better even when nobody did anything. So the page tells you whether the result is unusual. It cannot tell you that your plan was the reason. Ask the people who did the work.
+
 ### Tell us how it went
 
 Press **Tell us** at the top of the page, or open **More → Feedback** on a small screen. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.

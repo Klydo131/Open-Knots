@@ -27,7 +27,7 @@ async function run(mode, task) {
 let vault = null;
 export const useVault = next => { vault = next; };
 export const place = (key, v = vault) => v ? 'account/' + v.id + '/' + key : key;
-const FIGURES = /^(church|territory|reports|feedback|project|damaged|mailbox|sendto|people|boardview|private|public|media\/.+)$/;
+const FIGURES = /^(church|territory|reports|feedback|project|damaged|mailbox|sendto|people|boardview|decisions|private|public|media\/.+)$/;
 // The place is part of the lock, so one sealed thing cannot be put where another one stood.
 async function seal(key, value, v = vault) {
   // A link to a file cannot be sealed, so no figures may stand beside it.

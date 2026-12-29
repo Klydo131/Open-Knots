@@ -219,6 +219,20 @@ export function churchDeck(book, period, look, open) {
   return { title: name + ' ' + period, tables, slides, apart: OPEN_TITLE };
 }
 
+// One slide for each decision: what was decided, the figure then, the figure now, and what that says. "found" comes from inOrder in decide.mjs.
+export function decisionsDeck(h, id, found, table, look, sample) {
+  const slides = [], fits = (text, w, high, most) => fit([{ text, bold: true }], w, high, most, 0) || 20, add = (...items) => slides.push({ notes: '', items: items.filter(Boolean) }), name = h.orgs.get(id).name;
+  add(side(look), strong('What became of what we decided?', .7, 1.4, 7.8, 3.8, 60), words(name, .7, 5.7, 7.8, .6, 22, { color: 'accent' }));
+  for (const { d, r } of found) {
+    const at = (figure, period, x) => [strong(show(figure), x, 4.45, 5.6, 1.35, fits(show(figure), 5.6, 1.35, 80), { color: 'bg' }), words(periodName(period), x, 5.75, 5.6, .5, 20, { color: 'bg' })], line = r.meaning ?? r.words, both = r.state === 'ready' && r.then.value !== undefined;
+    add(words(h.orgs.get(d.org).name + ', ' + h.measures[d.measure].label, .7, .6, 11.9, .5, 20, { color: 'accent' }), strong(d.what, .7, 1.2, 11.9, 2.1, fits(d.what, 11.9, 2.1, 46)), words([d.who, DONE[d.done]].filter(Boolean).join(' · '), .7, 3.4, 11.9, .5, 20), block('accent', 0, 4.1, WIDTH, HEIGHT - 4.1),
+      ...(both ? [...at(r.then.value, d.period, .7), ...at(r.now.value, d.check, 6.9)] : r.state === 'ready' ? at(r.now.value, d.check, .7) : []), words(line, .7, r.state === 'ready' ? 6.35 : 4.9, 11.9, r.state === 'ready' ? .9 : 1.6, r.state === 'ready' ? 20 : 30, { color: 'bg' }));
+  }
+  add(strong('What do we decide today?', .7, 1, 11.9, 3, 80), block('accent', 0, 5, WIDTH, 2.5), strong('Who looks after it, and when do we look again?', .7, 5.75, 11.9, 1, 34, { color: 'bg' }));
+  for (const slide of slides) { slide.items = slide.items.filter(x => x.type !== 'text' || x.text); if (sample) slide.items.push(textItem('Label', { text: 'MADE-UP DATA', x: .7, y: .08 })); }
+  return { title: 'Decisions of ' + name, tables: [makeTable(table.name, [table.columns, ...table.rows])], slides };
+}
+
 // What a territory looks like, with the towns that nobody has answered for said out loud.
 export function territoryDeck(name, sum, look, map) {
   const slides = [], tables = [], add = (...items) => slides.push({ notes: '', items: items.filter(Boolean) }), top = sum.largest.slice(0, 8), said = sum.total - sum.count.unsaid, towns = n => show(n) + (n === 1 ? ' town' : ' towns');

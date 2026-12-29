@@ -31,7 +31,11 @@ def main(url, shots=None):
             page.locator('[data-step=slides]').click(); page.locator('.slides-strip .action').filter(has_text='Riverside').first.click()
             start = page.locator('[data-live-start]'); start.click(); line.get_by_text('The figures follow the file').wait_for(); page.wait_for_timeout(1300); shot('before')
             assert 'Riverside welcomes the most people' in words(), words()
-            page.evaluate(WRITE, FIRST.replace('118', '151')); line.get_by_text('Hope 118 → 151').wait_for(); page.wait_for_timeout(350); shot('moving'); page.wait_for_timeout(1700); shot('after')
+            page.evaluate(WRITE, FIRST.replace('118', '151')); line.get_by_text('Hope 118 → 151').wait_for()
+            # What stays the same never blinks, and the bar leaves a line where it was.
+            seen = page.evaluate('''() => [...document.querySelectorAll('.projection-slide .canvas-slide:not(.gone) svg text')].filter(x => ['Worship service', 'Grace', 'Hope'].includes(x.textContent)).map(x => Number(getComputedStyle(x).opacity))''')
+            assert len(seen) >= 3 and min(seen) == 1, seen; assert page.locator('.trace').count() == 1
+            page.wait_for_timeout(350); shot('moving'); page.wait_for_timeout(1700); shot('after')
             assert 'Hope welcomes the most people' in words() and 'Riverside welcomes' not in words(), 'the headline is no longer true: ' + words()
             assert 'than in Hope' not in words(), 'a sentence that may be false stays on the screen'
             press('Live figures'); page.locator('.live-sheet').get_by_text('Taken off the screen').wait_for(); press('Live figures')
@@ -43,6 +47,7 @@ def main(url, shots=None):
             page.evaluate(WRITE, 'Church\n'); line.get_by_text('Waiting for the file').wait_for(); shot('waiting')
             page.evaluate(WRITE, FIRST.replace('118', '170')); page.locator('.live-line[data-state=live]').wait_for()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            page.keyboard.press('End'); page.locator('.live-line').get_by_text('Live').wait_for(); page.evaluate(WRITE, FIRST.replace('118', '171')); line.get_by_text('Hope 170 → 171 on slide').wait_for()
             press('Exit')
             # Once means once, also with a connected file.
             page.locator('[data-step=export]').click(); press('Present these figures'); page.evaluate(WRITE, FIRST.replace('118', '99')); page.wait_for_timeout(4500); assert not line.is_visible() and '99' not in words(); press('Exit')

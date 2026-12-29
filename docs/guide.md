@@ -86,7 +86,7 @@ Open **Builder**, then **Share**. **Present** has two ways.
 
 1. Press **Present live**. Choose your file, or press **Make the file for me** and the app makes one from the figures on your slides.
 2. Press **Present live** again when you go on stage. The line under the slide says **Live**.
-3. You or a helper opens the file in Excel on the same computer, changes a figure and saves. In about two seconds the chart moves and the line says what changed.
+3. You or a helper opens the file in Excel on the same computer, changes a figure and saves. In about two seconds the chart moves and the line says what changed. A dashed line shows for a few seconds where the bar was.
 4. Press **Live figures** to pause, or to type a figure yourself.
 
 Good to know:

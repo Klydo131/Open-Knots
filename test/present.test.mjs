@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newsLine, newsOf } from '../web/show.mjs';
+import { newsLine, newsOf, sameWords, traces } from '../web/show.mjs';
 import { presentAction, stepIndex, speakerNotes, chartAltText } from '../web/story.mjs';
 
 test('slide show keys match PowerPoint', () => {
@@ -46,5 +46,18 @@ test('a live show tells what changed, once for each name, and says nothing about
   const news = newsOf(before, after, slide);
   assert.deepEqual(news.filter(x => x.column === 'A').map(x => [x.name, x.was, x.now]), [['Zion', null, 40], ['Hope', 118, 151]], 'a new row above does not make every church look changed');
   assert.deepEqual(newsOf(before, before, slide), []);
+  assert.equal(newsLine(newsOf(after, before, { items: [chart(['A'])] })), 'Hope 151 → 118, Zion was taken out');
+  // A bar keeps its church when a row comes in above it, and knows where it stood before.
+  const one = { id: 'c', ...chart(['A']) }, seen = traces(before, after, { items: [one] }).c;
+  assert.deepEqual(seen.to, [1, 2]); assert.deepEqual(seen.was, [null, 118 / 151, null]);
+  assert.deepEqual(traces(after, before, { items: [one] }).c.to, [-1, 0, 1]);
+  assert.deepEqual(traces(before, after, { items: [{ id: 'c', ...chart(['A', 'B']) }] }).c.was, [null, null, null], 'bars side by side get no line');
   assert.equal(newsLine([{ name: 'Hope', was: 1118, now: 1151 }, { name: 'Zion', was: null, now: 40 }, {}, {}]), 'Hope 1,118 → 1,151, Zion 40 and 2 more');
+});
+
+test('words that two sentences share stay on the screen', () => {
+  const split = text => text.split(' '), pairs = (a, b) => sameWords(split(a), split(b)).map(([i, j]) => [i, j]);
+  assert.deepEqual(pairs('Riverside welcomes the most people', 'Hope welcomes the most people'), [[1, 1], [2, 2], [3, 3], [4, 4]]);
+  assert.deepEqual(pairs('143 came here', 'Today 151 came here'), [[1, 2], [2, 3]]);
+  assert.deepEqual(pairs('one two', 'three'), []);
 });

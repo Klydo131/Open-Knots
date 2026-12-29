@@ -78,27 +78,83 @@ export function newsOf(before, after, slide) {
   const seen = new Set();
   return slide.items.filter(it => it.type === 'chart').flatMap(it => {
     const a = chartData(before, it), b = chartData(after, it);
-    return (b?.series ?? []).flatMap((s, k) => b.labels.flatMap((name, i) => {
+    const gone = !a || !b ? [] : a.labels.filter(name => !b.labels.includes(name) && !seen.has(it.table + '|' + name) && seen.add(it.table + '|' + name)).map(name => ({ name, was: null, now: null }));
+    return [...(b?.series ?? []).flatMap((s, k) => b.labels.flatMap((name, i) => {
       const old = a?.labels.indexOf(name) ?? -1, was = old < 0 ? null : a.series[k]?.values[old] ?? null, now = s.values[i], key = it.table + '|' + s.name + '|' + name;
       return now === null || was === now || seen.has(key) ? [] : (seen.add(key), [{ name, column: s.name, was, now }]);
-    }));
+    })), ...gone];
   });
 }
-export const newsLine = list => list.slice(0, 2).map(x => x.name + ' ' + (x.was === null ? show(x.now) : show(x.was) + ' → ' + show(x.now))).join(', ') + (list.length > 2 ? ' and ' + (list.length - 2) + ' more' : '');
+export const newsLine = list => list.slice(0, 2).map(x => x.name + ' ' + (x.now === null ? 'was taken out' : x.was === null ? show(x.now) : show(x.was) + ' → ' + show(x.now))).join(', ') + (list.length > 2 ? ' and ' + (list.length - 2) + ' more' : '');
 // A new figure counts from the old one, and then swells once. Movement is easy to miss, so the line under the slide keeps saying what changed.
-const plainNumber = text => /^-?[\d,]*\.?\d+$/.test(text) ? Number(text.replaceAll(',', '')) : NaN;
-function roll(mark, was) {
-  const words = mark.firstChild, text = words?.data ?? '', from = plainNumber(was ?? ''), to = plainNumber(text);
-  if (Number.isNaN(from) || Number.isNaN(to) || from === to || show(to) !== text) return;
-  const start = performance.now(), whole = Number.isInteger(from) && Number.isInteger(to);
+const figure = text => { const m = /^([^\d-]*)(-?\d[\d,]*\.?\d*)(.*)$/s.exec(text ?? ''), value = m && Number(m[2].replace(/[.,]$/, '').replaceAll(',', '')); return m && show(value) === m[2].replace(/[.,]$/, '') ? { value, before: m[1], after: m[2].slice(show(value).length) + m[3] } : null; };
+function roll(mark, was, swell = true) {
+  const words = mark.firstChild, text = words?.data ?? '', a = figure(was), b = figure(text);
+  if (!a || !b || a.value === b.value || a.before !== b.before || a.after !== b.after) return;
+  const start = performance.now(), whole = Number.isInteger(a.value) && Number.isInteger(b.value);
   const tick = now => {
-    const part = mark.isConnected ? Math.min(1, Math.max(0, (now - start) / 700)) : 1, value = from + (to - from) * (1 - (1 - part) ** 3);
-    words.data = part < 1 ? show(whole ? Math.round(value) : value) : text;
+    const part = mark.isConnected ? Math.min(1, Math.max(0, (now - start) / 700)) : 1, value = a.value + (b.value - a.value) * (1 - (1 - part) ** 3);
+    words.data = part < 1 ? b.before + show(whole ? Math.round(value) : value) + b.after : text;
     if (part < 1) requestAnimationFrame(tick);
   };
   tick(start);
+  if (!swell) return;
   mark.style.transformBox = 'fill-box';
-  mark.animate([{ transform: 'none', transformOrigin: '50% 60%' }, { transform: 'scale(1.35)', transformOrigin: '50% 60%', offset: .35 }, { transform: 'none', transformOrigin: '50% 60%' }], { duration: 900, delay: MOVE, easing: 'ease-in-out' });
+  // A small figure swells more than one that fills the slide.
+  const most = 'scale(' + (mark.getBoundingClientRect().height > 60 ? 1.06 : 1.3) + ')', at = '50% 60%';
+  mark.animate([{ transform: 'none', transformOrigin: at }, { transform: most, transformOrigin: at, offset: .35 }, { transform: 'none', transformOrigin: at }], { duration: 900, delay: MOVE, easing: 'ease-in-out' });
+}
+// Where every word of a text stands now, also while the words are still moving.
+function wordsOf(piece) {
+  const all = [], walk = document.createTreeWalker(piece, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let node; (node = walk.nextNode());) for (const m of node.data.matchAll(/\S+/g)) { range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length); all.push({ word: m[0], box: range.getBoundingClientRect() }); }
+  return all;
+}
+// The words that two versions of a sentence share, in order: pairs of places.
+export function sameWords(a, b) {
+  const best = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0)), pairs = [];
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) best[i][j] = a[i] === b[j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+  for (let i = 0, j = 0; i < a.length && j < b.length;) if (a[i] === b[j]) pairs.push([i++, j++]); else if (best[i + 1][j] >= best[i][j + 1]) i++; else j++;
+  return pairs;
+}
+const inWords = piece => { const spans = []; piece.replaceChildren(...piece.textContent.split(/(\s+)/).map(part => { if (!/\S/.test(part)) return part; const span = document.createElement('span'); span.textContent = part; span.style.display = 'inline-block'; spans.push(span); return span; })); return spans; };
+// A sentence that follows the figures: the words that stay glide to their place, a number counts, and only the new words come in.
+function reword(piece, was) {
+  const text = piece.textContent, spans = inWords(piece), left = inWords(was.piece), pairs = sameWords(was.said.map(x => x.word), spans.map(x => x.textContent));
+  const boxes = spans.map(x => x.getBoundingClientRect()), at = new Map(pairs.map(([i, j]) => [j, i])), used = new Set(at.values());
+  spans.forEach((x, j) => {
+    let i = at.get(j);
+    if (i === undefined) {
+      // The word in the same gap, when both are figures.
+      const before = j ? at.get(j - 1) ?? -2 : -1, old = was.said[before + 1];
+      if (before > -2 && old && !used.has(before + 1) && figure(old.word) && figure(x.textContent)) { roll(x, old.word, false); i = before + 1; }
+      else { x.animate([{ opacity: 0, transform: 'translateY(.35em)' }, {}], { duration: 320, delay: 300, easing: EASE, fill: 'backwards' }); return; }
+    }
+    if (left[i]) left[i].style.visibility = 'hidden';
+    const dx = was.said[i].box.left - boxes[j].left, dy = was.said[i].box.top - boxes[j].top;
+    if (Math.abs(dx) > .5 || Math.abs(dy) > .5) x.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, {}], { duration: MOVE, delay: 120, easing: EASE, fill: 'backwards' });
+  });
+  setTimeout(() => { if (piece.isConnected) piece.textContent = text; }, 1000);
+}
+// For each chart on the slide: the names before and after, and the old value of each row that changed.
+export function traces(before, after, slide) {
+  return Object.fromEntries(slide.items.flatMap(it => {
+    const a = it.type === 'chart' && chartData(before, it), b = a && chartData(after, it);
+    if (!b) return [];
+    const from = b.labels.map(name => a.labels.indexOf(name)), one = b.series.length === 1 && !b.bridge;
+    return [[it.id, { to: a.labels.map(name => b.labels.indexOf(name)), was: from.map((k, i) => { const v = one && k >= 0 ? a.series[0].values[k] : null, now = b.series[0].values[i]; return v !== null && v !== false && now && v !== now && v * now > 0 ? v / now : null; }) }]];
+  }));
+}
+// The bar leaves a line where it was. It stays long enough to be seen by someone who looked away.
+function leave(bar, share) {
+  const n = name => Number(bar.getAttribute(name)), across = ['left', 'right'].includes(bar.dataset.grow), far = across ? n('width') * share : n('height') * share, line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  const at = { up: n('y') + n('height') - far, down: n('y') + far, right: n('x') + far, left: n('x') + n('width') - far }[bar.dataset.grow];
+  const spot = across ? { x1: at, x2: at, y1: n('y') - 3, y2: n('y') + n('height') + 3 } : { x1: n('x') - 3, x2: n('x') + n('width') + 3, y1: at, y2: at };
+  // Inside a bar that grew it has the color of the slide, above one that shrank the color of the words.
+  const svg = bar.ownerSVGElement, ink = share < 1 ? getComputedStyle(svg.closest('.canvas-slide')).backgroundColor : svg.querySelector('text')?.getAttribute('fill') ?? '#808080';
+  for (const [key, value] of Object.entries({ ...spot, class: 'trace', stroke: ink, 'stroke-width': 2, 'stroke-dasharray': '4 3' })) line.setAttribute(key, value);
+  svg.append(line);
+  line.animate([{ opacity: 0 }, { opacity: 1, offset: .03 }, { opacity: 1, offset: .92 }, { opacity: 0 }], { duration: 9000 }).onfinish = () => line.remove();
 }
 function enter(piece) {
   const marks = marksOf(piece);
@@ -116,8 +172,11 @@ export function preview(project, piece, build) {
   else enter(piece);
 }
 
+// What stands in a chart beside its marks. A text is the same when it says the same, a line when it has the same shape.
+const restOf = piece => { const seen = {}; return new Map([...piece.querySelectorAll('svg > :not([data-row]):not(.trace)')].map(node => { const what = node.tagName === 'text' ? node.textContent : node.tagName + ['x1', 'x2', 'y1', 'y2', 'd', 'width', 'height', 'fill'].map(k => node.getAttribute(k)); seen[what] = (seen[what] ?? 0) + 1; return [what + '|' + seen[what], { node, box: node.getBoundingClientRect() }]; })); };
 // Puts the next picture on the screen. What stays moves to its new place, what is new comes in, and what is gone fades.
-export function change(project, screen, next, fresh = false) {
+// "fresh" is given when only the figures changed: what traces() found.
+export function change(project, screen, next, fresh = null) {
   const last = screen.querySelector('.canvas-slide:not(.gone)'), old = new Map();
   // The same video goes on playing. A browser stops it while it changes place.
   const keep = () => {
@@ -130,14 +189,18 @@ export function change(project, screen, next, fresh = false) {
   };
   if (!last || calm(project)) { keep(); return; }
   for (const piece of last.children) if (!('wait' in piece.dataset)) old.set(piece.dataset.same, { piece, seen: Number(getComputedStyle(piece).opacity), box: piece.getBoundingClientRect(), font: parseFloat(getComputedStyle(piece).fontSize) * (piece.getBoundingClientRect().width / piece.offsetWidth || 1),
-    counts: [...piece.querySelectorAll('[data-count]:not([data-row])')].map(x => x.textContent), ways: new Map(waysOf(piece).map(x => [x.dataset.way, Number(x.dataset.far)])), words: new Set([...piece.querySelectorAll('text')].map(x => x.textContent)),
-    marks: new Map(marksOf(piece).map(([key, x]) => [key, { far: x.dataset.far, said: x.tagName === 'text' ? x.textContent : '', box: x.getBoundingClientRect(), fill: x.getAttribute('fill') === 'none' ? 'none' : getComputedStyle(x).fill }])) });
+    counts: [...piece.querySelectorAll('[data-count]:not([data-row])')].map(x => x.textContent), ways: new Map(waysOf(piece).map(x => [x.dataset.way, Number(x.dataset.far)])), id: piece.dataset.id, said: fresh && piece.classList.contains('text') ? wordsOf(piece) : null, rest: restOf(piece),
+    marks: new Map(marksOf(piece).flatMap(([key, x]) => { const now = fresh?.[piece.dataset.id]?.to[x.dataset.row]; return now === -1 ? [] : [[now === undefined ? key : now + key.slice(x.dataset.row.length), { far: x.dataset.far, said: x.tagName === 'text' ? x.textContent : '', box: x.getBoundingClientRect(), fill: x.getAttribute('fill') === 'none' ? 'none' : getComputedStyle(x).fill }]]; })) });
   keep();
   const timing = { duration: MOVE, easing: EASE };
   for (const piece of next.children) {
     if ('wait' in piece.dataset) continue;
     const was = old.get(piece.dataset.same), box = piece.getBoundingClientRect(), svg = piece.querySelector('svg');
-    if (!was) { enter(piece); continue; }
+    if (!was) {
+      const before = fresh && piece.classList.contains('text') && [...old.values()].find(x => x.id === piece.dataset.id && x.said);
+      if (before && before.said.length < 60) reword(piece, before); else enter(piece);
+      continue;
+    }
     was.kept = true;
     const moved = ['left', 'top', 'width', 'height'].some(side => Math.abs(was.box[side] - box[side]) > .5), shift = 'translate(' + (was.box.left - box.left) + 'px,' + (was.box.top - box.top) + 'px)';
     if (piece.classList.contains('chart') && svg) {
@@ -154,8 +217,21 @@ export function change(project, screen, next, fresh = false) {
       }
       const rolls = !fresh ? [] : [...marksOf(piece).flatMap(([key, x]) => x.tagName === 'text' && was.marks.has(key) ? [[x, was.marks.get(key).said]] : []), ...[...piece.querySelectorAll('[data-count]:not([data-row])')].map((x, i) => [x, was.counts[i]])];
       if (svg.roads) walked(piece, was.ways);
-      if (svg.roads && !moved) svg.querySelectorAll(':scope > text:not([data-row])').forEach(x => { if (!was.words.has(x.textContent)) x.animate([{ opacity: 0 }, {}], timing); });
-      else if (moved || svg.textContent !== was.piece.textContent) svg.querySelectorAll(':scope > :not([data-row])').forEach(x => x.animate([{ opacity: 0 }, {}], timing));
+      // Titles, names and lines that stay the same stay on the screen. They only move when their place moved.
+      const rest = restOf(piece);
+      for (const [key, x] of rest) {
+        const from = was.rest.get(key), counted = fresh && 'count' in x.node.dataset;
+        // "118 of 200" that becomes "151 of 200" on the same spot counts too.
+        const before = !from && fresh && x.node.tagName === 'text' && [...was.rest].find(([k, o]) => !rest.has(k) && Math.abs(o.box.top - x.box.top) < 3 && Math.abs(o.box.left - x.box.left) < 12 && figure(k.slice(0, k.lastIndexOf('|')))?.after === figure(x.node.textContent)?.after && figure(x.node.textContent));
+        if (before && !counted) { rolls.push([x.node, before[0].slice(0, before[0].lastIndexOf('|'))]); continue; }
+        if (!from && !counted) { x.node.animate([{ opacity: 0 }, {}], timing); continue; }
+        if (!from || (Math.abs(from.box.left - x.box.left) < .5 && Math.abs(from.box.top - x.box.top) < .5)) continue;
+        x.node.animate([{ transform: 'translate(' + (from.box.left - x.box.left) / scale + 'px,' + (from.box.top - x.box.top) / scale + 'px)' }, {}], timing);
+      }
+      // A row that was taken out of the file fades where it stood.
+      const to = fresh?.[piece.dataset.id]?.to;
+      if (to && !moved) for (const x of was.piece.querySelectorAll('[data-row]')) if (to[x.dataset.row] === -1) { x.removeAttribute('data-row'); x.classList.add('trace'); svg.append(x); x.animate([{ opacity: .8 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).onfinish = () => x.remove(); }
+      if (fresh) for (const x of svg.querySelectorAll('rect[data-grow]')) { const share = fresh[piece.dataset.id]?.was[x.dataset.row]; if (share) leave(x, share); }
       rolls.forEach(x => roll(...x));
     } else if (moved || was.seen < 1) {
       const size = piece.classList.contains('text') ? was.font / parseFloat(getComputedStyle(piece).fontSize) + '' : was.box.width / box.width + ',' + was.box.height / box.height;
@@ -206,17 +282,19 @@ export function present({ project, draw, from, element, action, toolbar, status,
     if (!next || !dialog.isConnected) return;
     // While all slides are shown, the new figures wait. They come in when a slide is open again.
     if (!map.hidden || moving) { later = next; return; }
-    const news = newsOf(project, next, next.slides[Math.min(index, next.slides.length - 1)]);
+    const here = Math.min(index, next.slides.length - 1), found = i => newsOf(project, next, next.slides[i]), fresh = traces(project, next, next.slides[here]);
+    // A figure that stands on another slide only is named with its slide.
+    const place = found(here).length ? here : next.slides.findIndex((_, i) => found(i).length), news = place < 0 ? [] : found(place);
     project = next; slides = next.slides; index = Math.min(index, slides.length - 1); done = Math.min(done, total());
-    said = (news.length ? newsLine(news) : 'New figures came in') + ' at ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    tell(); paint(true);
+    said = (news.length ? newsLine(news) + (place === here ? '' : ' on slide ' + (place + 1)) + ',' : 'New figures came in at') + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    tell(); paint(fresh);
   }
   // For everyone in the room: whether the figures are live, and what changed last. The name of the file is not shown.
   function tell() {
     line.hidden = !following && !said; line.dataset.state = !following ? 'typed' : fault ? 'gone' : 'live';
     line.replaceChildren(element('strong', '', !following ? 'Changed' : fault ? 'Waiting for the file' : 'Live'), element('span', '', fault ? 'The last figures stay' : said || 'The figures follow the file'));
   }
-  function paint(fresh = false) {
+  function paint(fresh) {
     if (!sheet.hidden) fillSheet();
     change(project, screen, frame(project, draw, slides[index], done, lit), fresh);
     counter.textContent = (index + 1) + ' / ' + slides.length;

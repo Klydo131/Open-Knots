@@ -147,7 +147,8 @@ export function chartData(project, item) {
     title: (item.title || picked.join(' and ')) + (item.kind === 'number' ? '' : more) + (steps?.floor ? ' (scale starts at ' + show(steps.floor) + ')' : '') +
       (steps?.gap ? ' (last figure is off by ' + show(Math.abs(steps.gap)) + ')' : '') };
 }
-export const show = value => typeof value === 'number' ? value.toLocaleString('en', { maximumFractionDigits: 2 }) : String(value ?? '');
+const written = new Intl.NumberFormat('en', { maximumFractionDigits: 2 }); // Made once: every figure on every slide passes here.
+export const show = value => typeof value === 'number' ? written.format(value) : String(value ?? '');
 export function slideTable(project, item) {
   const table = project.tables.find(t => t.name === item.table);
   if (!table) return null;

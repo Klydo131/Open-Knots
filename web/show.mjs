@@ -73,6 +73,33 @@ function count(piece) {
   tick(start);
   return true;
 }
+// What changed between two versions of the figures on a slide, one entry for each name and column.
+export function newsOf(before, after, slide) {
+  const seen = new Set();
+  return slide.items.filter(it => it.type === 'chart').flatMap(it => {
+    const a = chartData(before, it), b = chartData(after, it);
+    return (b?.series ?? []).flatMap((s, k) => b.labels.flatMap((name, i) => {
+      const old = a?.labels.indexOf(name) ?? -1, was = old < 0 ? null : a.series[k]?.values[old] ?? null, now = s.values[i], key = it.table + '|' + s.name + '|' + name;
+      return now === null || was === now || seen.has(key) ? [] : (seen.add(key), [{ name, column: s.name, was, now }]);
+    }));
+  });
+}
+export const newsLine = list => list.slice(0, 2).map(x => x.name + ' ' + (x.was === null ? show(x.now) : show(x.was) + ' → ' + show(x.now))).join(', ') + (list.length > 2 ? ' and ' + (list.length - 2) + ' more' : '');
+// A new figure counts from the old one, and then swells once. Movement is easy to miss, so the line under the slide keeps saying what changed.
+const plainNumber = text => /^-?[\d,]*\.?\d+$/.test(text) ? Number(text.replaceAll(',', '')) : NaN;
+function roll(mark, was) {
+  const words = mark.firstChild, text = words?.data ?? '', from = plainNumber(was ?? ''), to = plainNumber(text);
+  if (Number.isNaN(from) || Number.isNaN(to) || from === to || show(to) !== text) return;
+  const start = performance.now(), whole = Number.isInteger(from) && Number.isInteger(to);
+  const tick = now => {
+    const part = mark.isConnected ? Math.min(1, Math.max(0, (now - start) / 700)) : 1, value = from + (to - from) * (1 - (1 - part) ** 3);
+    words.data = part < 1 ? show(whole ? Math.round(value) : value) : text;
+    if (part < 1) requestAnimationFrame(tick);
+  };
+  tick(start);
+  mark.style.transformBox = 'fill-box';
+  mark.animate([{ transform: 'none', transformOrigin: '50% 60%' }, { transform: 'scale(1.35)', transformOrigin: '50% 60%', offset: .35 }, { transform: 'none', transformOrigin: '50% 60%' }], { duration: 900, delay: MOVE, easing: 'ease-in-out' });
+}
 function enter(piece) {
   const marks = marksOf(piece);
   if (piece.querySelector('svg')?.roads) walked(piece);
@@ -90,7 +117,7 @@ export function preview(project, piece, build) {
 }
 
 // Puts the next picture on the screen. What stays moves to its new place, what is new comes in, and what is gone fades.
-export function change(project, screen, next) {
+export function change(project, screen, next, fresh = false) {
   const last = screen.querySelector('.canvas-slide:not(.gone)'), old = new Map();
   // The same video goes on playing. A browser stops it while it changes place.
   const keep = () => {
@@ -103,8 +130,8 @@ export function change(project, screen, next) {
   };
   if (!last || calm(project)) { keep(); return; }
   for (const piece of last.children) if (!('wait' in piece.dataset)) old.set(piece.dataset.same, { piece, seen: Number(getComputedStyle(piece).opacity), box: piece.getBoundingClientRect(), font: parseFloat(getComputedStyle(piece).fontSize) * (piece.getBoundingClientRect().width / piece.offsetWidth || 1),
-    ways: new Map(waysOf(piece).map(x => [x.dataset.way, Number(x.dataset.far)])), words: new Set([...piece.querySelectorAll('text')].map(x => x.textContent)),
-    marks: new Map(marksOf(piece).map(([key, x]) => [key, { far: x.dataset.far, box: x.getBoundingClientRect(), fill: x.getAttribute('fill') === 'none' ? 'none' : getComputedStyle(x).fill }])) });
+    counts: [...piece.querySelectorAll('[data-count]:not([data-row])')].map(x => x.textContent), ways: new Map(waysOf(piece).map(x => [x.dataset.way, Number(x.dataset.far)])), words: new Set([...piece.querySelectorAll('text')].map(x => x.textContent)),
+    marks: new Map(marksOf(piece).map(([key, x]) => [key, { far: x.dataset.far, said: x.tagName === 'text' ? x.textContent : '', box: x.getBoundingClientRect(), fill: x.getAttribute('fill') === 'none' ? 'none' : getComputedStyle(x).fill }])) });
   keep();
   const timing = { duration: MOVE, easing: EASE };
   for (const piece of next.children) {
@@ -125,9 +152,11 @@ export function change(project, screen, next) {
         const words = x.tagName === 'text';
         x.animate([{ ...fill[0], transform: 'translate(' + (from.box.left - to.left) / scale + 'px,' + (from.box.top - to.top) / scale + 'px)' + (words || !to.width || !to.height ? '' : ' scale(' + from.box.width / to.width + ',' + from.box.height / to.height + ')') }, { ...fill[1], transform: 'none' }], timing);
       }
+      const rolls = !fresh ? [] : [...marksOf(piece).flatMap(([key, x]) => x.tagName === 'text' && was.marks.has(key) ? [[x, was.marks.get(key).said]] : []), ...[...piece.querySelectorAll('[data-count]:not([data-row])')].map((x, i) => [x, was.counts[i]])];
       if (svg.roads) walked(piece, was.ways);
       if (svg.roads && !moved) svg.querySelectorAll(':scope > text:not([data-row])').forEach(x => { if (!was.words.has(x.textContent)) x.animate([{ opacity: 0 }, {}], timing); });
       else if (moved || svg.textContent !== was.piece.textContent) svg.querySelectorAll(':scope > :not([data-row])').forEach(x => x.animate([{ opacity: 0 }, {}], timing));
+      rolls.forEach(x => roll(...x));
     } else if (moved || was.seen < 1) {
       const size = piece.classList.contains('text') ? was.font / parseFloat(getComputedStyle(piece).fontSize) + '' : was.box.width / box.width + ',' + was.box.height / box.height;
       piece.style.transformOrigin = '0 0';
@@ -164,18 +193,32 @@ export function presenterWindow(keys, parts, help) {
   return { view, nodes, get open() { return !view.closed; }, close() { clearInterval(clock); if (!view.closed) view.close(); } };
 }
 
-export function present({ project, draw, from, element, action, toolbar, status, closed, live }) {
-  const dialog = element('dialog', 'theater'), screen = element('div', 'projection-slide'), cover = element('div', 'cover'), counter = element('span'), sheet = element('section', 'live-sheet');
+export function present({ project, draw, from, element, action, toolbar, status, closed, live, follow = false, typing = false }) {
+  const dialog = element('dialog', 'theater'), screen = element('div', 'projection-slide'), cover = element('div', 'cover'), counter = element('span'), line = element('p', 'live-line'), sheet = element('section', 'live-sheet');
   let slides = project.slides;
   let index = from, done = 0, lit = null, typed = '', presenter = null;
   cover.hidden = true;
   counter.setAttribute('aria-live', 'polite');
   const total = (i = index) => clicks(project, slides[i]).length;
   // Figures that change while people watch. The things on the slide move to their new place by themselves.
-  function renew(next) { if (!next || !dialog.isConnected || !map.hidden || moving) return; project = next; slides = next.slides; index = Math.min(index, slides.length - 1); done = Math.min(done, total()); paint(); }
-  function paint() {
+  let later = null, said = '', fault = '';
+  function renew(next) {
+    if (!next || !dialog.isConnected) return;
+    // While all slides are shown, the new figures wait. They come in when a slide is open again.
+    if (!map.hidden || moving) { later = next; return; }
+    const news = newsOf(project, next, next.slides[Math.min(index, next.slides.length - 1)]);
+    project = next; slides = next.slides; index = Math.min(index, slides.length - 1); done = Math.min(done, total());
+    said = (news.length ? newsLine(news) : 'New figures came in') + ' at ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    tell(); paint(true);
+  }
+  // For everyone in the room: whether the figures are live, and what changed last. The name of the file is not shown.
+  function tell() {
+    line.hidden = !following && !said; line.dataset.state = !following ? 'typed' : fault ? 'gone' : 'live';
+    line.replaceChildren(element('strong', '', !following ? 'Changed' : fault ? 'Waiting for the file' : 'Live'), element('span', '', fault ? 'The last figures stay' : said || 'The figures follow the file'));
+  }
+  function paint(fresh = false) {
     if (!sheet.hidden) fillSheet();
-    change(project, screen, frame(project, draw, slides[index], done, lit));
+    change(project, screen, frame(project, draw, slides[index], done, lit), fresh);
     counter.textContent = (index + 1) + ' / ' + slides.length;
     if (!presenter?.open) return;
     const { slide, notes, next, label } = presenter.nodes, rest = total() - done, after = rest ? frame(project, draw, slides[index], done + 1) : slides[index + 1] && frame(project, draw, slides[index + 1], 0);
@@ -251,26 +294,41 @@ export function present({ project, draw, from, element, action, toolbar, status,
     screen.replaceChildren(frame(project, draw, slides[index], done, lit)); paint();
     grid.children[index].scrollIntoView({ block: 'nearest' });
     moving = glide('none', over(index));
-    moving.onfinish = () => { moving = null; map.hidden = true; grid.replaceChildren(); player.focus(); };
+    moving.onfinish = () => { moving = null; map.hidden = true; grid.replaceChildren(); player.focus(); if (later) { const next = later; later = null; renew(next); } };
     mapButton.setAttribute('aria-pressed', 'false');
   }
   const mapButton = action('All slides', () => map.hidden ? openMap() : closeMap());
   mapButton.title = 'See every slide at once (G)';
-  let following = false, asking = false;
-  const heart = live && setInterval(async () => { if (!following || asking) return; asking = true; try { renew(await live.follow()); } catch (error) { following = false; status(error.message, true); fillSheet(error.message); } finally { asking = false; } }, 2000);
+  let following = Boolean(follow && live?.linked()), asking = false;
+  const heart = live && setInterval(async () => { if (!following || asking) return; asking = true; const before = fault;
+    // Excel may hold a file for a moment while it saves. The last figures stay, and the show asks again.
+    try { renew(await live.follow()); fault = live.lost() ? 'The file cannot be found. The last figures stay.' : ''; } catch (error) { fault = error.message; } finally { asking = false; }
+    if (fault !== before) { tell(); if (!sheet.hidden) fillSheet(); } }, 2000);
+  // What was typed is worked out first and drawn a moment later, so that no single step is long enough to be felt.
+  let coming = null, filled = '';
+  function soon(next) { if (!coming) setTimeout(() => { const last = coming; coming = null; renew(last); }); coming = next; }
   function fillSheet(problem) {
     // Every chart on the slide, but the same column of the same table only once.
     const shown = slides[index].items.filter(x => x.type === 'chart' && x.kind !== 'bridge').map(it => ({ it, data: chartData(project, it) })).filter((x, i, all) => x.data && all.findIndex(y => y.data && y.it.table === x.it.table && y.data.series[0].name === x.data.series[0].name) === i), held = sheet.ownerDocument.activeElement?.dataset?.live;
     const row = ({ it, data }, n) => (name, i) => {
-      const value = data.series[0].values[i], input = element('input', ''), put = next => { const at = sheet.ownerDocument.activeElement?.dataset?.live; try { renew(live.set(it.table, data.series[0].name, i, next)); sheet.querySelector('[data-live="' + at + '"]')?.focus(); } catch (error) { fillSheet(error.message); } };
+      const value = data.series[0].values[i], input = element('input', ''), put = next => { try { input.value = next; soon(live.set(it.table, data.series[0].name, i, next)); } catch (error) { fillSheet(error.message); } };
       Object.assign(input, { type: 'number', step: 'any', value: value ?? '', onchange: () => { if (input.value !== '') put(Number(input.value)); } });
       input.setAttribute('aria-label', name + ', ' + data.series[0].name); input.dataset.live = n + '-' + i + 'n';
-      const by = (label, more, words) => { const b = action(label, () => put(Number(((value ?? 0) + more).toPrecision(15)))); b.setAttribute('aria-label', words + ' for ' + name); b.dataset.live = n + '-' + i + label; return b; };
+      const by = (label, more, words) => { const b = action(label, () => put(Number((Number(input.value) + more).toPrecision(15)))); b.setAttribute('aria-label', words + ' for ' + name); b.dataset.live = n + '-' + i + label; return b; };
       return element('div', 'live-row', element('span', '', name), by('−', -1, 'One less'), input, by('+', 1, 'One more'));
     };
-    const file = live.linked() ? action(following ? 'Pause the connected file' : 'Follow the connected file', () => { following = !following; fillSheet(); }) : null;
+    const file = live.linked() ? action(following ? 'Pause the connected file' : 'Follow the connected file', () => { following = !following; fault = ''; tell(); fillSheet(); }) : null, doubts = live.doubts(index);
+    problem ??= fault;
+    // The same rows as before: only the figures are written again, and what someone is typing stays.
+    const key = JSON.stringify([index, following, problem, doubts, shown.map(x => [x.it.table, x.data.series[0].name, x.data.labels])]);
+    if (key === filled && sheet.firstChild) {
+      shown.forEach((x, n) => x.data.series[0].values.forEach((v, i) => { const box = sheet.querySelector('[data-live="' + n + '-' + i + 'n"]'); if (box && (v === null || Number(box.value) !== v) && box !== box.ownerDocument.activeElement) box.value = v ?? ''; }));
+      return;
+    }
+    filled = key;
     file?.setAttribute('aria-pressed', String(following));
     sheet.replaceChildren(element('strong', '', 'Live figures'), ...(problem ? [element('p', 'bad', problem)] : []), ...(file ? [file] : []),
+      ...(doubts.length ? [element('p', 'bad', 'Taken off the screen, because it may not be right any more: ' + doubts.map(x => '“' + x + '”').join(' '))] : []),
       ...(shown.length ? shown.flatMap((x, n) => [element('span', 'live-head', x.data.series[0].name), ...x.data.labels.map(row(x, n))]) : [element('p', '', 'This slide has no chart whose figures can be changed here.')]), element('p', '', 'What you change here also changes in the Builder. Undo there brings it back.'));
     if (held) sheet.querySelector('[data-live="' + held + '"]')?.focus();
   }
@@ -295,19 +353,24 @@ export function present({ project, draw, from, element, action, toolbar, status,
     paint();
   }
   const second = action('Presenter view', openPresenter); second.dataset.second = '';
-  const player = element('div', 'player', screen, cover, map, toolbar(action('← Previous', () => go('previous')), counter, action('Next →', () => go('next')), mapButton, second, ...(live ? [liveButton] : []), action('Exit', () => dialog.close())));
+  const player = element('div', 'player', screen, cover, map, line, toolbar(action('← Previous', () => go('previous')), counter, action('Next →', () => go('next')), mapButton, second, ...(live ? [liveButton] : []), action('Exit', () => dialog.close())));
   player.tabIndex = -1;
   // After a mouse click the keys go back to the show, so Space moves on instead of pressing that button again.
   player.addEventListener('click', event => { if (event.detail && map.hidden && !event.target.closest('video') && !event.composedPath().includes(sheet)) player.focus(); });
   dialog.setAttribute('aria-label', 'Presentation');
   dialog.append(player);
   dialog.oncancel = event => { if (!map.hidden) { event.preventDefault(); closeMap(); } };
-  dialog.onclose = () => { clearInterval(heart); presenter?.close(); dialog.remove(); closed(); };
+  // A computer that goes to sleep in the middle of a talk helps nobody.
+  let awake = null;
+  const stayOn = async () => { if (document.visibilityState === 'visible' && dialog.isConnected) awake = await navigator.wakeLock?.request('screen').catch(() => null); };
+  document.addEventListener('visibilitychange', stayOn);
+  dialog.onclose = () => { clearInterval(heart); document.removeEventListener('visibilitychange', stayOn); awake?.release().catch(() => {}); presenter?.close(); dialog.remove(); closed(); };
   document.body.append(dialog);
   dialog.showModal();
   player.focus();
   player.requestFullscreen?.().catch(() => {});
   // The first slide comes in like the others.
   screen.append(element('div', 'canvas-slide'));
-  paint();
+  tell(); paint(); stayOn();
+  if (typing) openSheet();
 }

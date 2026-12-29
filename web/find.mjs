@@ -28,6 +28,7 @@ export const TASKS = [
   { name: 'Add a chart to a slide', view: 'builder', press: ['=slides', 'Chart'], words: 'graph bars line pie dots data' },
   { name: 'Add words to a slide', view: 'builder', press: ['=slides', 'Text'], words: 'text title headline type' },
   { name: 'Add a picture to a slide', view: 'builder', press: ['=slides', 'Picture'], words: 'photo image larawan' },
+  { name: 'Present live figures', view: 'builder', press: ['=export', 'Present live'], words: 'live real time follow file excel update during show meeting stage' },
   { name: 'Change colors and design', view: 'builder', press: ['=slides', 'Design'], words: 'theme look background kulay' },
   { name: 'Type or paste figures', view: 'builder', press: ['=data'], words: 'table spreadsheet excel sheets cells numbers data' },
   { name: 'Make a PowerPoint, Excel or PDF file', view: 'builder', press: ['=export'], words: 'download export share send print save power bi google slides i-download' },

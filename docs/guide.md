@@ -76,6 +76,26 @@ Later, press **Show me how** on any of these pages (a question mark in Builder o
 
 To send a report to a union: open **Union board**, choose **Lock a report** (under **More** when the board shows figures), pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
 
+### Present once, or present live
+
+Open **Builder**, then **Share**. **Present** has two ways.
+
+**Once.** Press **Present these figures**. The slides show the figures as they are now. Nothing on the screen changes by itself, also when somebody saves the file behind them. Use this for a report, a sermon or a visit. The black **Present** button at the top does the same.
+
+**Live.** The slides follow an Excel or CSV file while you speak. Use this for a meeting where reports still come in.
+
+1. Press **Present live**. Choose your file, or press **Make the file for me** and the app makes one from the figures on your slides.
+2. Press **Present live** again when you go on stage. The line under the slide says **Live**.
+3. You or a helper opens the file in Excel on the same computer, changes a figure and saves. In about two seconds the chart moves and the line says what changed.
+4. Press **Live figures** to pause, or to type a figure yourself.
+
+Good to know:
+
+- Following a file needs Chrome or Edge on a computer. In another browser or on a phone, choose **Type them during the show**.
+- Headlines and sentences follow the figures. One that the app is not sure about leaves the screen, and **Live figures** names it. The rules can miss a sentence, so read your slides before a meeting.
+- The file and the slides stay on your computer. People see them on your screen or projector, not on their own phones.
+- To show the reports of many churches as they arrive, use **Show on screen** on the **Union board**.
+
 ### Make an account
 
 An account is optional. Use one when other people use the same device, or when your mission or union wants to know who sent a report.

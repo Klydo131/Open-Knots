@@ -1293,3 +1293,11 @@ dialog.ask:has(.found) label.check { margin:0; }
 @media(prefers-reduced-motion:reduce) { .tour-bar i { transition:none; } }
 @media print { .how,.tour-hand { display:none; } }
 .send-plan { margin-top:0; padding:4px 16px 14px; border-radius:11px; background:var(--well); } .send-plan .check { min-height:44px; align-items:center; margin:0; } .send-plan .check input { margin:0; } .send-plan ul { margin:0 0 8px; font-size:15px; line-height:1.45; padding-left:20px; overflow-wrap:anywhere; } .send-plan p { margin:0; }
+/* Present once or live */
+.player:has(> .live-sheet:not([hidden])):has(> .live-line:not([hidden])) { grid-template-rows:auto auto auto minmax(0,1fr); }
+.two-ways { display:grid; margin-top:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:16px 32px; } .two-ways h3 { margin:0 0 4px; font-size:16px; } .two-ways p { margin:0; } .two-ways .toolbar { margin-top:12px; }
+.live-line { display:flex; align-items:center; justify-content:center; gap:10px; min-width:0; margin:0; padding:8px 12px 0; color:#d9d7d2; font-size:15px; line-height:1.3; font-variant-numeric:tabular-nums; } .live-line[hidden] { display:none; }
+.live-line strong { display:flex; flex:none; align-items:center; gap:7px; color:#fff; font-weight:650; } .live-line strong::before { content:''; width:9px; height:9px; border-radius:50%; background:#8d8a84; } .live-line[data-state=live] strong::before { background:#5cc48d; } .live-line[data-state=gone] strong::before { background:#e8b04a; }
+.live-line span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.player:has(> .live-line:not([hidden])) .projection-slide { width:min(100vw,calc((100dvh - 94px)*16/9)); }
+@media(orientation:landscape) { .player:has(> .live-sheet:not([hidden])):has(> .live-line:not([hidden])) .projection-slide { width:min(calc(100vw - 344px),calc((100dvh - 94px)*16/9)); } .player:has(> .live-sheet:not([hidden])) > .live-line { grid-column:1; } .player:has(> .live-sheet:not([hidden])):has(> .live-line:not([hidden])) { grid-template-rows:auto auto auto; } }

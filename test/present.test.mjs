@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { newsLine, newsOf } from '../web/show.mjs';
 import { presentAction, stepIndex, speakerNotes, chartAltText } from '../web/story.mjs';
 
 test('slide show keys match PowerPoint', () => {
@@ -37,4 +38,13 @@ test('chart alt text uses only the shown values', () => {
     'Baptism accessions, 2026 Q3. Counts rose each month, from 70 to 92. Jul 70, Aug 81, Sep 92.');
   assert.equal(chartAltText({ ...slide, values: null, total: null }, '2026 Q3'),
     'Baptism accessions, 2026 Q3: monthly figures withheld.');
+});
+
+test('a live show tells what changed, once for each name, and says nothing about the rest', () => {
+  const chart = values => ({ type: 'chart', kind: 'column', table: 'T', label: 'Church', values }), of = rows => ({ tables: [{ name: 'T', columns: ['Church', 'A', 'B'], rows }], slides: [] });
+  const before = of([['Hope', 118, 5], ['Grace', 87, 6]]), after = of([['Zion', 40, 1], ['Hope', 151, 5], ['Grace', 87, 6]]), slide = { items: [chart(['A']), chart(['A', 'B']), { type: 'text', text: 'x' }] };
+  const news = newsOf(before, after, slide);
+  assert.deepEqual(news.filter(x => x.column === 'A').map(x => [x.name, x.was, x.now]), [['Zion', null, 40], ['Hope', 118, 151]], 'a new row above does not make every church look changed');
+  assert.deepEqual(newsOf(before, before, slide), []);
+  assert.equal(newsLine([{ name: 'Hope', was: 1118, now: 1151 }, { name: 'Zion', was: null, now: 40 }, {}, {}]), 'Hope 1,118 → 1,151, Zion 40 and 2 more');
 });

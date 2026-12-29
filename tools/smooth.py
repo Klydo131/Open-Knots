@@ -101,6 +101,19 @@ def show(browser):
     yield watch(page, s, 'Show: begin', lambda: button(page, 'Present').click())
     for i in range(1, 9):
         yield watch(page, s, f'Show: step {i}', lambda: page.keyboard.press('ArrowRight'))
+    # New figures in the middle of a show: bars move, numbers count, the headline changes.
+    page.keyboard.press('Home')
+    for _ in range(30):
+        if page.locator('.projection-slide .canvas-slide:not(.gone)').get_by_text('Riverside welcomes').count():
+            break
+        page.keyboard.press('ArrowRight')
+        page.wait_for_timeout(300)
+    button(page, 'Live figures').click()
+    page.wait_for_timeout(1500)
+    box = page.locator('.live-row input').first
+    for value in ('151', '96'):
+        box.fill(value)
+        yield watch(page, s, f'Show: a new figure, {value}', lambda: box.press('Enter'), 2)
 
 
 def map_(browser):

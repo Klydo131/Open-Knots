@@ -677,8 +677,8 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     tableAt = at;
     if (!next.rows.length || lostColumns(project, name, next).length) return replaceForm([next], done);
     if (!quiet) { const { changes, left } = followed(project, [[name, next]]); if (changes.length || left.length) return replaceForm([next], done); }
-    edit(replaceTable(project, name, next));
-    done(); redraw();
+    takeLive(name, next);
+    done(); if (quiet) stale = true; else redraw();
     status(name + ' now has the figures from ' + file.name + '. Undo brings the old ones back.');
   }
   // A workbook does not keep empty rows, so they are not a difference.
@@ -836,7 +836,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     element('div', 'bar-start', menu('File', 'file-text',
       iconed(button('New presentation', () => { if (confirm(replacing)) { replaceProject(sampleProject()); redraw(); } }), 'file-plus-2'),
       openFile, openPowerPoint, iconed(button('Save project', saveFile), 'save'), iconed(button('Save locked project', saveLocked), 'save')), title), steps,
-    element('div', 'bar-end', ...(how ? [how] : []), undo, redo, iconed(action('Present', () => present(), true), 'play')));
+    element('div', 'bar-end', ...(how ? [how] : []), undo, redo, ...(project.tables.some(t => links[t.link]) ? [Object.assign(button('Present live', () => presentLive()), { title: 'The slides follow the connected file' })] : []), iconed(action('Present', () => present(), true), 'play')));
 
   const saveCopy = () => download(fileName('-before-' + new Date().toLocaleDateString('en-CA') + '.open-knots.json'), new Blob([saveProject(project)], { type: 'application/json' }));
   const ask = (...parts) => askOver({ element, action, toolbar }, ...parts);
@@ -952,24 +952,79 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     }
   }
   // What the show may do with figures: take one that was typed there, or bring in a connected file that changed.
+  // Nobody can press a button for each sentence in the middle of a talk. So the sentences follow at once. One that the rules are not sure of leaves
+  // the screen of the show, because a room believes what it reads. The presenter is told, and in the Builder it stays for a person to look at.
+  let doubts = [], began = null, stale = false; // The Builder behind the show is drawn again when the show closes, never during a movement.
+
+  function takeLive(name, next, key) {
+    // Back to the figures it began with: the first words come back too.
+    if (began && began.tables.every((t, i) => t.name === project.tables[i]?.name && same(t, t.name === name ? next : project.tables[i])) && began.tables.length === project.tables.length) { doubts = []; edit({ ...replaceTable(project, name, next), slides: began.slides }, key); return; }
+    const { project: made, changes, left } = followed(project, [[name, next]]);
+    edit(withWords(made, changes, left), key);
+    const text = (i, id) => { const s = project.slides[i], it = s?.items.find(x => x.id === id); return [s?.notes, it?.text, it?.title].join('\n'); };
+    doubts = [...left.filter(x => x.field !== 'notes'), ...doubts].filter((x, i, all) => text(x.slide, x.item).includes(x.text) && all.findIndex(y => y.slide === x.slide && y.text === x.text) === i);
+  }
+  const onScreen = () => ({ ...finished(project), slides: finished(project).slides.map((s, i) => { const mine = doubts.filter(x => x.slide === i); return !mine.length ? s : { ...s, items: s.items.map(it => mine.filter(x => x.item === it.id).reduce((made, x) => ({ ...made, [x.field]: made[x.field].replace(x.text, '').trim() }), it)) }; }) });
   const LIVE = {
+    doubts: i => doubts.filter(x => x.slide === i).map(x => x.text),
+    lost: () => project.tables.some(t => links[t.link] && links[t.link].state !== 'same' && links[t.link].state !== 'changed'),
     linked: () => project.tables.some(t => links[t.link]),
     set(name, column, row, value) {
       if (!Number.isFinite(value)) throw new Error('Type a number.');
       const t = project.tables.find(x => x.name === name), at = t.columns.indexOf(column);
-      edit(replaceTable(project, name, { ...t, rows: t.rows.map((r, i) => i === row ? r.with(at, value) : r) }), 'live' + name + row);
-      redraw(); return finished(project);
+      takeLive(name, { ...t, rows: t.rows.map((r, i) => i === row ? r.with(at, value) : r) }, 'live' + name + row);
+      stale = true; return onScreen();
     },
     async follow() {
       await lookForChanges();
       const news = project.tables.filter(t => links[t.link]?.state === 'changed').map(t => t.name), before = project.tables;
       for (const name of news) await pull(name, true);
-      return project.tables === before ? null : finished(project);
+      return project.tables === before ? null : onScreen();
     },
   };
-  function present(from = slideAt) {
+  // Two ways to present. Once: nothing changes unless the presenter types it. Live: the slides follow a file.
+  async function presentLive() {
     closeMenus();
-    startShow({ project: finished(project), draw: s => drawSlide(s, true), from, live: LIVE, element, action, toolbar, status, closed: () => top.querySelector('.primary')?.focus() });
+    const mine = project.tables.filter(t => links[t.link]);
+    if (mine.length) {
+      for (const t of mine) if (links[t.link].state === 'ask' && await links[t.link].handle.requestPermission({ mode: 'read' }) === 'granted') links[t.link].state = 'same';
+      await lookForChanges(); announce();
+      return present(slideAt, { follow: true });
+    }
+    const used = project.tables.filter(t => project.slides.some(s => s.items.some(x => x.table === t.name)));
+    if (!used.length) throw new Error('No slide shows figures from a table yet. Add a chart first.');
+    const go = async (handle, tables, seen) => {
+      const pairs = used.flatMap(t => { const next = tables.find(x => same(t, x)) ?? comesNext({ tables: [t] }, tables)?.next; return next ? [[t.name, next, newId(), same(t, next)]] : []; });
+      if (!pairs.length) throw new Error('This file does not have the names and columns that your slides use. Choose another one, or let the app make the file.');
+      for (const [, next, id, equal] of pairs) links[id] = { handle, sheet: next.name, only: tables.length === 1, seen: equal ? seen : 0, state: equal ? 'same' : 'changed' };
+      edit({ tables: project.tables.map(t => { const pair = pairs.find(x => x[0] === t.name); return pair ? { ...t, link: pair[2] } : t; }) });
+      storeLinks();
+      for (const [name, , , equal] of pairs) if (!equal) await pull(name, true);
+      // Setting up and going on stage are two moments. A browser also gives the whole screen only to a fresh press.
+      redraw(); status('The slides now follow ' + handle.name + '. Press Present live when you are ready.');
+      setTimeout(() => document.querySelector('[data-live-start]')?.focus());
+    };
+    const excel = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    const typed = () => present(slideAt, { typing: true });
+    if (!cloudSupported()) return ask('Present live', 'Type them during the show', typed, text('This browser cannot follow a file. Chrome and Edge on a computer can. Here you can type new figures while you present, and the slides move to them.'));
+    const form = ask('Present live', 'Choose my Excel or CSV file', async () => {
+      const picked = await picking(() => showOpenFilePicker({ types: [{ description: 'Excel or CSV', accept: { [excel]: ['.xlsx'], 'text/csv': ['.csv'] } }] }));
+      if (!picked) throw new Error('No file was chosen.');
+      for (const target of Object.values(out)) if (await target.handle.isSameEntry(picked[0])) throw new Error('Open Knots writes this file itself. Choose the file your figures come from.');
+      const file = await picked[0].getFile(); await go(picked[0], await readTables(file), file.lastModified);
+    }, text('While you speak, the slides follow a file on this computer. Change a figure there and save it. The chart moves, and the sentences follow.'),
+    text('No file yet? The app can make one from the figures on your slides.', 'hint'));
+    const close = () => form.form.closest('dialog').close();
+    form.form.lastChild.append(action('Make the file for me', async () => { try {
+      const handle = await picking(() => showSaveFilePicker({ suggestedName: fileName('-live.xlsx'), types: [{ description: 'Excel file', accept: { [excel]: ['.xlsx'] } }] }));
+      if (!handle) return;
+      const stream = await handle.createWritable(); await stream.write(await makeWorkbook({ ...project, tables: used, slides: [], media: {} })); await stream.close();
+      const file = await handle.getFile(); await go(handle, await readTables(file), file.lastModified); close();
+    } catch (error) { form.say(error.message); } }), action('Type them during the show', () => { close(); typed(); }), form.form.lastChild.children[1]);
+  }
+  function present(from = slideAt, more = {}) {
+    closeMenus(); doubts = []; began = project;
+    startShow({ project: finished(project), draw: s => drawSlide(s, true), from, live: LIVE, ...more, element, action, toolbar, status, closed: () => { if (stale) { stale = false; redraw(); } document.querySelector('.builder-bar .primary')?.focus(); } });
   }
 
   // The same places and columns again: the figures of the next period. A new table is one press away.
@@ -1636,7 +1691,10 @@ export function builder({ element, action, text, toolbar, select, check, card, s
     const look = card(element('h2', '', 'Check slides'), text(!all.length ? 'Nothing to change. The words on ' + (project.slides.length > 1 ? 'all ' + project.slides.length + ' slides agree' : 'the slide agree') + ' with your tables as far as the rules can see.' : (wrong ? wrong + (wrong > 1 ? ' things look' : ' thing looks') + ' wrong. ' : 'Nothing looks wrong. ') + (all.length - wrong ? all.length - wrong + ' more to look at.' : '')),
       ...(all.length ? [list] : []), ...(all.length > 5 && !showAll ? [button('Show all ' + all.length, () => { showAll = true; redraw(); })] : []), text('The words are compared with your tables on this device, by rules that anyone can read. It does not use AI. It misses mistakes too, so please read your slides once more.', 'hint'));
     look.classList.add('check-slides');
-    return [look, ...(toCheck.length ? [element('div', 'callout review', element('span', '', 'The figures changed. Check the words on slide ' + toCheck.join(', ') + ' before you share.'),
+    const ways = card(element('h2', '', 'Present'), element('div', 'two-ways',
+      element('div', '', element('h3', '', 'Once'), text('The figures stay as they are now, also when the file behind them changes. Good for a report or a sermon.'), toolbar(button('Present these figures', () => present(0)))),
+      element('div', '', element('h3', '', 'Live'), text('The slides follow a file while you speak. Good for a meeting where reports still come in.'), toolbar(button('Present live', () => presentLive())))));
+    return [ways, look, ...(toCheck.length ? [element('div', 'callout review', element('span', '', 'The figures changed. Check the words on slide ' + toCheck.join(', ') + ' before you share.'),
       button('Check now', () => { step = 'slides'; slideAt = toCheck[0] - 1; chosen = null; redraw(); }))] : []),
       ...(samples.length ? [element('div', 'callout review', element('span', '', (samples.length > 1 ? 'Slides ' + samples.join(', ') + ' still have' : 'Slide ' + samples[0] + ' still has') + ' sample words. They are left out when you present or share.'),
         button('Write them', () => { step = 'slides'; slideAt = samples[0] - 1; chosen = null; redraw(); }))] : []),
@@ -1656,6 +1714,7 @@ export function builder({ element, action, text, toolbar, select, check, card, s
       way('Project file', 'Keep this to edit later in Open Knots on Windows, Mac or Linux.', 'Holds your tables, slides, pictures and videos. Store it as privately as the data inside it.',
         button('Project file', saveFile)))];
   }
+  [...top.querySelectorAll('button')].find(b => b.textContent === 'Present live')?.setAttribute('data-live-start', '');
   announce();
   return [top, saving, ...{ data: dataStep, slides: slidesStep, export: exportStep }[step]()];
 }

@@ -1,6 +1,6 @@
 // The page where a local church types its totals: one sheet a quarter and one sheet a month. The sums and sentences come from flock.mjs.
 import { madeWith } from './comfort.mjs';
-import { DONE, FIELDS, GROUPS, KINDS, PROMISE, ahead, calendar, churchTable, findings, firstYear, fullName, givingTable, grouped, handover, hasFigures, monthsOf, moved, newBook, usuals, openBook, quartersOf, remittance, sampleBook } from './flock.mjs';
+import { DONE, FIELDS, GROUPS, KINDS, PROMISE, ahead, calendar, churchTable, findings, firstYear, fullName, givingTable, grouped, handover, hasFigures, monthsOf, plansToSend, moved, newBook, usuals, openBook, quartersOf, remittance, sampleBook } from './flock.mjs';
 import { churchDeck } from './layouts.mjs';
 import { keepPlace, lookNow, takeDeck } from './builder.mjs';
 import { peopleParts, toSvg } from './art.mjs';
@@ -88,7 +88,16 @@ export function church(ui) {
       element('p', 'verse', '“It is required in stewards, that a man be found faithful.” ', element('cite', '', '1 Corinthians 4:2'))));
   }
 
-  const send = (title, file, table, note) => handOver(ui, title, file, table, note, () => { if (!book.church.trim() || !book.town.trim()) throw new Error('Type the name of your church and its town first. The mission’s board knows a church by both, so write them the same way each time.'); if (unread().length) throw new Error(unread()[0]); });
+  const ready = () => { if (!book.church.trim() || !book.town.trim()) throw new Error('Type the name of your church and its town first. The mission’s board knows a church by both, so write them the same way each time.'); if (unread().length) throw new Error(unread()[0]); };
+  const send = (title, file, table, note) => handOver(ui, title, file, table, note, ready);
+  // The plan is asked about each time and shown word for word, so nobody sends more than they read.
+  const sendReport = () => {
+    const plans = plansToSend(book, quarter), tick = Object.assign(element('input'), { type: 'checkbox' });
+    const box = element('div', 'send-plan', element('label', 'check', tick, element('span', '', 'Also send our plan, so that the mission can help')),
+      element('ul', '', ...plans.map(p => { const q = book.quarters[p], done = p === plans.at(-1) && book.quarters[shift(p, -3)]?.what && DONE[q.done]; return element('li', '', [q.what && 'After ' + p + ': ' + q.what + ([q.who, q.when].some(Boolean) ? ' (' + [q.who, q.when].filter(Boolean).join(', ') + ')' : ''), done && 'The plan before it: ' + done].filter(Boolean).join('. ')); })),
+      text('The mission reads exactly these words. If a name of a person is in them, change it first.', 'hint'));
+    return handOver(ui, 'Download for the Union board', fileName(quarter.replace(' ', '-') + '.csv'), () => churchTable(book, tick.checked ? plans : []), 'It holds every quarter on this page, small counts included.', ready, ...(plans.length ? [box] : []));
+  };
   const fileName = end => (sample ? 'SAMPLE ' : '') + (fullName(book) || 'church').replace(/[^\p{L}\p{N} -]/gu, '').trim().replace(/\s+/g, '-') + '-' + end;
   const deck = open => button(open ? 'Slides for the whole church' : 'Slides for the church board', async () => { await takeDeck(churchDeck(book, quarter, lookNow(), open)); navigate('builder'); status('Your slides are here. Undo takes them back.'); }, !open);
   const slides = deck(false), opens = deck(true);
@@ -174,8 +183,8 @@ export function church(ui) {
     form = [section(people), year, ...others.map(section),
       card(element('h2', '', 'What will we do?'), ...answer, text('Choose one thing with the church board. It becomes the last slide.', 'hint'), element('div', 'church-fields promise-fields', one('pairs'), one('homes'), ...Object.entries(PROMISE).map(([key, label]) => words(label, q()[key] ?? '', v => setQuarter(key, v), { what: 'Visit every home on the list', who: 'Elders and deaconesses', when: 'The last Sabbath of March' }[key]))),
         text('Members are never dropped for not attending or not giving money. They are visited. (Church Manual, 2025)', 'callout')),
-      card(element('h2', '', 'Send it on'), text('The report holds members, ACMS, baptisms, attendance, visitors, care groups and the two counts of givers. The five groups, the first year and your plans stay here.', 'hint'),
-        toolbar(button('Download for the Union board', () => send('Download for the Union board', fileName(quarter.replace(' ', '-') + '.csv'), churchTable(book), 'It holds every quarter on this page, small counts included.'))))];
+      card(element('h2', '', 'Send it on'), text('The report holds members, ACMS, baptisms, attendance, visitors, care groups and the two counts of givers. The five groups and the first year stay here. So does your plan, unless you tick it.', 'hint'),
+        toolbar(button('Download for the Union board', () => sendReport())))];
   } else {
     const lines = m().lines, line = (row, i) => {
       const date = Object.assign(element('input'), { type: 'date', value: row.date }), gone = action('Remove', () => { lines.splice(i, 1); changed(); render(); });

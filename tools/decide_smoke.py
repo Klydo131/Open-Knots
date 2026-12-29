@@ -22,7 +22,7 @@ def main(url, shots=None):
             page.on('pageerror', lambda e: errors.append(str(e))); page.on('request', lambda r: asked.append(r.url)); page.on('dialog', lambda d: d.accept()); page.goto(url)
             press = lambda title: page.get_by_role('button', name=title, exact=True).first.click()
             board = lambda: page.locator('[data-view=board]').first.evaluate('x => x.click()')
-            card = page.locator('.decide-card')
+            card = page.locator('.decide-card').last
             shot = lambda end: shots and (card.scroll_into_view_if_needed(), page.wait_for_timeout(500), card.screenshot(path=Path(shots) / f'{name}-{end}.png'))
             board(); press('See a sample'); card.get_by_text('The result comes with the report of').wait_for(); shot('waiting')
             press('Add the last sample report'); card.get_by_text('1 result is in').wait_for(); assert 'usual' in card.locator('.decision-result').text_content(); shot('result')

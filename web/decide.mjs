@@ -3,7 +3,7 @@
 // plan stands beside them (Ivers 2026, doi 10.1002/14651858.CD000259.pub5). Those studies were about health and habits, not churches.
 // A decision usually follows a weak figure, and a weak figure is usually followed by a better one without any help (Barnett 2005,
 // doi 10.1093/ije/dyh299). So this page says whether the new figure is unusual, and never that a decision caused it.
-import { comparison, inYear, parentOf, periodName, periodOf, say, shown, step, usualOf } from './history.mjs';
+import { comparison, inYear, parentOf, periodName, periodOf, say, shown, span, step, usualOf } from './history.mjs';
 import { DONE } from './flock.mjs';
 import { place, readKey, writeKey } from './store.mjs';
 
@@ -34,6 +34,17 @@ export const decisionsTable = (h, id, list) => ({ name: 'Decisions of ' + h.orgs
   rows: inOrder(h, list).map(({ d, r }) => [d.what, h.orgs.get(d.org).name, h.measures[d.measure].label, d.period, r.then.value ?? null, d.check, r.state === 'ready' ? r.now.value : null, DONE[d.done] ?? '', r.meaning ?? r.words]) });
 const within = (h, org, top) => { for (let id = org, n = 0; id && n < 20; id = parentOf(h, id), n++) if (id === top) return true; return false; };
 
+// The plans churches chose to send, from the newest quarter that had begun by the chosen time. Those that got stuck come first, because
+// solving a problem together helped health workers more than checking on them did (Rowe 2018, doi 10.1016/S2214-109X(18)30398-X).
+export function plansOf(h, id, period) {
+  const till = span(period)[0] + span(period)[1], all = [...h.plans.values()].filter(p => span(p.period)[0] < till && h.orgs.has(p.org) && within(h, p.org, id)), at = all.map(p => p.period).sort().at(-1);
+  const stuck = p => ['Not yet', 'Partly'].includes(p.done) ? 0 : 1;
+  return { period: at ?? null, list: all.filter(p => p.period === at).map(p => ({ ...p, name: h.orgs.get(p.org).name, before: h.plans.get(p.org + '|' + step(at, -1))?.what ?? '', done: Object.values(DONE).find(x => x.toLowerCase() === p.done.toLowerCase()) ?? '' }))
+    .sort((a, b) => stuck(a) - stuck(b) || a.name.localeCompare(b.name, 'en')) };
+}
+// What the church itself answered about a plan that became a decision here.
+export const churchSaid = (h, d) => { const plan = [...h.plans.values()].find(p => p.org === d.org && p.what === d.what); return plan ? plansOf(h, d.org, step(plan.period, 1)).list.find(p => p.period !== plan.period)?.done ?? '' : ''; };
+
 let kept = { at: null, list: [] }, draft = null, every = false;
 const example = () => [{ id: 'sample', org: 'coastal_union_mission', name: 'Coastal Union Mission', measure: 'baptism', label: 'Baptisms', period: '2026 Q2', check: '2026 Q3', what: 'Every church visits the guests of the July meetings before the quarter closes.', who: 'Personal ministries', done: '' }];
 let trial = example();
@@ -41,7 +52,8 @@ export const restartSample = () => { trial = example(); draft = null; every = fa
 
 export function decideCard(ui, { h, at, sample, makeDeck }) {
   const { element, action, text, toolbar, select, card, status } = ui, box = card(), field = (label, input) => element('label', 'field', label, input);
-  box.classList.add('decide-card');
+  const sent = card(); let open = false;
+  box.classList.add('decide-card'); sent.classList.add('decide-card');
   const button = (title, task, primary) => action(title, async () => { status(''); try { await task(); } catch (error) { status(error.message, true); } }, primary);
   // Read, changed and written in one go, so that two tabs cannot lose each other's decisions.
   const save = async next => {
@@ -54,7 +66,7 @@ export function decideCard(ui, { h, at, sample, makeDeck }) {
     const row = element('article', 'decision ' + r.state), answers = element('div', 'segmented', ...Object.entries(DONE).map(([key, label]) => { const b = button(label, async () => { await save(list => list.map(x => x.id === d.id ? { ...x, done: x.done === key ? '' : key } : x)); focus(d.id, label); }); b.setAttribute('aria-pressed', String(d.done === key)); return b; }));
     answers.setAttribute('role', 'group'); answers.setAttribute('aria-label', 'Was it done?'); row.dataset.id = d.id;
     row.append(element('h3', '', d.what), element('p', 'hint', [h.orgs.get(d.org).name, h.measures[d.measure].label, d.who].filter(Boolean).join(', ')), element('p', 'decision-result', element('strong', '', r.words), ...(r.meaning ? [' ' + r.meaning] : [])),
-      element('div', 'decision-answer', element('span', '', 'Was it done?'), answers, button('Remove', async () => { if (confirm('Remove this decision? This cannot be undone.')) { await save(list => list.filter(x => x.id !== d.id)); box.querySelector('button')?.focus(); } })));
+      element('div', 'decision-answer', element('span', '', churchSaid(h, d) ? 'The church answered: ' + churchSaid(h, d) + '. Was it done?' : 'Was it done?'), answers, button('Remove', async () => { if (confirm('Remove this decision? This cannot be undone.')) { await save(list => list.filter(x => x.id !== d.id)); box.querySelector('button')?.focus(); } })));
     return row;
   };
   const focus = (id, label) => [...box.querySelectorAll('.decision')].find(x => x.dataset.id === id)?.querySelectorAll('.segmented button').forEach(b => b.textContent === label && b.focus());
@@ -71,7 +83,8 @@ export function decideCard(ui, { h, at, sample, makeDeck }) {
       }, true), button('Cancel', () => { draft = null; draw(); box.querySelector('.toolbar button')?.focus(); })));
   };
   function draw() {
-    if (draft && (draft.org !== at.org || draft.measure !== at.measure || draft.period !== at.period)) draft = { ...draft, org: at.org, measure: at.measure, period: at.period, check: checkTimes(at.period)[0] };
+    if (draft?.from && !(h.orgs.has(draft.from) && within(h, draft.from, at.org))) draft = null;
+    if (draft && (draft.org !== (draft.from ?? at.org) || draft.measure !== at.measure || draft.period !== at.period)) draft = { ...draft, org: draft.from ?? at.org, measure: at.measure, period: at.period, check: checkTimes(at.period)[0] };
     const all = mine(), known = all.filter(d => h.orgs.has(d.org) && h.measures[d.measure]), here = inOrder(h, known.filter(d => within(h, d.org, at.org))), away = all.filter(d => !known.includes(d)), some = every ? here : here.slice(0, 4), due = here.filter(({ d, r }) => r.state === 'ready' && !d.done).length;
     box.replaceChildren(element('h2', '', 'What we decided'),
       text(here.length ? due ? due + (due === 1 ? ' result is' : ' results are') + ' in. Say first whether it was done.' : 'Each decision comes back here with its result when the report arrives.' : 'Write down what a meeting decides about a figure. It comes back here with its result when the report arrives.'),
@@ -81,8 +94,19 @@ export function decideCard(ui, { h, at, sample, makeDeck }) {
       draft ? form() : toolbar(button('Write down a decision', () => { draft = { org: at.org, measure: at.measure, period: at.period, check: checkTimes(at.period)[0], what: '', who: '' }; draw(); box.querySelector('textarea').focus(); }),
         ...(here.length ? [button('Make slides of the decisions', async () => { await makeDeck(here.slice(0, 20), decisionsTable(h, at.org, here.map(x => x.d))); ui.navigate('builder'); })] : [])));
   }
-  draw();
+  function drawPlans() {
+    const { period, list } = plansOf(h, at.org, at.period), some = open ? list : list.slice(0, 4);
+    sent.hidden = !list.length;
+    if (!list.length) return;
+    sent.replaceChildren(element('h2', '', 'What the churches plan'), text('Plans made after ' + periodName(period) + '. Those that got stuck come first: ask how you can help.'),
+      ...some.map(p => element('article', 'decision', element('h3', '', p.what || 'No new plan was sent'), element('p', 'hint', [p.name, p.who, p.when].filter(Boolean).join(', ')),
+        ...(p.done ? [element('p', 'decision-result', element('strong', '', 'The plan before it, ' + { Done: 'done', Partly: 'partly done', 'Not yet': 'not done yet' }[p.done] + (p.before ? ': ' : '.')), p.before)] : []),
+        ...(p.what ? [toolbar(button('Follow this plan', () => { draft = { from: p.org, org: p.org, measure: at.measure, period: at.period, check: checkTimes(at.period)[0], what: p.what, who: p.who.slice(0, 80) }; draw(); box.scrollIntoView({ block: 'nearest' }); box.querySelector('textarea').focus(); }))] : []))),
+      ...(some.length < list.length ? [button('Show all ' + list.length, () => { open = true; drawPlans(); })] : []),
+      text('Each church chose to send its plan. A church without one here has done nothing wrong.', 'hint'));
+  }
+  draw(); drawPlans();
   if (!sample) readKey('decisions').then(raw => { const next = { at: place('decisions'), list: cleanDecisions(raw) }; if (JSON.stringify(next) !== JSON.stringify(kept)) { kept = next; if (box.isConnected) draw(); } }, () => status('The decisions kept on this device cannot be read.', true));
   // Another period or figure on the board changes what a new decision is about, and nothing else.
-  return { node: box, follow: () => { if (draft) draw(); } };
+  return { node: element('div', '', sent, box), follow: () => { if (draft) draw(); drawPlans(); } };
 }

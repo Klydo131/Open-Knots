@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { buildHistory, sampleFiles, shown } from '../web/history.mjs';
 import { LOOKS } from '../web/project.mjs';
 import { decisionsDeck } from '../web/layouts.mjs';
-import { checkTimes, cleanDecisions, decisionsTable, inOrder, resultOf } from '../web/decide.mjs';
+import { checkTimes, cleanDecisions, plansOf, decisionsTable, inOrder, resultOf } from '../web/decide.mjs';
 
 const d = (more = {}) => ({ id: 'a', org: 'hope', name: 'Hope', measure: 'baptism', label: 'Baptisms', period: '2026 Q1', check: '2026 Q2', what: 'Visit', who: 'Youth', done: '', ...more });
 const church = figures => buildHistory([{ name: 'a.csv', when: 1, tables: [{ name: 'a', columns: ['Period', 'Organization', 'Parent', 'Membership', 'Baptisms'], rows: figures.map((n, i) => [`${2024 + (i >> 2)} Q${i % 4 + 1}`, 'Hope', 'Field', 800, n]) }] }]);
@@ -54,4 +54,14 @@ test('decisions are locked with an account, and stay off the live screen', () =>
   const read = name => readFileSync(new URL('../web/' + name, import.meta.url), 'utf8');
   assert.match(read('store.mjs'), /const FIGURES = [^\n]*\|decisions\|/);
   assert.equal(read('board.mjs').split('decideCard(').length, 2, 'only the board page shows them');
+});
+test('plans that got stuck come first, only for this place and only up to the chosen time', () => {
+  const rows = [['2026 Q1', 'Hope', 'North', 'Visit', null], ['2026 Q2', 'Hope', 'North', 'Pray', 'Done'], ['2026 Q2', 'Zion', 'North', 'Teach', 'not yet'], ['2026 Q2', 'Grace', 'South', 'Sing', 'by Maria'], ['2026-05', 'Hope', 'North', 'A month has no plan', null]];
+  const h = buildHistory([{ name: 'a', when: 1, tables: [{ name: 'a', columns: ['Period', 'Organization', 'Parent', 'Church plan', 'Earlier plan done', 'Baptisms'], rows: rows.map((r, i) => [...r, 20 + i]) }, { name: 'b', columns: ['Period', 'Organization', 'Parent', 'Membership'], rows: [['2026 Q2', 'North', 'Union', 900], ['2026 Q2', 'South', 'Union', 700]] }] }]);
+  assert.deepEqual(plansOf(h, 'north', '2026 Q2').list.map(p => [p.name, p.done, p.before]), [['Zion', 'Not yet', ''], ['Hope', 'Done', 'Visit']]);
+  assert.equal(plansOf(h, 'union', '2026').list.length, 3); assert.equal(plansOf(h, 'north', '2026 Q1').list[0].what, 'Visit'); assert.equal(plansOf(h, 'north', '2025 Q4').list.length, 0);
+  assert.equal(plansOf(h, 'south', '2026 Q2').list[0].done, '', 'only the three known answers are shown');
+});
+test('plans stay out of the slides, the tables and the live screen', () => {
+  for (const name of ['show.mjs', 'layouts.mjs', 'story.mjs', 'world.mjs']) assert.doesNotMatch(readFileSync(new URL('../web/' + name, import.meta.url), 'utf8'), /\.plans\b|plansOf/, name);
 });

@@ -120,11 +120,14 @@ export const trendTable = (book, key, name, until) => { const list = quartersOf(
 // The name with its town, because many churches share a name and the board tells them apart by it.
 export const fullName = book => [book.church.trim(), book.town.trim()].filter(Boolean).join(', ');
 
-// The file for the union. The five groups, the visits and the promise stay at the church.
+// The file for the union. The five groups and the visits stay at the church. So does the plan, unless the church ticks it for this one file.
+// Then the plan of the quarter goes along with the one before it, because the answer “Done” means nothing without its question.
 const SENT = { members: 'Membership', acms: 'Names in ACMS', baptism: 'Baptisms', attendance: 'Church attendance', sabbath_school: 'Sabbath School attendance', youth: 'Youth attendance', visitors: 'Visitors', care_groups: 'Care groups', tithe: 'Members returning tithe', offerings: 'Members giving offerings' };
-export function churchTable(book) {
+export const plansToSend = (book, period) => quartersOf(book).filter(p => (p === period || p === shift(period, -3)) && (book.quarters[p].what || p === period && book.quarters[p].done && book.quarters[shift(p, -3)]?.what));
+export function churchTable(book, plans = []) {
   const list = quartersOf(book), used = Object.keys(SENT).filter(key => list.some(p => book.quarters[p][key] != null));
-  return { name: 'Church figures', columns: ['Period', 'Organization', 'Level', 'Parent', ...used.map(key => SENT[key])], rows: list.map(p => [p, fullName(book), 'Church', book.quarters[p].parent || book.parent || null, ...used.map(key => book.quarters[p][key] ?? null)]) };
+  const plan = p => { const q = plans.includes(p) ? book.quarters[p] : {}; return [q.what || null, q.what && q.who || null, q.what && q.when || null, p === plans.at(-1) && book.quarters[shift(p, -3)]?.what && DONE[q.done] || null]; };
+  return { name: 'Church figures', columns: ['Period', 'Organization', 'Level', 'Parent', ...used.map(key => SENT[key]), ...(plans.length ? ['Church plan', 'Church plan team', 'Church plan by', 'Earlier plan done'] : [])], rows: list.map(p => [p, fullName(book), 'Church', book.quarters[p].parent || book.parent || null, ...used.map(key => book.quarters[p][key] ?? null), ...(plans.length ? plan(p) : [])]) };
 }
 
 // One month of what goes to the mission. A line is one Sabbath: a date, the receipt numbers and the amounts. Money is counted in centavos, so no sum is off by a rounding.

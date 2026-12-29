@@ -1292,3 +1292,4 @@ dialog.ask:has(.found) label.check { margin:0; }
 @media(max-width:360px) { .bar-end .how { display:none; } }
 @media(prefers-reduced-motion:reduce) { .tour-bar i { transition:none; } }
 @media print { .how,.tour-hand { display:none; } }
+.send-plan { margin-top:0; padding:4px 16px 14px; border-radius:11px; background:var(--well); } .send-plan .check { min-height:44px; align-items:center; margin:0; } .send-plan .check input { margin:0; } .send-plan ul { margin:0 0 8px; font-size:15px; line-height:1.45; padding-left:20px; overflow-wrap:anywhere; } .send-plan p { margin:0; }

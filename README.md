@@ -123,7 +123,7 @@ For one local church. It asks for totals and has no place for a member's name. A
 - **Is it unusual?** After eight quarters in a row, the page says whether baptisms, attendance, the youth service or first-time visitors are within, above or below what is usual in this church. Until then it says how many quarters are missing. Old quarters can be typed in too.
 - **Look ahead:** the coming questions, and whether last quarter's plan was done. **Add to my calendar** saves them as reminders that work without the app. They hold no figure, no plan and no name of a church.
 - **Hand over to the next officer:** one page with what is kept, what is open and what comes next, and one locked file with everything.
-- **Send it on:** two files for the mission's Union board. The five groups, the first year, visits and plans stay at the church. The town stands behind the church's name, because many churches share a name.
+- **Send it on:** two files for the mission's Union board. The five groups, the first year and visits stay at the church. So does the plan, unless the church ticks **Also send our plan** for that file. It then shows the exact words first. The town stands behind the church's name, because many churches share a name.
 
 ## Territory
 
@@ -156,6 +156,8 @@ It is a hint, not proof. In made-up figures where nothing had changed it called 
 This is a hint too. With made-up places that were like the others, at most 5 in 100 were called different. But one comparison looks at many places, so with 60 places up to 4 in 10 comparisons named at least one of them wrongly. In churches of about 120 members, with 30 of them and nothing but chance between them, it saw a church with three times as many baptisms in about 11 of 100 quarters, 59 of 100 years and 91 of 100 spans of three years. So it starts with the shortest time in which the middle church has 20 or more, and one press shows the quarter, the year or three years. Whole calendar years only: any four quarters in a row could give a hidden quarter away. The number of members is the only size it knows: it knows nothing of the town, the workers or the age of a church. `node tools/fair_bench.mjs` repeats the measurement.
 
 **What became of what we decided?** Under the figures, **Write down a decision** keeps what a meeting decided, which office looks after it and when to look again. When that report arrives, the decision comes back with the figure then, the figure now and whether that is unusual. **Make slides of the decisions** puts each one on a slide for the next meeting.
+
+**What the churches plan** lists the plans that churches chose to send, with those that got stuck first. **Follow this plan** turns one into a decision, so it comes back with its result, beside the church's own answer. Plans are not on the live screen or in the slides, unless you follow one and make slides of the decisions.
 
 The board never says that a decision worked. Meetings act after weak figures, and a weak figure usually recovers by itself: in made-up churches where nothing at all was done, the quarter after the weakest of twelve was better in about 92 of 100 cases. The words on the board called fewer than 1 in 100 of those more than usual. The price is that in a church with 12 baptisms a quarter, a true doubling was seen only about half the time. `node tools/decide_bench.mjs` repeats this. Decisions are kept on this device, locked when you use an account, and never shown on the live screen. No figure is stored with them.
 

@@ -131,6 +131,14 @@ A plan is easily forgotten once the meeting ends. On the **Union board**, choose
 
 **Be careful with a better figure.** After a very weak quarter, the next one is usually better even when nobody did anything. So the page tells you whether the result is unusual. It cannot tell you that your plan was the reason. Ask the people who did the work.
 
+### Let the mission help with your plan
+
+**At the church.** On **My church**, press **Download for the Union board**. If you have a plan, you see its words and a box, **Also send our plan, so that the mission can help**. Nothing is sent unless you tick it, and you choose again each time. If a name of a person is in the words, change it first.
+
+**At the mission.** On the **Union board**, **What the churches plan** shows the plans you received. Those that got stuck come first. Ask how you can help. To look at one again next quarter, press **Follow this plan**.
+
+A church without a plan on the board has done nothing wrong. It only did not send one.
+
 ### Tell us how it went
 
 Press **Tell us** at the top of the page, or open **More → Feedback** on a small screen. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.

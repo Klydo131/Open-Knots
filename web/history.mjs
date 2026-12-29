@@ -49,7 +49,9 @@ const WORDS = { members: 'membership', baptisms: 'baptism', baptized: 'baptism',
 // The count at the beginning is the count at the end of the period before, so it is not read twice.
 const OPENING = new Set(['church_membership_at_beginning_of_year', 'membership_at_beginning_of_year']);
 const HEADS = { period: 'period', quarter: 'quarter', year: 'year', month: 'month', date: 'date', day: 'date', sabbath: 'date', week: 'week', week_ending: 'week', organization: 'organization', organisation: 'organization', name: 'organization', conference_or_mission: 'organization', mission_conference: 'organization', misson_conference: 'organization', conference_mission: 'organization',
-  code: 'code', level: 'level', type: 'level', parent: 'parent', belongs_to: 'parent', under: 'parent', status: 'status', reported: 'reported', date_reported: 'reported' };
+  code: 'code', level: 'level', type: 'level', parent: 'parent', belongs_to: 'parent', under: 'parent', status: 'status', reported: 'reported', date_reported: 'reported',
+  // Words a church chose to send with its figures. They are never a figure, and only the board page shows them.
+  church_plan: 'plan', church_plan_team: 'planTeam', church_plan_by: 'planBy', earlier_plan_done: 'planDone' };
 export const MAX_FACTS = 300_000, MAX_FILE = 20e6;
 
 const key = value => String(value ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
@@ -174,7 +176,7 @@ export function tidy(t) {
   return { ...t, columns, rows, lines };
 }
 export function buildHistory(files) {
-  const h = { ask: [], read: [], measures: { ...MEASURES }, orgs: new Map(), corrections: [], moves: [], issues: [], first: Infinity, last: -Infinity, facts: 0, cache: new Map(), kids: new Map() };
+  const h = { ask: [], read: [], measures: { ...MEASURES }, orgs: new Map(), corrections: [], moves: [], issues: [], plans: new Map(), first: Infinity, last: -Infinity, facts: 0, cache: new Map(), kids: new Map() };
   const issue = (file, text) => { if (h.issues.length < 200) h.issues.push({ file, text }); };
   const sheets = [];
   for (const file of files) for (const raw of file.tables) {
@@ -229,6 +231,7 @@ export function buildHistory(files) {
       if (day && !date) issue(where, 'Row ' + (n + 2) + ': “' + day + '” is not used as a report date. Write it as 2026-10-06.');
       seen.rows++; seen.periods.push(period);
       read.push({ seen, period, name, code, level: cell('level'), parent: filled('parent'), draft: /draft|pending/i.test(cell('status') ?? ''), closed: /\b(closed|merged|ended)\b/i.test(cell('status') ?? ''),
+        plan: [['what', 'plan'], ['who', 'planTeam'], ['when', 'planBy'], ['done', 'planDone']].map(([to, from]) => [to, String(cell(from) ?? '').replace(/\s+/g, ' ').trim().replace(/^'(?=[=+\-@])/, '').slice(0, 200)]),
         when: when || 0, file: where, line: line(n), figures: columns.map(([m, i]) => [m, row[i] ?? null]) });
     });
   }
@@ -239,6 +242,7 @@ export function buildHistory(files) {
   for (const row of read) {
     const at = span(row.period)[0], till = end(row.period), o = org(row.code ? key(row.code) : idOf(row.name), row.name);
     row.seen.orgs.add(o.id);
+    if (/ Q/.test(row.period) && row.plan.some(([, words]) => words)) h.plans.set(o.id + '|' + row.period, { org: o.id, period: row.period, ...Object.fromEntries(row.plan) });
     if (till >= o.to) { o.name = row.name; if (row.level) o.level = String(row.level); }
     o.from = Math.min(o.from, at); o.to = Math.max(o.to, till); o.until = Math.max(o.until, till);
     h.first = Math.min(h.first, at); h.last = Math.max(h.last, till);
@@ -862,6 +866,9 @@ export function sampleFiles(withLast = false) {
     return { name: name + '.xlsx', when: Date.UTC(2026, 9, 5 + i), tables: [{ name: 'Figures', columns: head, rows: late }] };
   });
   files.push(...sampleChurches(files));
+  files.push({ name: 'Church plans.csv', when: Date.UTC(2026, 9, 9), tables: [{ name: 'Plans', columns: ['Period', 'Organization', 'Church plan', 'Church plan team', 'Church plan by', 'Earlier plan done'], rows: [
+    ['2026 Q2', 'Riverside Church', 'Call everyone we have not seen for a month.', 'Sabbath School teachers', 'The end of September', null], ['2026 Q2', 'Lakeside Church', 'Start two new care groups.', 'Personal ministries', 'August', null], ['2026 Q2', 'Coral Bay Church', 'Hold a health day at the market.', 'Health ministries', 'July', null],
+    ['2026 Q3', 'Riverside Church', 'Visit every home on the list.', 'Elders and deaconesses', 'The last Sabbath of December', 'Partly'], ['2026 Q3', 'Lakeside Church', 'Train a leader for each care group.', 'Personal ministries', 'November', 'Done'], ['2026 Q3', 'Coral Bay Church', 'Hold the health day after the storms.', 'Health ministries', 'November', 'Not yet']] }] });
   const fix = files[1].tables[0].rows[20];
   files.push({ name: 'East Conference correction.csv', when: Date.UTC(2026, 9, 12), tables: [{ name: 'Correction', columns: ['Period', 'Organization', 'Baptisms'], rows: [[fix[0], fix[1], fix[6] - 11]] }] });
   return files;

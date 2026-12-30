@@ -37,19 +37,10 @@ export function figuresIn(sentence) {
   });
 }
 
-// Every column of figures is compared with every other one, so the work grows with the square of the columns. The largest tables would hold the page
-// for many seconds and fill the memory of the browser. So a project has room for this much, small tables first. In the others single figures
-// and totals are still found, and what would need two columns is left to a person.
-const ROOM = 400_000, partly = new WeakMap();
-export const workOf = table => table.rows.length * table.columns.filter((_, c) => table.rows.some(row => typeof row[c] === 'number')).length ** 2;
-export const tooLarge = table => workOf(table) > ROOM;
-function partOf(tables) {
-  if (!partly.has(tables)) { let room = ROOM; partly.set(tables, new Set(tables.map(t => [t, workOf(t)]).sort((a, b) => a[1] - b[1]).filter(([, work]) => (room -= work) < 0).map(([t]) => t))); }
-  return partly.get(tables);
-}
 // Every figure that a table can prove, with the words that say where it stands.
-export function provenBy(table, whole = true) {
-  const { columns, rows } = table, cells = [], sums = [], worked = [], shares = [], rates = [], nameOf = row => String(row[0] ?? '');
+// What needs two columns is in "across": kept here, the largest table would fill the memory of the browser.
+export function provenBy(table) {
+  const { columns, rows } = table, cells = [], sums = [], worked = [], shares = [], nameOf = row => String(row[0] ?? '');
   const numeric = columns.flatMap((name, c) => rows.some(row => typeof row[c] === 'number') ? [c] : []);
   for (const c of numeric) {
     const known = rows.flatMap((row, r) => typeof row[c] === 'number' ? [[row[c], r]] : []), total = known.reduce((sum, [v]) => sum + v, 0), name = columns[c];
@@ -67,15 +58,11 @@ export function provenBy(table, whole = true) {
       if (total && adds(name)) for (const [v, r] of known) shares.push({ value: v / total * 100, rows: [r] });
       for (let n = 1; n < known.length; n++) worked.push({ value: n, loose: true });
     }
-    if (whole) for (const d of numeric) if (d !== c) {
-      const both = rows.flatMap((row, r) => typeof row[c] === 'number' && typeof row[d] === 'number' ? [[row[c], row[d], r]] : []), [x, y] = both.reduce(([p, q], [a, b]) => [p + a, q + b], [0, 0]);
-      for (const [a, b, r] of [...both, [x, y]]) { if (b) shares.push({ value: a / b * 100, rows: [r] },  ...(/goal|target|last|before|previous|\d/i.test(columns[d]) ? [{ value: Math.abs(a - b) / Math.abs(b) * 100, rows: [r] }] : [])); if (b) rates.push({ value: a / b }); worked.push({ value: Math.abs(a - b), rows: [r] }, { value: a + b, rows: [r] }); }
-    }
   }
   worked.push({ value: rows.length, loose: true });
   // Figures written inside a word, such as a goal in the name of a column, are on the slide's side.
   for (const word of [...columns, ...rows.flat().filter(v => typeof v === 'string')]) for (const f of figuresIn(word)) worked.push({ value: f.value });
-  return { cells, sums, worked, shares, rates };
+  return { cells, sums, worked, shares };
 }
 export const holds = (figure, value) => {
   if (near(figure.value, value, figure.step === 1 ? .5 : figure.step / 2)) return figure.step !== 1 || Number.isInteger(value) || Math.round(value) === figure.value || Math.floor(value) === figure.value;
@@ -85,8 +72,55 @@ export const holds = (figure, value) => {
 };
 // "Hope and Grace together welcomed 204."
 const together = (figure, table, text) => { const who = named(text, table.rows.map(row => String(row[0] ?? ''))); return who.length > 1 && table.columns.some((name, c) => c && adds(name) && holds(figure, table.rows.reduce((sum, row) => sum + (who.includes(String(row[0])) && typeof row[c] === 'number' ? row[c] : 0), 0))); };
-const provenIn = (figure, proof, each) => figure.percent ? proof.shares.some(x => holds(figure, x.value)) || proof.cells.some(x => holds(figure, x.value) || holds(figure, x.value * 100))
-  : [...proof.cells, ...proof.sums, ...proof.worked].some(x => holds(figure, x.value)) || each && proof.rates.some(x => holds(figure, x.value));
+// Only the numbers, in order, so that a figure is found without reading them all.
+const sorted = list => Float64Array.from(list, x => x.value).sort();
+const inside = (figure, list) => {
+  const [low, high] = reach(figure); let a = 0, b = list.length;
+  while (a < b) { const m = a + b >> 1; if (list[m] < low) a = m + 1; else b = m; }
+  for (; a < list.length && list[a] <= high; a++) if (holds(figure, list[a])) return true;
+  return false;
+};
+// A little wider than "holds", which decides.
+const reach = figure => { const room = figure.step + figure.value * (figure.about ? .11 : 1e-9); return [figure.value - room, figure.value + room]; };
+// Two columns of one row, or of all rows together: a share ("shares"), a sum or a difference ("worked"), a rate ("rates").
+// Every column is compared with every other one for each figure, and nothing is kept but the totals. "only" says which rows count.
+const pairs = new WeakMap();
+function pairsOf(table) {
+  if (pairs.has(table)) return pairs.get(table);
+  const { columns, rows } = table, numeric = columns.flatMap((_, c) => rows.some(row => typeof row[c] === 'number') ? [c] : []), n = numeric.length, grid = new Float64Array(rows.length * n).fill(NaN), totals = new Float64Array(n * n);
+  rows.forEach((row, r) => { for (let i = 0; i < n; i++) if (typeof row[numeric[i]] === 'number') { grid[r * n + i] = row[numeric[i]]; for (let j = 0; j < n; j++) if (i !== j && typeof row[numeric[j]] === 'number') totals[i * n + j] += row[numeric[i]]; } });
+  const made = { n, grid, totals, goal: numeric.map(c => /goal|target|last|before|previous|\d/i.test(columns[c])) };
+  pairs.set(table, made);
+  return made;
+}
+// An empty cell is NaN and a share of nothing is NaN or endless, so neither is ever between low and high.
+export function across(figure, table, what, only) {
+  const { n, grid, totals, goal } = pairsOf(table), [low, high] = reach(figure), fits = v => v >= low && v <= high && holds(figure, v);
+  const row = r => {
+    const end = r * n + n;
+    for (let i = r * n; i < end; i++) {
+      const a = grid[i];
+      if (what === 'worked') { for (let j = i + 1; j < end; j++) { const b = grid[j], sum = a + b, gap = a > b ? a - b : b - a; if (sum >= low && sum <= high && fits(sum) || gap >= low && gap <= high && fits(gap)) return true; } continue; }
+      const times = what === 'shares' ? 100 : 1;
+      for (let j = r * n; j < end; j++) if (i !== j) { const b = grid[j], part = a / b * times; if (part >= low && part <= high && fits(part) || times === 100 && goal[j - r * n] && fits(Math.abs(a - b) / Math.abs(b) * 100)) return true; }
+    }
+    return false;
+  };
+  if (only) return only.some(row);
+  for (let r = 0; r < table.rows.length; r++) if (row(r)) return true;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) {
+    const a = totals[i * n + j], b = totals[j * n + i];
+    if (what === 'worked' ? fits(Math.abs(a - b)) || fits(a + b) : what === 'rates' ? fits(a / b) : fits(a / b * 100) || goal[j] && fits(Math.abs(a - b) / Math.abs(b) * 100)) return true;
+  }
+  return false;
+}
+const values = new WeakMap(), proofs = new WeakMap(), proven = table => proofs.get(table) ?? proofs.set(table, provenBy(table)).get(table);
+function valuesOf(table) {
+  if (!values.has(table)) { const { cells, sums, worked, shares } = proofs.get(table) ?? provenBy(table); values.set(table, { cells: sorted(cells), single: sorted([...cells, ...sums, ...worked]), shares: sorted(shares) }); }
+  return values.get(table);
+}
+const provenIn = (figure, table, each) => { const { cells, single, shares } = valuesOf(table); return figure.percent ? inside(figure, shares) || cells.some(v => holds(figure, v) || holds(figure, v * 100)) || across(figure, table, 'shares')
+  : inside(figure, single) || across(figure, table, 'worked') || each && across(figure, table, 'rates'); };
 // One wrong, missing, extra or swapped digit: 134 for 143.
 export function slip(a, b) {
   const x = String(a), y = String(b);
@@ -150,42 +184,39 @@ function mark(text) {
   return a.toString(36) + b.toString(36);
 }
 // All findings of one slide. "key" stays the same until the words change, so that "It is right" is remembered.
-const proofs = [new WeakMap(), new WeakMap()];
 export function proofSlide(project, slide) {
   const found = [], colors = palette(project.theme), add = (level, item, kind, say, more) => { const key = mark(kind + '|' + say); if (!slide.fine?.includes(key) && !found.some(x => x.key === key)) found.push({ level, item: item?.id, kind, say, key, ...more }); };
-  const part = partOf(project.tables), proven = table => { const whole = !part.has(table), kept = proofs[Number(whole)]; return kept.get(table) ?? kept.set(table, provenBy(table, whole)).get(table); };
   const shown = slide.items.filter(x => x.type === 'chart' || x.type === 'table'), tables = [...new Set(shown.map(x => project.tables.find(t => t.name === x.table)).filter(Boolean))], texts = slide.items.filter(x => x.type === 'text' && x.text.trim() && !isSample(x)), titles = shown.flatMap(x => x.title?.trim() ? [{ id: x.id, type: 'title', text: x.title }] : []);
   const others = project.tables.filter(t => !tables.includes(t));
   for (const item of [...texts, ...titles]) {
     for (const sentence of sentences(item.text)) {
       const text = read(sentence), figures = figuresIn(sentence);
       for (const figure of figures) {
-        if (tables.some(t => provenIn(figure, proven(t), /\b(per|each|every|average|bawat)\b/.test(text)))) {
+        if (tables.some(t => provenIn(figure, t, /\b(per|each|every|average|bawat)\b/.test(text)))) {
           // The figure is in the table, but in the row of another church.
-          if (figure.about || planned(text, tables) || tables.length !== 1 || part.has(tables[0])) continue;
+          if (figure.about || planned(text, tables) || tables.length !== 1) continue;
           const { cells, sums, worked, shares } = proven(tables[0]), rows = tables[0].rows, who = named(text, rows.map(row => String(row[0] ?? '')));
           if (who.length > 1 && /\b(together|combined|pinagsama)\b/.test(text) && !figure.percent && figures.length === 1 && !together(figure, tables[0], text)) { add('look', item, 'together', `${who.join(' and ')} together do not make ${figure.raw} in any column. How was it worked out?`); continue; }
           if (who.length !== 1 || figures.length !== 1 && (COMPARED.test(text) || HIGH.test(text) || LOW.test(text))) continue;
           const mine = rows.flatMap((row, r) => String(row[0]) === who[0] ? [r] : []), same = cells.filter(x => holds(figure, x.value));
-          if (figure.percent) { if (!same.length && !shares.some(x => holds(figure, x.value) && x.rows?.some(r => mine.includes(r)) && (x.rows.length === 1 || periodOf(who[0])))) add('look', item, 'percent', `${figure.raw}% does not follow from the figures of ${who[0]}. How was it worked out?`); continue; }
-          if (!same.length && COMPARED.test(text) && figures.length === 1 && !sums.some(x => holds(figure, x.value)) && !worked.some(x => holds(figure, x.value) && (x.loose && !(figure.value > rows.length && mine.length) || x.rows?.some(r => mine.includes(r))))) { add('look', item, 'gap', `${figure.raw} does not follow from the figures of ${who[0]}. How was it worked out?`); continue; }
+          if (figure.percent) { if (!same.length && !shares.some(x => holds(figure, x.value) && x.rows?.some(r => mine.includes(r)) && (x.rows.length === 1 || periodOf(who[0]))) && !across(figure, tables[0], 'shares', mine)) add('look', item, 'percent', `${figure.raw}% does not follow from the figures of ${who[0]}. How was it worked out?`); continue; }
+          if (!same.length && COMPARED.test(text) && figures.length === 1 && !sums.some(x => holds(figure, x.value)) && !worked.some(x => holds(figure, x.value) && (x.loose && !(figure.value > rows.length && mine.length) || x.rows?.some(r => mine.includes(r)))) && !across(figure, tables[0], 'worked', mine)) { add('look', item, 'gap', `${figure.raw} does not follow from the figures of ${who[0]}. How was it worked out?`); continue; }
           if (!same.length && !COMPARED.test(text) && !sums.some(x => holds(figure, x.value))) {
             const meant = mine.length === 1 && cells.find(x => x.row === mine[0] && slip(figure.value, x.value));
             if (meant) add('look', item, 'slip', `The slide says ${figure.raw}. ${who[0]} has ${show(meant.value)} in ${tables[0].columns[meant.column]}. Is one of them a typing mistake?`, { fix: change(item, sentence, figure, meant.value) });
             continue;
           }
           // "It dipped in the third quarter, then jumped to 1.5 million" speaks of two periods and names one.
-          if (!same.length || figure.value < 5 || periodOf(who[0]) && COMPARED.test(text) || same.some(x => mine.includes(x.row)) || sums.some(x => holds(figure, x.value)) || worked.some(x => holds(figure, x.value) && (x.loose || !x.rows || x.rows.some(r => mine.includes(r))))) continue;
+          if (!same.length || figure.value < 5 || periodOf(who[0]) && COMPARED.test(text) || same.some(x => mine.includes(x.row)) || sums.some(x => holds(figure, x.value)) || worked.some(x => holds(figure, x.value) && (x.loose || !x.rows || x.rows.some(r => mine.includes(r)))) || across(figure, tables[0], 'worked', mine)) continue;
           const own = rows[mine[0]][same[0].column];
           if (typeof own === 'number') add(figures.length > 1 ? 'look' : 'wrong', item, 'row', `${figure.raw} belongs to ${String(rows[same[0].row][0])}. ${who[0]} has ${show(own)} in ${tables[0].columns[same[0].column]}.`, { fix: change(item, sentence, figure, own) });
           continue;
         }
-        if (!project.tables.length || figure.value <= 12 && !figure.percent && figure.step === 1 || /below|above|beyond/.test(figure.about) || planned(text, tables) || PLAN.test(plain(item.text).split('\n')[0]) || others.some(t => provenIn(figure, proven(t), /\b(per|each|every|average|bawat)\b/.test(text))) || tables.some(t => together(figure, t, text))) continue;
-        const unsure = tables.find(t => part.has(t));
-        if (unsure) { add('look', item, 'large', `${figure.raw}${figure.percent ? '%' : ''} is not a figure or a total in “${unsure.name}”, and this table is too large to work out more. Where does it come from?`); continue; }
-        const close = figure.percent || figure.step !== 1 ? null : tables.flatMap(t => [...proven(t).cells, ...proven(t).sums]).filter(x => slip(figure.value, x.value)).sort((a, b) => Math.abs(a.value - figure.value) - Math.abs(b.value - figure.value))[0];
+        if (!project.tables.length || figure.value <= 12 && !figure.percent && figure.step === 1 || /below|above|beyond/.test(figure.about) || planned(text, tables) || PLAN.test(plain(item.text).split('\n')[0]) || others.some(t => provenIn(figure, t, /\b(per|each|every|average|bawat)\b/.test(text))) || tables.some(t => together(figure, t, text))) continue;
+        const away = x => Math.abs(x.value - figure.value); let close = null;
+        if (!figure.percent && figure.step === 1) for (const t of tables) for (const list of [proven(t).cells, proven(t).sums]) for (const x of list) if ((!close || away(x) < away(close)) && slip(figure.value, x.value)) close = x;
         if (close) add('wrong', item, 'slip', `The slide says ${figure.raw}. The table says ${show(close.value)} (${close.where}).`, { fix: change(item, sentence, figure, close.value) });
-        else if (tables.length) add('look', item, 'unknown', others.some(t => part.has(t)) ? `${figure.raw}${figure.percent ? '%' : ''} is not in the tables of this slide. Where does it come from?` : `${figure.raw}${figure.percent ? '%' : ''} cannot be found or worked out from your tables. Where does it come from?`);
+        else if (tables.length) add('look', item, 'unknown', `${figure.raw}${figure.percent ? '%' : ''} cannot be found or worked out from your tables. Where does it come from?`);
       }
       for (const table of tables) { const wrong = againstTable(sentence, table, shown.flatMap(x => x.table === table.name ? x.values ?? [] : [])); if (wrong) add('wrong', item, wrong.kind, wrong.say); }
     }

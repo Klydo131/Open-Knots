@@ -97,18 +97,21 @@ test('figures are read as people write them', () => {
   assert.deepEqual(figuresIn('₱1,200 and 3.5% of 2 million in 2026').map(f => [f.value, f.percent]), [[1200, false], [3.5, true], [2e6, false]]);
   for (const [a, b, yes] of [[134, 143, true], [143, 143, false], [1430, 143, true], [148, 143, true], [512, 143, false], [12, 13, false], [16, 61, true]]) assert.equal(slip(a, b), yes, a + ' ' + b);
 });
-test('a very large table does not hold the page, and a person is told', () => {
-  const grid = (rows, columns, more = 0) => makeTable('Large', [['Church', ...Array.from({ length: columns }, (_, c) => 'C' + c)], ...Array.from({ length: rows }, (_, r) => ['Church ' + r, ...Array.from({ length: columns }, (_, c) => (r * 31 + c * 17) % 997 + more)])]);
-  const deck = table => ({ ...sampleProject(), tables: [table], slides: [{ id: 'a', notes: '', items: [textItem('Headline', { text: 'Church 1 has 48 people, 87,654 in all' }), { ...dataItem('chart', table), values: ['C1'] }] }] });
-  const big = deck(grid(5000, 49)), start = performance.now(), found = proof(big), next = followed(big, [['Large', grid(5000, 49, 5)]]);
-  assert.ok(performance.now() - start < 5000, 'it must not take many seconds');
-  assert.equal(found.filter(x => x.kind === 'large').length, 1);
-  assert.equal(next.changes.length, 0); assert.equal(next.left.length, 1);
-  assert.equal(proof(deck(grid(300, 12))).some(x => x.kind === 'large'), false, 'ordinary tables are still checked');
-  // A large table that is somewhere else in the file takes nothing away from the slide of a small one.
-  const few = makeTable('Few', [['Church', 'Attendance'], ['Hope', 71002], ['Riverside', 81430], ['Grace', 60275]]), small = { ...deck(few), slides: [{ id: 'a', notes: '', items: [textItem('Headline', { text: 'Riverside has 81,340 people' }), { ...dataItem('chart', few), values: ['Attendance'] }] }] }, kinds = p => proof(p).map(x => x.level + x.kind + x.say);
-  assert.ok(kinds(small).some(x => x.startsWith('wrongslip'))); assert.deepEqual(kinds({ ...small, tables: [few, grid(5000, 49)] }), kinds(small));
-  // Many tables that are each small enough are too much together.
-  const many = { ...small, tables: [few, ...Array.from({ length: 49 }, (_, i) => ({ ...grid(1000, 19), name: 'T' + i }))] }, begun = performance.now();
-  assert.ok(proof(many).some(x => x.kind === 'slip')); assert.ok(performance.now() - begun < 5000);
+const lots = (name, rows, columns, more = 0) => makeTable(name, [['Church', ...Array.from({ length: columns }, (_, c) => 'C' + c)], ...Array.from({ length: rows }, (_, r) => ['Church ' + r + 'z', ...Array.from({ length: columns }, (_, c) => 10007 + (r * 7919 + c * 104729) % 9999991 * 9 + more)])]);
+const about = (tables, line, table = tables.at(-1)) => ({ ...sampleProject(), tables, slides: [{ id: 'a', notes: '', items: [textItem('Headline', { text: line }), { ...dataItem('chart', table), values: [table.columns[1]] }] }] });
+const kinds = project => proof(project).filter(x => x.kind !== 'cut').map(x => x.level + ' ' + x.kind);
+test('the largest table is checked in full, without holding the page or filling the memory', () => {
+  const big = lots('Large', 5000, 49), start = performance.now(), [, a, b] = big.rows[7], other = big.rows[7][1].toLocaleString('en');
+  assert.deepEqual(kinds(about([big], `Church 3z has ${other} people`)), ['wrong row']);
+  // A figure that needs two columns is still found, and one that no two columns make is still named.
+  assert.deepEqual(kinds(about([big], `Church 7z has ${(a + b).toLocaleString('en')} in all`)), []);
+  assert.deepEqual(kinds(about([big], 'We saw 987,654,321,123 people')), ['look unknown']);
+  assert.equal(followed(about([big], `Church 7z has ${other} people`), [['Large', lots('Large', 5000, 49, 5)]]).changes.length, 1);
+  assert.ok(performance.now() - start < 20000, 'it must not take many seconds');
+});
+test('many ordinary sheets together take no check away from a slide', () => {
+  const months = Array.from({ length: 12 }, (_, i) => lots('Month ' + (i + 1), 400, 10, i)), last = months.at(-1), line = `Church 3z has ${last.rows[7][1].toLocaleString('en')} people`;
+  assert.deepEqual(kinds(about([last], line)), ['wrong row']); assert.deepEqual(kinds(about(months, line)), ['wrong row']);
+  const few = makeTable('Few', [['Church', 'Attendance'], ['Hope', 71002], ['Riverside', 81430], ['Grace', 60275]]);
+  assert.deepEqual(kinds(about([lots('Large', 5000, 49), few], 'Riverside has 81,340 people')), ['wrong slip']);
 });

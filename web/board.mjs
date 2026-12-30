@@ -1,12 +1,13 @@
 // The Union board: reads a folder of reports, shows the history of a union, and plays it on a big screen.
 // The folder is only read. Nothing is copied into the browser except which folder it was.
-import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, inWords, togetherInWords, movesOf, changesBetween, periods, periodName, span,
+import { MAX_FILE, MEASURES, STEPS, TEMPLATE, buildHistory, valueOf, shown, members, breakdown, bandsOf, reporting, comparison, usualOf, fairTimes, fairTable, sizeable, inWords, togetherInWords, movesOf, changesBetween, periods, periodName, span,
   stepsIn, topOrgs, parentOf, hasMembers, measuresOf, correctionsOf, say, historyTable, membersTable, sampleFiles, latestChange, gapsIn, changeTable, recordsOf, recordsTable, tileMeasures, totalsTable, DAY_TEMPLATE, STANDARD, RULES, PROGRAMS, templateBook, earlier as sooner, latestFor, reaches, shortName, startsYear, stepOf } from './history.mjs';
 import { clip, parseDelimited, toCsv } from './table.mjs';
 import { makeWorkbook, readWorkbook } from './office.mjs';
 import { readKey, writeKey } from './store.mjs';
 import { calm, svg, makeWorld, shownValue } from './world.mjs';
-import { keepPlace, takeTables } from './builder.mjs';
+import { keepPlace, lookNow, takeDeck, takeTables } from './builder.mjs';
+import { decisionsDeck } from './layouts.mjs';
 import { keyAction, stepIndex } from './story.mjs';
 import { LOCKED_REPORT, SAMPLE_PASSWORD, lockReport, lockedName, openReport } from './lock.mjs';
 import { confirmed } from './account.mjs';
@@ -14,6 +15,7 @@ import { STANDING, checkReport, nameOf, sameOffice, session, standing } from './
 import { mailboxTool, openedMailboxes, tryMailbox } from './mailbox.mjs';
 import { ask, handOver, lockChoice, passwordBox, showBox } from './ask.mjs';
 import { grown } from './days.mjs';
+import { decideCard, restartSample } from './decide.mjs';
 import { depthParts, depthSvg, flat, turnable } from './depth.mjs';
 
 const EVERY = 5000, SCENE = 14000, MOST = () => innerHeight > innerWidth ? 6 : 8;
@@ -200,7 +202,7 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
     if (i >= 0 && i <= upto) node.append(svg('g', {}, svg('title', {}, period + ': ' + text), svg('line', { class: 'move', x1: x(i) - slot / 2, x2: x(i) - slot / 2, y1: top - 14, y2: height - bottom }), ...(x(i) - labeled > 90 ? [svg('text', { class: 'move-label', x: x(i) - slot / 2 + 5, y: top - 6 }, 'Reorganized')] : [])));
     if (i >= 0 && i <= upto && x(i) - labeled > 90) labeled = x(i);
   }
-  const drawn = points.filter(point => point.i <= upto);
+  const drawn = points.filter(point => point.i <= upto), band = usualOf(history, at.org, at.measure, at.period), here = points.find(point => point.p === at.period);
   if (level) {
     let path = '', open = false;
     for (const point of drawn) { if (point.value === null) { open = false; continue; } path += (open ? 'L' : 'M') + x(point.i) + ' ' + y(point.value); open = true; }
@@ -213,6 +215,11 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
     node.append(level ? svg('circle', { class: kind, cx: x(point.i), cy: y(point.value), r: point.p === at.period ? 6 : Math.min(4, slot / 3) })
       : svg('rect', { class: kind, x: x(point.i) - wide / 2, y: Math.min(y(point.value), base), width: wide, height: Math.max(1, Math.abs(base - y(point.value))), rx: Math.min(3, wide / 4) }));
   }
+  // What is usual for the chosen time, from where its past begins.
+  if (band && here && here.i <= upto) {
+    const high = y(Math.min(roof, band.high)), low = y(Math.max(floor, band.low)), start = x(Math.max(0, here.i - band.past)) - slot / 2, end = x(here.i) + slot / 2, line = v => svg('line', { x1: start, x2: end, y1: v, y2: v });
+    node.append(svg('g', { class: 'usual' }, svg('title', {}, band.words), svg('rect', { x: start, y: high, width: end - start, height: Math.max(1, low - high) }), line(high), line(low), svg('text', { x: start + 4, y: high - 6 }, band.season ? 'usual at this time of year' : 'usual')));
+  }
   const now = drawn.find(point => point.p === at.period && point.value !== null);
   // Under the point when the line comes from above, so the number does not cover it.
   const under = now && level && drawn.at(-1) === now && drawn.at(-2)?.value > now.value && y(now.value) + 24 < height - bottom;
@@ -224,7 +231,7 @@ function trend(width, height, { upto = Infinity, onPick, tip } = {}) {
     const hit = svg('rect', { class: 'hit', x: x(point.i) - slot / 2, y: top, width: slot, height: height - top - bottom });
     if (onPick) hit.onclick = () => onPick(point.p);
     if (tip) {
-      hit.onpointermove = event => tip(event, [periodName(point.p), point.hidden ? 'Hidden' : point.value === null ? 'No report' : say(point.value), point.full ? comparison(history, at.org, at.measure, point.p) : point.value === null ? '' : 'Not complete']);
+      hit.onpointermove = event => tip(event, [periodName(point.p), point.hidden ? 'Hidden' : point.value === null ? 'No report' : say(point.value), point.full ? comparison(history, at.org, at.measure, point.p) : point.value === null ? '' : 'Not complete', point.full && usualOf(history, at.org, at.measure, point.p)?.short]);
       hit.onpointerleave = () => tip();
     }
     node.append(hit);
@@ -257,7 +264,7 @@ function facts() {
   if (total?.draft) notes.push('Includes draft figures');
   if (adds !== null) notes.push('Its own report. The organizations in it add up to ' + say(adds));
   if (before && total && total.basis !== 'reported') notes.push('Before ' + history.orgs.get(at.org).name + ' began. The organizations in it now are added together');
-  return { value: total?.value ?? null, words: !total ? 'No report' : total.hidden ? 'Hidden' : say(total.value), compare: total ? comparison(history, at.org, at.measure, at.period) : '', notes };
+  return { value: total?.value ?? null, words: !total ? 'No report' : total.hidden ? 'Hidden' : say(total.value), compare: total ? comparison(history, at.org, at.measure, at.period) : '', usual: total ? usualOf(history, at.org, at.measure, at.period)?.words ?? '' : '', notes };
 }
 
 // Whether an organization is the given one or somewhere under it. It may be gone when its file was removed.
@@ -269,7 +276,7 @@ function picture(period = at.period) {
   const was = at.period;
   at.period = period;
   const view = breakdown(history, at.org, at.measure, period), states = new Map(reporting(history, at.org, period, at.measure).map(x => [x.id, x.state])), now = Date.now() < freshUntil;
-  const rows = view.rows.map(row => ({ ...row, state: states.get(row.id), opens: measuresOf(history, row.id).length > 0, fresh: now && [...fresh].some(key => { const [org, measure, when] = key.split('|'); return measure === at.measure && covers(period, when) && within(org, row.id); }), compare: row.value === null ? '' : comparison(history, row.id, at.measure, period) }));
+  const rows = view.rows.map(row => ({ ...row, state: states.get(row.id), opens: measuresOf(history, row.id).length > 0, fresh: now && [...fresh].some(key => { const [org, measure, when] = key.split('|'); return measure === at.measure && covers(period, when) && within(org, row.id); }), compare: row.value === null ? '' : comparison(history, row.id, at.measure, period), usual: row.value === null ? '' : usualOf(history, row.id, at.measure, period)?.short }));
   const known = facts(), list = periods(history, at.step), upto = list.slice(0, Math.max(list.indexOf(at.last), list.indexOf(period)) + 1), kind = joining(at.measure) ? 'gathering' : 'ribbons', series = bandsOf(history, at.org, at.measure, upto, MOST()), moves = movesOf(history, at.org);
   if (kind === 'gathering' && series.bands.at(-1)?.color < 0) known.notes.push('The ' + (series.bands.length - 1) + ' largest are drawn, ' + series.bands.at(-1).name + ' are not');
   const result = { ...known, kind, series, rows, list: upto, index: upto.indexOf(period), key: [at.org, at.measure, at.step].join('|'), flow: history.measures[at.measure].kind === 'flow',
@@ -366,7 +373,7 @@ export function board(ui) {
     for (const file of input.files) { let name = file.name; for (let n = 2; files.has(name); n++) name = file.name + ' (' + n + ')'; await take(name, file); }
     rebuild(); redraw(); ready();
   });
-  const sample = last => { if (!last) begin({ kind: 'sample', name: 'Sample data', state: 'files' }); sampleFiles(last).forEach(file => files.set(file.name, file)); if (last) source.done = true; rebuild(); redraw(); if (!last) ready(); };
+  const sample = last => { if (!last) restartSample(); if (!last) begin({ kind: 'sample', name: 'Sample data', state: 'files' }); sampleFiles(last).forEach(file => files.set(file.name, file)); if (last) source.done = true; rebuild(); redraw(); if (!last) ready(); };
   // The last sample report, sent the way a careful mission would send it.
   const lockedSample = async () => {
     const [{ name, tables: [table] }] = sampleFiles(true).slice(3), csv = new TextEncoder().encode(toCsv({ ...table, rows: table.rows.slice(-1) }));
@@ -429,7 +436,7 @@ export function board(ui) {
   const h = history, measures = measuresOf(h, at.org), list = periods(h, at.step), org = h.orgs.get(at.org), up = parentOf(h, at.org), roots = tops();
   const go = id => { at.org = id; settle(); remember(); redraw(); };
   const setPeriod = p => { at.period = p; paint(); };
-  const chart = element('div', 'board-chart'), under = element('div'), fields = element('div', 'found'), sums = element('div', 'board-sums'), hover = element('div', 'board-tip');
+  const chart = element('div', 'board-chart'), under = element('div'), fields = element('div', 'found'), sums = element('div', 'board-sums'), sizes = element('section', 'card size-card'), hover = element('div', 'board-tip');
   const narrow = innerWidth < 640, ring = hasMembers(h, at.org);
   hover.hidden = true; hover.setAttribute('aria-hidden', 'true');
   const tip = tipOn(element, hover);
@@ -451,7 +458,7 @@ export function board(ui) {
     }, 700);
     if (at.period === list.at(-1)) { at.period = list[0]; paint(); }
   });
-  let every = false;
+  let every = false, everySize = false, sizeYears = null;
   const tiles = tilesOf(ui, redraw), ground = element('div'), kinds = [['Movement', false], ['3D and 2D', true]].map(([words, deep]) => { const b = button(words, () => { depth = deep; paint(); }); b.setAttribute('aria-pressed', 'false'); return b; }), choice = element('div', 'picture-choice', ...kinds);
   // While the history plays, the picture that moves goes first and each other part gets a frame of its own.
   let nextPart = 0;
@@ -469,7 +476,7 @@ export function board(ui) {
     tip();
     const land = playing ? null : landscape(element, { tip }), deep = depth && !!land;
     if (!playing || !depth) { ground.replaceChildren(...(deep ? [land.page] : [])); world.node.hidden = deep; const note = world.node.parentNode?.querySelector(':scope > .board-note'); if (note) note.hidden = deep; choice.hidden = !land; kinds.forEach((b, i) => b.setAttribute('aria-pressed', String(deep === !!i))); }
-    inTurn([...tiles.map(tile => () => tile.draw()), paintTrend, paintFields, ...(playing ? [] : [showChange])]);
+    inTurn([...tiles.map(tile => () => tile.draw()), paintTrend, paintFields, ...(playing ? [] : [paintSizes, showChange, decided.follow])]);
     if (!playing) workAhead();
   }
   // Adds up the other periods while nothing else happens, so that Play history has them ready.
@@ -494,6 +501,24 @@ export function board(ui) {
     fields.replaceChildren(rows.length ? table(['Organization', periodName(at.period), periodName(then), 'Report'], some.map(row => [
       named(row), shownValue(row), old.has(row.id) ? shownValue(old.get(row.id)).replace('Not in yet', 'No report') : 'No report',
       { reported: 'In', draft: 'In, draft', partly: 'Partly in', waiting: 'Not in yet' }[states.get(row.id)]])) : text('No organization belonged here in ' + periodName(at.period) + '.'), ...(some.length < rows.length ? [button('Show all ' + rows.length, () => { every = true; paint(); })] : []));
+  }
+  // The places in order of size, each with the range that its number of members leads us to expect. In baptisms, when the chosen figure cannot be compared this way.
+  function paintSizes() {
+    const { times, best } = fairTimes(h, at.org, sizeable(at.measure) ? at.measure : 'baptism', at.period), fair = times.find(x => x.years === sizeYears) ?? best;
+    sizes.hidden = !fair;
+    if (!fair) return sizes.replaceChildren();
+    const { rows, left, measure, few } = fair, label = h.measures[measure].label, out = rows.filter(x => x.verdict !== 'fits'), some = everySize ? rows : [...out, ...rows.filter(x => x.verdict === 'fits')].slice(0, Math.max(8, out.length)).sort((a, b) => b.size - a.size), names = verdict => out.filter(x => x.verdict === verdict).map(x => x.name).join(', ');
+    const pick = times.length > 1 ? [element('div', 'segmented', ...times.map(x => { const b = button(x.when, () => { sizeYears = x.years; paintSizes(); sizes.querySelector('.segmented [aria-pressed=true]').focus(); }); b.setAttribute('aria-pressed', String(x === fair)); return b; }))] : [];
+    if (!rows.length) return sizes.replaceChildren(element('h2', '', label + ' for the number of members'), ...pick, text('In ' + fair.when + ', these places are too small or too different for a fair comparison by size. Look at each one beside its own past.'));
+    // Every line has its own middle: what is expected there. So a wide range means a small place, not a large figure.
+    const most = Math.min(3, Math.max(1.5, ...some.map(x => Math.max(x.high, x.value) / x.expected))), at100 = (n, x) => Math.min(100, n / x.expected / most * 100);
+    const line = x => { const track = element('div', 'size-track'), range = element('i'), dot = element('b'), row = element('div', x.verdict, element('span', '', x.name), track, element('span', 'size-words', element('strong', '', say(x.value)), ', expected ' + (x.low === x.high ? say(x.low) : x.low ? say(x.low) + ' to ' + say(x.high) : 'up to ' + say(x.high))));
+      range.style.left = at100(x.low, x) + '%'; range.style.right = 100 - at100(x.high, x) + '%'; dot.style.left = at100(x.value, x) + '%'; track.style.setProperty('--middle', 100 / most + '%'); track.append(range, dot); return row; };
+    sizes.replaceChildren(element('h2', '', label + ' for the number of members'), ...pick,
+      text(!out.length ? 'In ' + fair.when + ', every figure fits the size of the place. ' + (few ? 'The figures are small, so a real difference can still hide here.' : 'A ranking would say more than the figures do.') : [names('more') && 'More than the size leads us to expect: ' + names('more') + '.', names('fewer') && 'Fewer than the size leads us to expect: ' + names('fewer') + '.', 'Ask what is different there.'].filter(Boolean).join(' ')),
+      element('div', 'size-rows', ...some.map(line)), ...(some.length < rows.length ? [button('Show all ' + rows.length, () => { everySize = true; paintSizes(); })] : []),
+      text('The pale bar is what fits the number of members. It is wider where there are few, because there one family can change the figure. The dot is the report.' + (left.length ? ' Not compared, because a figure is hidden or not in yet: ' + left.slice(0, 6).join(', ') + (left.length > 6 ? ' and ' + (left.length - 6) + ' more' : '') + '.' : ''), 'hint'),
+      toolbar(button('Use the comparison in Builder', () => { takeTables([fairTable(h, at.org, fair)]); ui.navigate('builder'); })));
   }
   function showChange() {
     const view = crossing();
@@ -554,6 +579,7 @@ export function board(ui) {
     ...(source.kind === 'sample' && !source.done ? [toolbar(button('Add the last sample report', () => sample(true)), button('Try a locked report', lockedSample))] : []),
     ...movesOf(h, at.org).map(move => text(periodName(move.period) + ': ' + move.text)));
   happening.classList.add('board-happening');
+  const decided = decideCard(ui, { h, at, sample: source.kind === 'sample', makeDeck: (found, table) => takeDeck(decisionsDeck(h, at.org, found, table, lookNow(), source.kind === 'sample')) });
   const page = [
     element('div', 'page-title led', element('div', '', element('p', 'board-eyebrow', 'Union board'), element('h1', '', org.name), line),
       toolbar(button('Use in Builder', () => { takeTables([historyTable(h, at.org, at.measure, at.step), ...(ring ? [membersTable(h, at.org, at.shown, at.period)] : []), ...(crossing() ? [changeTable(h, at.org, crossing().change)] : [])]); ui.navigate('builder'); }), more, button('Show on screen', () => showScreen(ui), true))),
@@ -572,6 +598,7 @@ export function board(ui) {
         ...(waiting.length ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + '. Still waiting for ' + waiting.slice(0, 12).map(x => x.name).join('; ') + (waiting.length > 12 ? '; and ' + (waiting.length - 12) + ' more' : '') + '.'), button('Copy a reminder', async () => { await navigator.clipboard.writeText('Peace to you. We are still waiting for this figure: ' + h.measures[at.measure].label + ', ' + periodName(at.last) + '\n\n' + waiting.map(x => '- ' + x.name).join('\n') + '\nThank you for your faithful service.'); status('Reminder copied. Paste it in your group chat.'); }), text('If one has closed or merged, add a row for it with the status Closed.', 'hint')] : ring ? [text(h.measures[at.measure].label + ', ' + periodName(at.last) + ': every report is in.')] : []),
         text('Counts of 1 to 4 are hidden, with others so they cannot be worked out from the totals, the years or the membership.', 'hint'))] : [past])),
     element('div', 'board-grid' + (ring ? '' : ' alone'), ...(ring ? [past] : []), element('div', 'board-stack', happening, sums)),
+    sizes, decided.node,
     ...(crossed ? [changed] : []),
     ...(records ? [recordsCard()] : []),
     card(mailboxTool(ui, reopen), element('details', 'tool', element('summary', '', 'What the big screen goes through'),
@@ -632,7 +659,7 @@ function explorer(ui, { redraw, go, tip }) {
   const find = Object.assign(element('input', 'action'), { type: 'search', placeholder: 'Find a church' });
   find.setAttribute('aria-label', 'Find an organization in this list');
   find.oninput = () => rows.forEach((row, n) => { inside.children[n].hidden = !row.name.toLowerCase().includes(find.value.trim().toLowerCase()); });
-  const notes = [drawing.partly && 'Dashed: not every report is in.', drawing.hidden && '* Hidden, so that no count of 1 to 4 people can be worked out.', drawing.floor && 'The scale starts at ' + say(drawing.floor) + '.'].filter(Boolean).join(' ');
+  const notes = [drawing.partly && 'Dashed: not every report is in.', drawing.hidden && '* Hidden, so that no count of 1 to 4 people can be worked out.', drawing.floor && 'The scale starts at ' + say(drawing.floor) + '.', usualOf(h, at.org, at.measure, at.period)?.words].filter(Boolean).join(' ');
   return element('div', 'explore' + (rows.length ? '' : ' alone'), element('div', 'explore-head', way, element('div', 'explore-time', stepsRow(ui, redraw), when)), element('div', 'board-tiles', ...tiles.map(tile => tile.node)),
     element('section', 'explore-past', element('h3', '', h.measures[at.measure].label), drawing.node, text(notes || 'Touch a point to see that time.', 'board-note')),
     ...(rows.length ? [element('section', 'explore-in', element('h3', '', 'In ' + h.orgs.get(at.org).name), ...(rows.length > 12 ? [find] : []), inside)] : []));
@@ -640,7 +667,7 @@ function explorer(ui, { redraw, go, tip }) {
 
 // Every organization over the last periods, as columns that people can turn. A figure that is hidden stays hidden here,
 // and one that has not come in is an empty place, never a low column.
-const HUES = { low: '#2b4191', high: '#8df0ff', line: '#ffffff33', shade: '#050a1e' };
+const HUES = { low: '#28406a', high: '#a9cdf5', line: '#ffffff2b', shade: '#0a0b0d' };
 function landRows() {
   const all = periods(history, at.step), list = all.slice(0, all.indexOf(at.period) + 1).slice(innerWidth < 640 ? -6 : -12);
   if (list.length < 3) return null;
@@ -656,7 +683,7 @@ function landscape(element, { tip, onTurn } = {}) {
   const said = label + '. ' + rows.map((name, r) => name + ': ' + cells[r].map((v, i) => words[i] + ' ' + (v === null ? 'no report' : v === 'hidden' ? 'hidden' : say(v))).join(', ')).join('; ');
   let wide = 900, high = 420;
   const draw = (angle, into) => { const w = wide / 72, h = Math.max(260, high - 44) / 72, tall = high > wide * 1.15, big = Math.min(60, Math.max(11.5, wide / (tall ? 58 : 78)));
-    const picture = depthSvg(depthParts({ rows, columns: words, cells, ...angle, w, h, colors: HUES, show: say, cut: clip, size: big, ...(tall && { floor: 1 }) }), w, h, '#eef2ff', '"Instrument Sans",sans-serif', into); if (!into) { picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', said); } return picture; };
+    const picture = depthSvg(depthParts({ rows, columns: words, cells, ...angle, w, h, colors: HUES, show: say, cut: clip, size: big, ...(tall && { floor: 1 }) }), w, h, '#f3f1ec', '"Instrument Sans",sans-serif', into); if (!into) { picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', said); } return picture; };
   const view = turnable({ rows: () => rows.length, calm, draw, onTurn, shape: innerWidth < 640 || innerHeight > innerWidth * 1.15 ? { turn: -26, tilt: 48 } : undefined, tip: tip && ((event, cell) => { if (!cell) return tip(); const v = cells[cell[0]][cell[1]]; tip(event, [rows[cell[0]] + ', ' + words[cell[1]], v === null ? 'No report' : v === 'hidden' ? 'Hidden' : say(v)]); }) });
   new ResizeObserver(() => { if (!view.node.clientWidth) return; wide = Math.max(300, view.node.clientWidth); high = view.node.clientHeight; view.redraw(); }).observe(view.node);
   return { ...view, page: element('div', 'board-depth', element('div', '', element('h2', 'board-owner', history.orgs.get(at.org).name), element('p', 'board-label', label + ', ' + words[0] + ' to ' + words.at(-1))), view.node, element('p', 'board-note', 'Turn it by dragging. An empty place means no report' + (cells.flat().includes('hidden') ? ', and hidden figures are marked' : '') + '.')) };

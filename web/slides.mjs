@@ -1,10 +1,10 @@
 import { METRICS } from './model.mjs';
 
 export const themes = {
-  Aurora: ['#09162f','#103e60','#76ffe0','#619dff','#eefaff'],
-  Ember: ['#26122b','#702846','#ffe29b','#ff8078','#fff9ee'],
-  Iris: ['#160f3c','#473395','#f4bbff','#939dff','#ffffff'],
-  Paper: ['#ffffff','#e1ecff','#006456','#3150ba','#142344']
+  Aurora: ['#14252f','#23495a','#9bd6cb','#79addf','#f3f5f3'],
+  Ember: ['#33201c','#6b3727','#f0c98a','#ea9270','#fbf4ea'],
+  Iris: ['#22263b','#3d4870','#d3d6f2','#96aee6','#f6f6fb'],
+  Paper: ['#fbfaf7','#f1e8da','#1f6b57','#2a5db0','#1c1b1a']
 };
 
 export function monthlyStory(slide,period) {

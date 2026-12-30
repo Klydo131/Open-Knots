@@ -28,10 +28,18 @@ export const TASKS = [
   { name: 'Add a chart to a slide', view: 'builder', press: ['=slides', 'Chart'], words: 'graph bars line pie dots data' },
   { name: 'Add words to a slide', view: 'builder', press: ['=slides', 'Text'], words: 'text title headline type' },
   { name: 'Add a picture to a slide', view: 'builder', press: ['=slides', 'Picture'], words: 'photo image larawan' },
+  { name: 'Present live figures', view: 'builder', press: ['=export', 'Present live'], words: 'live real time follow file excel update during show meeting stage' },
   { name: 'Change colors and design', view: 'builder', press: ['=slides', 'Design'], words: 'theme look background kulay' },
   { name: 'Type or paste figures', view: 'builder', press: ['=data'], words: 'table spreadsheet excel sheets cells numbers data' },
   { name: 'Make a PowerPoint, Excel or PDF file', view: 'builder', press: ['=export'], words: 'download export share send print save power bi google slides i-download' },
+  { name: 'Bring in the figures of the next period', view: 'builder', press: ['=data'], words: 'replace update new quarter month next report refresh last time what changed bago' },
+  { name: 'See whether a change is unusual', view: 'board', press: [], words: 'usual range chance normal real change rose fell trend compare control chart karaniwan' },
+  { name: 'Compare churches of different sizes fairly', view: 'board', press: [], words: 'size small large rank ranking best highest lowest members rate expected funnel laki' },
+  { name: 'See what became of a decision', view: 'board', press: [], words: 'meeting minutes committee plan follow up action result outcome decided pasya' },
+  { name: 'Check slides for mistakes', view: 'builder', press: ['=export'], words: 'proof review wrong numbers error verify spelling contrast check mali' },
   { name: 'Save a locked copy', view: 'builder', press: ['File', 'Save locked project'], words: 'password protect backup encrypt' },
+  { name: 'Hand over to the next officer', view: 'church', press: [], words: 'handover new clerk treasurer turnover change records' },
+  { name: 'See who to ask about next', view: 'church', press: ['Each quarter'], words: 'new members first year reminder calendar friend baptized plan' },
   { name: 'Count tithe and offerings', view: 'church', press: ['Each month: remittance'], words: 'treasurer money receipt deposit remittance ikapu handog' },
 ];
 

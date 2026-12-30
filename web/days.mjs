@@ -1,6 +1,5 @@
 // The look of the app: seven threads for the days of the week, and the seventh is gold. Each kind of tool lays them in its own way.
 // Words are from Genesis in the King James Version. Drawings are original, and nothing here is the emblem of any church.
-import { HUES } from './threads.mjs';
 const NS = 'http://www.w3.org/2000/svg';
 export const DAYS = {
   1: { name: 'Light', words: 'Let there be light.', from: 'Genesis 1:3' },
@@ -19,7 +18,7 @@ export const isSabbath = date => date.getDay() === 5 && date.getHours() >= 18 ||
 
 const n = (tag, attributes = {}, ...kids) => { const x = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attributes)) x.setAttribute(k, v); x.append(...kids); return x; };
 const many = (count, make) => Array.from({ length: count }, (_, i) => make(i));
-const thread = (d, i) => { const x = n('path', { d, pathLength: 1, class: 'line', stroke: HUES[i], 'stroke-width': i === 6 ? 2 : 1.4 }); x.style.setProperty('--turn', i); return x; };
+const thread = (d, i) => { const x = n('path', { d, pathLength: 1, class: 'line', 'stroke-width': i === 6 ? 2 : 1.4 }); x.style.stroke = `var(--t${i + 1})`; return x; };
 const point = (x, y, r = 3.5) => n('path', { d: `M${x} ${y}h.01`, 'stroke-width': r * 2, class: 'point' });
 // A part that is lit only when the work behind it is done.
 const earned = node => { node.classList.add('earned'); return node; };
@@ -31,7 +30,7 @@ const DRAW = {
   2: () => many(7, i => thread(curve(x => 34 + i * 23 + (6 + i * 2) * Math.sin(x / (38 + i * 5) + i * .9)), i)),
   3: () => [...many(7, i => thread(curve(x => 190 - i * 7 - (104 * hill(x, 130 + i * 5, 62) + 122 * hill(x, 290 - i * 6, 74) + 66 * hill(x, 410, 44)) * (.42 + i * .085) + 2.5 * Math.sin(x / 8 + i * 2)), i)),
     ...[[60, 178], [118, 164], [176, 174], [224, 158], [276, 170], [330, 162], [372, 178], [424, 168]].map(([x, y]) => earned(point(x, y, 4)))],
-  4: () => many(7, i => { const r = 46 + i * 21, a = i * 25.7, dot = point(r, 0, 4), x = thread(`M${-r} 0a${r} ${r * .42} 0 1 1 ${2 * r} 0a${r} ${r * .42} 0 1 1 ${-2 * r} 0`, i); dot.style.stroke = HUES[i]; return n('g', { transform: `translate(240 100) scale(1.15 .56) rotate(${a})` }, x, dot); }),
+  4: () => many(7, i => { const r = 46 + i * 21, a = i * 25.7, dot = point(r, 0, 4), x = thread(`M${-r} 0a${r} ${r * .42} 0 1 1 ${2 * r} 0a${r} ${r * .42} 0 1 1 ${-2 * r} 0`, i); dot.style.stroke = `var(--t${i + 1})`; return n('g', { transform: `translate(240 100) scale(1.15 .56) rotate(${a})` }, x, dot); }),
   5: () => many(7, i => n('g', {}, thread('M' + many(25, k => stem(i, k / 24).map(v => v.toFixed(1)).join(' ')).join('L'), i), earned(point(...stem(i, 1), 5)))),
   6: () => [...many(7, i => thread(curve(x => braid(x, i)), i)), ...many(12, k => { const x = 24 + k * 37.5; return earned(point(x, braid(x, k * 3 % 7), 4)); })],
 };

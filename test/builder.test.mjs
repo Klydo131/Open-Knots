@@ -273,7 +273,8 @@ test('drawings, counted dots and a highlighted bar reach PowerPoint and Excel', 
   const project = sampleProject();
   for (const kind of ['tiles', 'gathering', 'cord']) project.slides.push({ notes: '', items: LAYOUTS.Quote(null, kind) });
   const zip = await JSZip.loadAsync(await makePowerPoint(project, 'nodebuffer')), one = await zip.file('ppt/slides/slide1.xml').async('string');
-  assert.match(one, /<p:grpSp>.*name="Open Knots plain accent bg"/s);
+  assert.match(one, /<p:grpSp>.*name="Open Knots gathering accent bg"/s);
+  assert.match(await zip.file('ppt/slides/slide2.xml').async('string'), /name="Open Knots plain accent bg"/);
   assert.match(await zip.file('ppt/slides/slide' + project.slides.length + '.xml').async('string'), /name="Open Knots cord accent second".*<a:cubicBezTo>/s);
   assert.doesNotMatch(one, /drawn-\d/);
   const chart = await zip.file(/^ppt\/charts\/chart\d+\.xml$/)[0].async('string');

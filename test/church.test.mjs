@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { churchTable, findings, fullName, givingTable, moved, newBook, openBook, remittance, sampleBook } from '../web/flock.mjs';
+import { churchTable, findings, fullName, givingTable, moved, newBook, openBook, plansToSend, remittance, sampleBook } from '../web/flock.mjs';
 import { churchDeck, territoryDeck } from '../web/layouts.mjs';
 import { markSample, merge, openTowns, reachedIn, readTowns, sampleTowns, stateOf, summary, townTable, within } from '../web/reach.mjs';
+import { churchSaid, plansOf } from '../web/decide.mjs';
 import { PLACES } from '../web/places.mjs';
-import { buildHistory, recordsOf, reporting, totalsTable, valueOf } from '../web/history.mjs';
+import { buildHistory, recordsOf, reporting, shift, totalsTable, valueOf } from '../web/history.mjs';
 import { makeTable, parseDelimited, toCsv } from '../web/table.mjs';
 
 const P = '2026 Q3', words = deck => JSON.stringify([deck.tables, deck.slides]), file = (name, table) => ({ name, when: 1, tables: [table] });
@@ -16,7 +17,7 @@ test('a church sees what its figures prove, and an empty box is never a zero', (
   assert.deepEqual(findings(newBook(), P), []);
   assert.deepEqual(churchTable({ ...book, church: 'Hope' }).columns, ['Period', 'Organization', 'Level', 'Parent', 'Membership', 'Names in ACMS', 'Church attendance']);
 });
-test('care groups, visits and plans stay at the church, and the whole church never sees giving or records', () => {
+test('care groups and visits stay at the church, plans too unless they are ticked, and the whole church never sees giving or records', () => {
   const book = sampleBook(P), sent = toCsv(churchTable(book)), open = words(churchDeck(book, P, 'plain', true)), board = words(churchDeck(book, P, 'plain', false));
   assert.doesNotMatch(sent, /often|find|win back|Elders|pairs/i);
   assert.doesNotMatch(open, /ACMS|tithe|offering|Still to find|not with us|Elders/i);
@@ -132,4 +133,17 @@ test('totals leave out the years before an organization began, and one month of 
   const m = buildHistory([file('m.csv', makeTable('M', [['Period', 'Organization', 'Parent', 'Tithes'], ['2026-10', 'Hope', 'North', 5]]))]);
   assert.deepEqual([reporting(m, 'north', '2026 Q4', 'tithes')[0].state, reporting(m, 'north', '2026-10', 'tithes')[0].state], ['partly', 'reported']);
   assert.equal(recordsOf(buildHistory([file('y.csv', makeTable('Y', [['Period', 'Organization', 'Membership', 'ACMS membership'], ...[900, 500, 400, 400].map((gap, i) => [String(2022 + i), 'N', 1000, 1000 - gap])]))]), 'n', ['2022', '2023', '2024', '2025']).left, null);
+});
+test('a plan is sent only when it is ticked, with the plan before it, and the board gives back the same words', () => {
+  const book = { ...sampleBook(P), church: 'Hope', town: 'San Jose, Batangas' }, plans = plansToSend(book, P), before = shift(P, -3);
+  assert.deepEqual(plans, [before, P]);
+  assert.doesNotMatch(toCsv(churchTable(book)), /Visit every home|Church plan|Partly/);
+  book.quarters[P].what = '=Visit "all", twice';
+  const sent = toCsv(churchTable(book, plans)); assert.doesNotMatch(sent, /often|win back|pairs/i);
+  const h = buildHistory([{ name: 'hope.csv', when: 1, tables: [makeTable('hope', parseDelimited(sent))] }]);
+  assert.equal(h.issues.length, 0, JSON.stringify(h.issues));
+  const { period, list: [plan] } = plansOf(h, h.plans.values().next().value.org, P);
+  assert.equal(period, P); assert.equal(plan.what, '=Visit "all", twice'); assert.equal(plan.who, 'Elders and deaconesses'); assert.equal(plan.done, 'Partly'); assert.equal(plan.before, 'Call everyone we have not seen for a month.');
+  assert.equal(churchSaid(h, { org: plan.org, what: plan.before }), 'Partly'); assert.equal(churchSaid(h, { org: plan.org, what: plan.what }), '', 'no answer yet');
+  assert.deepEqual(plansToSend({ ...book, quarters: { [P]: { members: 5 } } }, P), []);
 });

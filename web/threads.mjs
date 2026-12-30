@@ -1,7 +1,9 @@
 // The sign of Open Knots: seven threads for the days of the week, and the seventh is gold.
 // Loose threads stand for reports from many places. They tie into one open knot, and then rise as land. People can turn them.
 import { markSvg } from './comfort.mjs';
-export const HUES = ['#4f6bff', '#5b8dff', '#58aef5', '#4fc7e3', '#4fd6bd', '#7fdc9a', '#f0c35a'];
+// Morning on the sea: five blues, from deep water to the sky, then the first warm light and gold. The first list lies on light pages, the second on dark ones. styles.css holds the same colors as --t1 to --t7.
+export const HUES_DAY = ['#1f4785', '#2a5db0', '#4380cc', '#649fd8', '#8fbbd9', '#e0a077', '#d99a1e'];
+export const HUES = ['#4a78c4', '#5b8fe0', '#74aaea', '#93c2ee', '#b5d6ee', '#eda988', '#edb94a'];
 const FINE = 7, LONG = 120;
 export const STEPS = [['Gather', 'Reports arrive from many churches, each in its own way.'], ['Connect', 'Open Knots ties them into one record that stays with you.'], ['Present', 'The story rises where everyone can see it.']];
 
@@ -45,12 +47,12 @@ void main() {
   float main = step(abs(spot.y - 3.), .1), depth = clamp(.56 + a.z * .34, .16, 1.), edge = min(1., min((u + 1.02) * 2.8, (1.02 - u) * 2.8));
   wide = mix(1., 2.1, main) * (.7 + depth * .6) * .5; side = spot.w * (wide + 1. / sharp);
   a.xy += vec2(-along.y, along.x) * side;
-  ink = vec4(hue, depth * edge * mix(.55, 1., main));
+  ink = vec4(hue, depth * edge * mix(.3, 1., main));
   gl_Position = vec4(a.xy / room * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
 }`;
-const INK = `precision highp float; varying vec4 ink; varying float side, wide; uniform float sharp;
+const INK = `precision highp float; varying vec4 ink; varying float side, wide; uniform float sharp; uniform vec3 spark;
 void main() {
-  if (wide < 0.) { float a = ink.z * clamp((2.2 - length(ink.xy) * 3.2) * sharp + .5, 0., 1.); gl_FragColor = vec4(a); return; }
+  if (wide < 0.) { float a = ink.z * clamp((2.2 - length(ink.xy) * 3.2) * sharp + .5, 0., 1.); gl_FragColor = vec4(spark * a, a); return; }
   float a = ink.w * clamp((wide - abs(side)) * sharp + .5, 0., 1.); gl_FragColor = vec4(ink.rgb * a, a);
 }`;
 const color = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -71,12 +73,14 @@ function painter(canvas) {
   g.linkProgram(program);
   if (!g.getProgramParameter(program, g.LINK_STATUS)) return null;
   g.useProgram(program);
-  const data = strip(), at = Object.fromEntries(['mixes', 'hues', 'room', 'middle', 'size', 'turn', 'tilt', 'wave', 'sharp'].map(name => [name, g.getUniformLocation(program, name)])), spot = g.getAttribLocation(program, 'spot');
+  const data = strip(), at = Object.fromEntries(['mixes', 'hues', 'spark', 'room', 'middle', 'size', 'turn', 'tilt', 'wave', 'sharp'].map(name => [name, g.getUniformLocation(program, name)])), spot = g.getAttribLocation(program, 'spot');
   g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, data, g.STATIC_DRAW);
   g.enableVertexAttribArray(spot); g.vertexAttribPointer(spot, 4, g.FLOAT, false, 0, 0);
-  g.uniform3fv(at.hues, HUES.flatMap(color)); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE); g.clearColor(0, 0, 0, 0);
+  const day = HUES_DAY.flatMap(color), night = HUES.flatMap(color); g.enable(g.BLEND); g.clearColor(0, 0, 0, 0);
   return view => {
     g.viewport(0, 0, canvas.width, canvas.height); g.clear(g.COLOR_BUFFER_BIT);
+    // Light adds up on a dark page. On a light page the lines lie over each other like silk.
+    const dark = document.documentElement.dataset.theme === 'dark'; g.uniform3fv(at.hues, dark ? night : day); g.uniform3fv(at.spark, dark ? [1, 1, 1] : color('#1f4785')); g.blendFunc(g.ONE, dark ? g.ONE : g.ONE_MINUS_SRC_ALPHA);
     g.uniform3fv(at.mixes, view.mixes); g.uniform2f(at.room, view.width, view.height); g.uniform2f(at.middle, view.x, view.y);
     for (const name of ['size', 'turn', 'tilt', 'wave', 'sharp']) g.uniform1f(at[name], view[name]);
     g.drawArrays(g.TRIANGLE_STRIP, 0, data.length / 4 - (view.still ? 42 : 0));

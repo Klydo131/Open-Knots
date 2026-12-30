@@ -1,8 +1,9 @@
 // Ready compositions for a slide, other arrangements of a slide that is already filled, and sentences worked out from its figures.
 import { makeTable } from './table.mjs';
 import { WIDTH, HEIGHT, CHART_ROWS, PEOPLE_ROWS, TEXT_STYLES, adds, artItem, chartData, dataItem, newId, show, textItem } from './project.mjs';
-import { periodName, periodOf } from './history.mjs';
-import { GROUPS, grouped, inHundred, toVisit, trendTable } from './flock.mjs';
+import { MEASURES, inYear, periodName, periodOf, shift, sizeable, step } from './history.mjs';
+import { fairly, usual, usualInWords } from './usual.mjs';
+import { GROUPS, grouped, inHundred, toVisit, trendTable, DONE, firstYear } from './flock.mjs';
 
 // The width of a line in ems, close enough to Arial to know where it breaks.
 const wide = (text, bold) => [...text].reduce((sum, c) => sum + (/[iljtfrI.,:;'|!()[\] ]/.test(c) ? .31 : /[mwMW@%—]/.test(c) ? .87 : /[A-Z]/.test(c) ? .7 : .55), 0) * (bold ? 1.06 : 1);
@@ -31,11 +32,11 @@ function fit(texts, w, h, most, gap) {
 const side = (look, ground) => artItem(look, { x: 9, y: 0, w: WIDTH - 9, h: HEIGHT }, 'accent', ground);
 const foot = (look, ground) => artItem(look, { x: 0, y: 5.95, w: WIDTH, h: HEIGHT - 5.95 }, 'accent', ground);
 const block = (color, x, y, w, h) => artItem('block', { x, y, w, h }, color);
-const words = (text, x, y, w, h, size, more) => textItem('Body', { text, x, y, w, h, size, ...more });
+export const words = (text, x, y, w, h, size, more) => textItem('Body', { text, x, y, w, h, size, ...more });
 const strong = (text, x, y, w, h, size, more) => words(text, x, y, w, h, size, { bold: true, ...more });
 
 // A long title gets smaller before it breaks into a second line.
-const heading = line => strong(line, .7, .6, 11.9, 1.2, [44, 40, 36, 32].find(size => linesOf(line, size, 11.8, true) === 1) ?? [36, 32, 28, 24].find(size => tall(line, size, 11.8, true) <= 1.2) ?? 20);
+export const heading = line => strong(line, .7, .6, 11.9, 1.2, [44, 40, 36, 32].find(size => linesOf(line, size, 11.8, true) === 1) ?? [36, 32, 28, 24].find(size => tall(line, size, 11.8, true) <= 1.2) ?? 20);
 
 const timed = table => table.rows.length > 1 && table.rows.every(row => periodOf(row[0]));
 // A new chart brings its highest figure forward and says so, because that is true of every table.
@@ -67,6 +68,25 @@ export function headlines(data) {
   if (sorted.at(-1)[1] !== sorted[0][1]) found.push(name + ': from ' + show(sorted.at(-1)[1]) + ' in ' + sorted.at(-1)[0] + ' to ' + show(sorted[0][1]) + ' in ' + sorted[0][0]);
   if (adds(name) && known.length === values.length && values.every(v => Number.isInteger(v) && v >= 0)) found.push(name + ': ' + show(values.reduce((sum, v) => sum + v, 0)) + ' in total');
   return found;
+}
+
+// The newest figure of one row of periods, beside what is usual. Null when the past is too short or has a gap.
+export function usualOfData(data) {
+  if (!data || data.bridge || data.series.length !== 1 || data.table.rows.length > CHART_ROWS || !adds(data.series[0].name) || /\bmembers(hip)?\b/i.test(data.series[0].name)) return null;
+  // A table from the Union board says which totals still wait for reports. They are low because of that.
+  const when = data.labels.map(label => periodOf(label)), cover = data.table.columns.indexOf('Coverage'), waits = i => cover >= 0 && !/^(Complete|Draft)$/.test(data.table.rows[i]?.[cover]), { name, values } = data.series[0], last = values.findLastIndex(v => v !== null), list = [];
+  for (let i = last; i >= 0 && when[i] && values[i] !== null && !waits(i) && (i === last || step(when[i], 1) === when[i + 1]); i--) list.unshift(values[i]);
+  const around = list.length ? inYear(when[last]) : 0, found = usual(list, around === 4 || around === 12 ? around : 0);
+  return found && { ...found, around, at: last, words: usualInWords(found, show, around), line: `${name} in ${data.labels[last]}: ${show(values[last])}, ${usualInWords(found, show, around, true).toLowerCase()}` };
+}
+
+// One column of organizations beside each other, when the same table holds their members. Only columns this app knows by name are compared.
+export function fairOfData(data) {
+  if (!data || data.bridge || data.series.length !== 1 || data.labels.some(label => !label || periodOf(label) || /\btotals?\b/i.test(label))) return null;
+  const { name } = data.series[0], key = Object.keys(MEASURES).find(m => MEASURES[m].label.toLowerCase() === name.toLowerCase()), size = data.table.columns.findIndex(c => /^members(hip)?$/i.test(c));
+  if (size < 0 || !key || !sizeable(key) || data.table.rows.length > CHART_ROWS) return null;
+  const rows = fairly(data.table.rows.flatMap((row, i) => typeof row[size] === 'number' && data.series[0].values[i] !== null ? [{ name: data.labels[i], value: data.series[0].values[i], size: row[size] }] : []));
+  return rows && rows.sort((a, b) => b.value - a.value).map(x => ({ ...x, line: `${name} in ${x.name}: ${show(x.value)}, ${{ fits: 'as expected', more: 'more than expected', fewer: 'fewer than expected' }[x.verdict]} for ${show(x.size)} members` }));
 }
 
 const panel = look => [block('second', 0, 0, 4.4, HEIGHT), ...(look === 'plain' ? [] : [artItem(look, { x: .55, y: 0, w: 3.3, h: HEIGHT }, 'accent', 'second')])];
@@ -174,6 +194,13 @@ export function churchDeck(book, period, look, open) {
     add('', strong('Who will you invite next Sabbath?', .7, 1, 11.9, 3, 80), block('accent', 0, 5, WIDTH, 2.5), strong('“Be not forgetful to entertain strangers.” Hebrews 13:2', .7, 5.75, 11.9, 1, 34, { color: 'bg' }));
     return { title: name + ' ' + period, tables, slides, apart: BOARD_TITLE };
   }
+  const planned = book.quarters[shift(period, -3)]?.what;
+  if (planned && DONE[q.done]) add('', strong('Last quarter we said', .7, .8, 11.9, .8, 36), strong(planned, .7, 1.7, 11.9, 3, fits(planned, 11.9, 3, 60)), block('accent', 0, 5, WIDTH, 2.5), strong(DONE[q.done], .7, 5.75, 11.9, 1, 48, { color: 'bg' }));
+  const asked = firstYear(book, period).filter(x => x.stay !== null && x.stay <= x.joined), joined = asked.reduce((n, x) => n + x.joined, 0), stay = asked.reduce((n, x) => n + x.stay, 0);
+  if (joined) {
+    const table = use('The first year', [['Who', 'People'], ['Still with us', stay], ['To visit', joined - stay]]);
+    add('Speak about people by name only in private.', heading(show(stay) + ' of ' + show(joined) + ' new members are still with us'), { ...dataItem('chart', table, { x: .7, y: 1.9, w: 11.9, h: 3.9 }), kind: 'people' }, under('Baptized in ' + asked.map(x => x.from).join(', ') + '. “With us” means here or in another church.', 6.2));
+  }
   if (grouped(q)) {
     const table = use('Our flock', [['Group', 'Members'], ...Object.entries(GROUPS).map(([key, [label]]) => [label, q[key] ?? 0])]);
     add('Each dot is a person someone here knows. Speak about people by name only in private.', heading(away ? show(away) + (away === 1 ? ' person is' : ' people are') + ' not with us' : 'Every dot is a person'), { ...dataItem('chart', table, { x: .7, y: 1.8, w: 11.9, h: 5.2 }), kind: 'people' });
@@ -190,6 +217,20 @@ export function churchDeck(book, period, look, open) {
   const promise = q.what || 'One thing we will do for them.', by = [q.who, q.when].filter(Boolean).join(' · ');
   add('', strong('This quarter we will', .7, .8, 11.9, .8, 36), strong(promise, .7, 1.7, 11.9, 3, fits(promise, 11.9, 3, 66)), block('accent', 0, 5, WIDTH, 2.5), strong(by || 'Which team, and by when?', .7, 5.75, 11.9, 1, fits(by || 'Which team, and by when?', 11.9, 1, 34), { color: 'bg' }));
   return { title: name + ' ' + period, tables, slides, apart: OPEN_TITLE };
+}
+
+// One slide for each decision: what was decided, the figure then, the figure now, and what that says. "found" comes from inOrder in decide.mjs.
+export function decisionsDeck(h, id, found, table, look, sample) {
+  const slides = [], fits = (text, w, high, most) => fit([{ text, bold: true }], w, high, most, 0) || 20, add = (...items) => slides.push({ notes: '', items: items.filter(Boolean) }), name = h.orgs.get(id).name;
+  add(side(look), strong('What became of what we decided?', .7, 1.4, 7.8, 3.8, 60), words(name, .7, 5.7, 7.8, .6, 22, { color: 'accent' }));
+  for (const { d, r } of found) {
+    const at = (figure, period, x) => [strong(show(figure), x, 4.45, 5.6, 1.35, fits(show(figure), 5.6, 1.35, 80), { color: 'bg' }), words(periodName(period), x, 5.75, 5.6, .5, 20, { color: 'bg' })], line = r.meaning ?? r.words, both = r.state === 'ready' && r.then.value !== undefined;
+    add(words(h.orgs.get(d.org).name + ', ' + h.measures[d.measure].label, .7, .6, 11.9, .5, 20, { color: 'accent' }), strong(d.what, .7, 1.2, 11.9, 2.1, fits(d.what, 11.9, 2.1, 46)), words([d.who, DONE[d.done]].filter(Boolean).join(' · '), .7, 3.4, 11.9, .5, 20), block('accent', 0, 4.1, WIDTH, HEIGHT - 4.1),
+      ...(both ? [...at(r.then.value, d.period, .7), ...at(r.now.value, d.check, 6.9)] : r.state === 'ready' ? at(r.now.value, d.check, .7) : []), words(line, .7, r.state === 'ready' ? 6.35 : 4.9, 11.9, r.state === 'ready' ? .9 : 1.6, r.state === 'ready' ? 20 : 30, { color: 'bg' }));
+  }
+  add(strong('What do we decide today?', .7, 1, 11.9, 3, 80), block('accent', 0, 5, WIDTH, 2.5), strong('Who looks after it, and when do we look again?', .7, 5.75, 11.9, 1, 34, { color: 'bg' }));
+  for (const slide of slides) { slide.items = slide.items.filter(x => x.type !== 'text' || x.text); if (sample) slide.items.push(textItem('Label', { text: 'MADE-UP DATA', x: .7, y: .08 })); }
+  return { title: 'Decisions of ' + name, tables: [makeTable(table.name, [table.columns, ...table.rows])], slides };
 }
 
 // What a territory looks like, with the towns that nobody has answered for said out loud.
@@ -253,7 +294,7 @@ export function sampleProject() {
   const visits = makeTable('Sample home visits', [['Church', 'Homes visited', 'Goal'], ['Hope', 18, 30], ['Grace', 21, 24], ['Riverside', 26, 40], ['Hillview', 6, 15]]);
   const chart = place => ({ ...dataItem('chart', table, place), values: ['Worship service'] });
   return { title: 'Sample presentation', theme: 'Dawn', look: 'plain', tables: [table, visits], media: {}, slides: [
-    { notes: '', items: [side('plain'), textItem('Label', { text: 'FICTIONAL DATA', y: .7 }), strong('Many churches, one story', .7, 2.3, 7.8, 3.3, 72), words('Replace this sample with your own words, pictures and figures.', .7, 5.9, 7.2, 1, 22)] },
+    { notes: '', items: [side('gathering'), textItem('Label', { text: 'FICTIONAL DATA', y: .7 }), strong('Many churches, one story', .7, 2.3, 7.8, 3.3, 72), words('Replace this sample with your own words, pictures and figures.', .7, 5.9, 7.2, 1, 22)] },
     { notes: '', items: [foot('plain'), strong('409', .6, .4, 12, 3.3, 200, { color: 'accent' }), strong('people came to worship in four churches', .7, 4.1, 11.9, .9, 36)] },
     { notes: '', items: [strong('Riverside welcomes the most people', .7, .6, 11.9, .9, 44), { ...chart({ x: .7, y: 1.9, w: 8.4, h: 5 }), mark: 'Riverside' }, words('143 came to the worship service. That is 25 more than in Hope.', 9.6, 2.6, 3, 3, 24)] },
     { notes: '', items: [strong('Every dot is a person', .7, .6, 11.9, .9, 44), { ...chart({ x: .7, y: 1.7, w: 11.9, h: 5.3 }), kind: 'people' }] },

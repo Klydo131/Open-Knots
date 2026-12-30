@@ -15,7 +15,7 @@ export function svg(tag, attributes = {}, ...children) {
 export const shownValue = row => row.hidden ? 'Hidden' : row.value === null || row.value === undefined ? 'Not in yet' : say(row.value);
 
 // Eight colors that stay apart for color-blind viewers. Every band also carries its name.
-const COLORS = ['#5674ff', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'].map(color => [color, '#070c20']), REST = ['#8b93b8', '#070c20'];
+const COLORS = ['#5b8fe0', '#d9743f', '#3aa58f', '#c9932f', '#cf6c94', '#6fa04a', '#9385dd', '#d8645f'].map(color => [color, '#141619']), REST = ['#9b978e', '#141619'];
 const paint = (path, band) => { const [color] = colorOf(band); path.style.setProperty('--band', color); path.style.setProperty('--pale', tone(color, 22, .58)); };
 const colorOf = band => band.color < 0 ? REST : COLORS[band.color % COLORS.length];
 const mix = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
@@ -111,10 +111,10 @@ function hull(circles) {
 }
 
 export function makeWorld(element, { onPick, tip } = {}) {
-  const owner = element('h2', 'board-owner'), label = element('p', 'board-label'), number = element('p', 'board-number'), compare = element('p', 'board-compare'), notes = element('div', 'board-notes'), marks = element('p', 'board-reports'), legend = element('p', 'board-note board-legend'), caption = element('p', 'board-caption');
+  const owner = element('h2', 'board-owner'), label = element('p', 'board-label'), number = element('p', 'board-number'), compare = element('p', 'board-compare'), usual = element('p', 'board-usual'), notes = element('div', 'board-notes'), marks = element('p', 'board-reports'), legend = element('p', 'board-note board-legend'), caption = element('p', 'board-caption');
   const drawing = svg('svg', { class: 'board-drawing', role: 'img', 'font-family': FONT }), canvas = element('canvas'), resting = element('canvas'), coming = element('canvas'), people = element('div', 'board-people', resting, coming, canvas), ring = element('div', 'board-ring', people, drawing);
   people.setAttribute('aria-hidden', 'true');
-  const node = element('div', 'board-world', element('div', 'board-hero', element('div', 'board-who', owner, label), element('div', 'board-sum', number, compare), element('div', 'board-rest', marks, notes, legend)), ring, caption);
+  const node = element('div', 'board-world', element('div', 'board-hero', element('div', 'board-who', owner, label), element('div', 'board-sum', number, compare, usual), element('div', 'board-rest', marks, notes, legend)), ring, caption);
   let view = null, picture = null, made = '', frame = 0, stopped = false, counting = 0, count = null, width = 0, height = 0, scale = 1;
 
   function roll(value, words, time) {
@@ -220,8 +220,8 @@ export function makeWorld(element, { onPick, tip } = {}) {
         name.textContent = widthOf(full, 17, 600) <= room ? full : short(band.name, 17, 600, room);
         group.setAttribute('class', 'field ' + (cell?.kind ?? '') + (before[now] ? ' before' : '') + (row?.fresh ? ' fresh' : ''));
         line.setAttribute('class', 'band ' + (cell?.kind ?? '') + (before[now] ? ' before' : ''));
-        group.style.setProperty('--on', before[now] || late ? '#eef2ff' : colorOf(band)[1]);
-        answers(group, () => [band.name, words || 'Together', row?.compare], row?.opens && band.id);
+        group.style.setProperty('--on', before[now] || late ? '#f3f1ec' : colorOf(band)[1]);
+        answers(group, () => [band.name, words || 'Together', row?.compare, row?.usual], row?.opens && band.id);
       });
     }
     return {
@@ -299,7 +299,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
         group.setAttribute('class', 'field' + (row?.fresh ? ' fresh' : '') + (goal[k].late ? ' late' : ''));
         value.textContent = words;
         value.style.fontSize = Math.min(usual * 1.6, usual * 1.6 * hole * 1.65 / widthOf(words, usual * 1.6, 800)) + 'px';
-        answers(group, () => [band.name, words, row?.compare], row?.opens && band.id);
+        answers(group, () => [band.name, words, row?.compare, row?.usual], row?.opens && band.id);
       });
       legend.textContent = (unit === 1 ? 'Each dot is one person.' : 'One dot stands for about ' + say(unit) + ' people.') + ' Strong color: ' + view.period + '.' + (since === view.period ? '' : ' Pale: everyone before, since ' + since + '.');
       const around = goal.map((field, k) => field.here && [...plan.spots[k], plan.radius(field.all) + 13]).filter(Boolean), tie = !view.loose && around.length > 1;
@@ -367,7 +367,7 @@ export function makeWorld(element, { onPick, tip } = {}) {
     if (view.from !== undefined) count = view.from;
     roll(view.value, view.words, view.from === undefined ? view.pace ?? 600 : 2600);
     marks.replaceChildren(...(view.reports.length > 1 ? [...(view.reports.length <= 24 ? view.reports.map(state => element('i', state ? 'in' : '')) : []), element('span', '', view.reports.filter(Boolean).length + ' of ' + view.reports.length + ' reports in')] : []));
-    compare.textContent = view.compare; legend.textContent = '';
+    compare.textContent = view.compare; usual.textContent = view.pace ? '' : view.usual ?? ''; legend.textContent = '';
     notes.replaceChildren(...view.notes.map(note => element('p', 'board-note', note + '.')));
     caption.textContent = view.caption ?? '';
     node.dataset.kind = view.kind;

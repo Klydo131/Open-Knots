@@ -1,5 +1,6 @@
 // The history of a union: which organizations exist, who belonged to whom and when, what each measure means,
 // and which file every figure came from. Everything here is plain data, with no page and no network.
+import { ENOUGH, PLACES, fairly, usual, usualInWords } from './usual.mjs';
 import { METRICS, quarter } from './model.mjs';
 import { cellValue } from './table.mjs';
 import { adds } from './project.mjs';
@@ -48,7 +49,9 @@ const WORDS = { members: 'membership', baptisms: 'baptism', baptized: 'baptism',
 // The count at the beginning is the count at the end of the period before, so it is not read twice.
 const OPENING = new Set(['church_membership_at_beginning_of_year', 'membership_at_beginning_of_year']);
 const HEADS = { period: 'period', quarter: 'quarter', year: 'year', month: 'month', date: 'date', day: 'date', sabbath: 'date', week: 'week', week_ending: 'week', organization: 'organization', organisation: 'organization', name: 'organization', conference_or_mission: 'organization', mission_conference: 'organization', misson_conference: 'organization', conference_mission: 'organization',
-  code: 'code', level: 'level', type: 'level', parent: 'parent', belongs_to: 'parent', under: 'parent', status: 'status', reported: 'reported', date_reported: 'reported' };
+  code: 'code', level: 'level', type: 'level', parent: 'parent', belongs_to: 'parent', under: 'parent', status: 'status', reported: 'reported', date_reported: 'reported',
+  // Words a church chose to send with its figures. They are never a figure, and only the board page shows them.
+  church_plan: 'plan', church_plan_team: 'planTeam', church_plan_by: 'planBy', earlier_plan_done: 'planDone' };
 export const MAX_FACTS = 300_000, MAX_FILE = 20e6;
 
 const key = value => String(value ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
@@ -56,12 +59,16 @@ const key = value => String(value ?? '').normalize('NFC').toLowerCase().replace(
 // A period is text: "2026", "2026 Q3", "2026-07", "2026-07-04w" for the week that ends on that Sabbath, or "2026-07-04" for a day.
 // A week runs from Sunday to Sabbath and belongs to the month of its Sabbath. So every day is in one week, one month, one quarter and one year,
 // and nothing is counted twice. A date in a Period column is read as a month, as before, unless days are asked for.
+const QUARTERS = { '1s': 1, '2n': 2, '3r': 3, '4t': 4, fi: 1, se: 2, th: 3, fo: 4 };
 export function periodOf(raw, days = false) {
   const s = String(raw ?? '').trim().replace(/[T ]0?0:00:00(\.0+)?Z?$/, '');
   let m;
   if (/^(1[89]|20)\d\d$/.test(s)) return s;
   if ((m = s.match(/^((?:1[89]|20)\d\d)[ -]?Q([1-4])$/i))) return m[1] + ' Q' + m[2];
   if ((m = s.match(/^Q([1-4])[ -]?((?:1[89]|20)\d\d)$/i))) return m[2] + ' Q' + m[1];
+  // "1st Quarter 2025", "First Quarter of 2025" and "2025 1st Quarter".
+  if ((m = s.match(/^(1st|2nd|3rd|4th|first|second|third|fourth) (?:quarter|qtr\.?),?(?: of)? ((?:1[89]|20)\d\d)$/i))) return m[2] + ' Q' + QUARTERS[m[1].slice(0, 2).toLowerCase()];
+  if ((m = s.match(/^((?:1[89]|20)\d\d),? (1st|2nd|3rd|4th|first|second|third|fourth) (?:quarter|qtr\.?)$/i))) return m[1] + ' Q' + QUARTERS[m[2].slice(0, 2).toLowerCase()];
   if ((m = s.match(/^(week|day) ((?:1[89]|20)\d\d-\d\d-\d\d)$/i)) || (m = s.match(/^()((?:1[89]|20)\d\d-\d\d-\d\d)w$/))) return Number.isNaN(dayOf(m[2])) ? null : m[1].toLowerCase() === 'day' ? m[2] : weekOf(m[2]);
   if ((m = s.match(/^([a-z]{3,9})\.?[ -]((?:1[89]|20)\d\d)$/i)) && MONTHS.includes(m[1].slice(0, 3).toLowerCase())) return m[2] + '-' + String(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1).padStart(2, '0');
   if (days === true && /^(1[89]|20)\d\d-\d\d-\d\d$/.test(s)) return Number.isNaN(dayOf(s)) ? null : s;
@@ -169,7 +176,7 @@ export function tidy(t) {
   return { ...t, columns, rows, lines };
 }
 export function buildHistory(files) {
-  const h = { ask: [], read: [], measures: { ...MEASURES }, orgs: new Map(), corrections: [], moves: [], issues: [], first: Infinity, last: -Infinity, facts: 0, cache: new Map(), kids: new Map() };
+  const h = { ask: [], read: [], measures: { ...MEASURES }, orgs: new Map(), corrections: [], moves: [], issues: [], plans: new Map(), first: Infinity, last: -Infinity, facts: 0, cache: new Map(), kids: new Map() };
   const issue = (file, text) => { if (h.issues.length < 200) h.issues.push({ file, text }); };
   const sheets = [];
   for (const file of files) for (const raw of file.tables) {
@@ -224,6 +231,7 @@ export function buildHistory(files) {
       if (day && !date) issue(where, 'Row ' + (n + 2) + ': “' + day + '” is not used as a report date. Write it as 2026-10-06.');
       seen.rows++; seen.periods.push(period);
       read.push({ seen, period, name, code, level: cell('level'), parent: filled('parent'), draft: /draft|pending/i.test(cell('status') ?? ''), closed: /\b(closed|merged|ended)\b/i.test(cell('status') ?? ''),
+        plan: [['what', 'plan'], ['who', 'planTeam'], ['when', 'planBy'], ['done', 'planDone']].map(([to, from]) => [to, String(cell(from) ?? '').replace(/\s+/g, ' ').trim().replace(/^'(?=[=+\-@])/, '').slice(0, 200)]),
         when: when || 0, file: where, line: line(n), figures: columns.map(([m, i]) => [m, row[i] ?? null]) });
     });
   }
@@ -234,6 +242,7 @@ export function buildHistory(files) {
   for (const row of read) {
     const at = span(row.period)[0], till = end(row.period), o = org(row.code ? key(row.code) : idOf(row.name), row.name);
     row.seen.orgs.add(o.id);
+    if (/ Q/.test(row.period) && row.plan.some(([, words]) => words)) h.plans.set(o.id + '|' + row.period, { org: o.id, period: row.period, ...Object.fromEntries(row.plan) });
     if (till >= o.to) { o.name = row.name; if (row.level) o.level = String(row.level); }
     o.from = Math.min(o.from, at); o.to = Math.max(o.to, till); o.until = Math.max(o.until, till);
     h.first = Math.min(h.first, at); h.last = Math.max(h.last, till);
@@ -607,6 +616,53 @@ export function comparison(h, id, measure, period) {
   }
   return '';
 }
+// Whether the figure is unusual for this organization, judged only by its own past and only by figures that everyone may see here.
+// A count at a date, such as membership, moves by its changes, so it is not judged this way.
+export function usualOf(h, id, measure, period) {
+  const kind = h.measures[measure], list = [], fits = p => { const x = shown(h, id, measure, p); return x?.complete && !x.hidden ? x.value : null; };
+  if (kind.kind === 'level' && !kind.mean) return null;
+  // Only quarters with the same organizations in it are compared, so a reorganization is not taken for growth.
+  const inside = p => members(h, id, p).ids.join('|'), same = inside(period), now = fits(period), newest = shown(h, id, measure, period), waiting = now === null && newest && !newest.hidden;
+  if (now === null && !waiting) return null;
+  for (let p = step(period, -1); list.length < 24; p = step(p, -1)) { const value = inside(p) === same ? fits(p) : null; if (value === null) break; list.unshift(value); }
+  // While reports are missing there is nothing to judge yet, but what to expect is known.
+  const around = inYear(period), found = usual([...list, now ?? list.at(-1)], around === 4 || around === 12 ? around : 0, !kind.things);
+  if (!found) return null;
+  if (waiting) return { ...found, around, verdict: 'waiting', words: 'When every report is in, ' + (found.low > 0 ? say(found.low) + ' to ' : 'up to ') + say(found.high) + ' is usual' + (found.season ? ' for this time of year' : '') + '.', short: '' };
+  return { ...found, around, words: usualInWords(found, say, around), short: usualInWords(found, say, around, true) };
+}
+// Counts of people that can be put beside the number of members. Money, buildings and averages do not go up and down like that,
+// and nobody guesses what a column is that this app has never seen.
+export const sizeable = measure => MEASURES[measure]?.kind === 'flow' && !MEASURES[measure].things;
+// The members of an organization beside each other, each compared with what its number of members leads us to expect.
+// Only complete figures that everyone may see are used, so that nothing hidden can be worked out from what is expected.
+// With "years", whole calendar years are added up instead of the period: the newest full one, and the ones before it.
+// Four quarters in a row would show what a hidden quarter was. Calendar years are part of the sums that hiddenIn protects.
+export function fairOf(h, id, measure, period, years = 0) {
+  if (!sizeable(measure) || !h.measures.membership) return null;
+  let last = period;
+  if (years) {
+    while (rank(last) < 4) last = carry(last);
+    const full = p => { const rows = breakdown(h, id, measure, p).rows, ready = rows.filter(row => row.complete).length; return ready >= PLACES && ready * 2 >= rows.length; };
+    if (!full(last)) last = step(last, -1);
+  }
+  const when = Array.from({ length: years || 1 }, (_, i) => step(last, i + 1 - (years || 1))), fit = [], left = [], use = x => x?.complete && !x.hidden && x.value !== null;
+  const seen = m => when.map(p => new Map(breakdown(h, id, m, p).rows.map(row => [row.id, row]))), people = seen('membership'), counts = seen(measure);
+  for (const { id: kid, name } of breakdown(h, id, measure, last).rows) {
+    const sizes = people.map(at => at.get(kid)), values = counts.map(at => at.get(kid)), add = list => list.reduce((all, x) => all + x.value, 0);
+    if (sizes.every(use) && values.every(use) && sizes.every(x => x.value > 0)) fit.push({ id: kid, name, value: add(values), size: Math.round(add(sizes) / when.length) }); else left.push(name);
+  }
+  if (fit.length < PLACES) return null;
+  const rows = fairly(fit), middle = [...fit.map(x => x.value), ...left.map(() => 0)].sort((a, b) => a - b)[fit.length + left.length >> 1];
+  return { measure, years, left, few: middle < ENOUGH, when: periodName(when[0]) + (years > 1 ? ' to ' + periodName(last) : ''), rows: rows?.sort((a, b) => b.size - a.size) ?? [] };
+}
+// The period on the screen, a whole year and three years. "best" is the shortest one with enough in it, or the longest there is.
+export function fairTimes(h, id, measure, period) {
+  const times = [...(rank(period) < 4 ? [0] : []), 1, 3].map(years => fairOf(h, id, measure, period, years)).filter(Boolean), spoken = times.filter(x => x.rows.length);
+  return { times, best: spoken.find(x => !x.few) ?? spoken.at(-1) ?? times[0] };
+}
+export const fairTable = (h, id, fair) => ({ name: h.orgs.get(id).name + ' by size ' + fair.when, columns: ['Organization', 'Membership', h.measures[fair.measure].label, 'For every 1,000 members' + (fair.years ? ' in a year' : ''), 'Expected from', 'Expected to'],
+  rows: fair.rows.map(x => [x.name, x.size, x.value, Math.round(x.value / x.size / (fair.years || 1) * 10000) / 10, x.low, x.high]) });
 // One plain sentence for people who look at a picture for a moment. It uses only figures that are complete and may be shown,
 // and it never names who has less than others.
 const newest = (h, id, measure, list) => list.findLast(p => { const x = shown(h, id, measure, p); return x?.complete && !x.hidden; });
@@ -810,6 +866,9 @@ export function sampleFiles(withLast = false) {
     return { name: name + '.xlsx', when: Date.UTC(2026, 9, 5 + i), tables: [{ name: 'Figures', columns: head, rows: late }] };
   });
   files.push(...sampleChurches(files));
+  files.push({ name: 'Church plans.csv', when: Date.UTC(2026, 9, 9), tables: [{ name: 'Plans', columns: ['Period', 'Organization', 'Church plan', 'Church plan team', 'Church plan by', 'Earlier plan done'], rows: [
+    ['2026 Q2', 'Riverside Church', 'Call everyone we have not seen for a month.', 'Sabbath School teachers', 'The end of September', null], ['2026 Q2', 'Lakeside Church', 'Start two new care groups.', 'Personal ministries', 'August', null], ['2026 Q2', 'Coral Bay Church', 'Hold a health day at the market.', 'Health ministries', 'July', null],
+    ['2026 Q3', 'Riverside Church', 'Visit every home on the list.', 'Elders and deaconesses', 'The last Sabbath of December', 'Partly'], ['2026 Q3', 'Lakeside Church', 'Train a leader for each care group.', 'Personal ministries', 'November', 'Done'], ['2026 Q3', 'Coral Bay Church', 'Hold the health day after the storms.', 'Health ministries', 'November', 'Not yet']] }] });
   const fix = files[1].tables[0].rows[20];
   files.push({ name: 'East Conference correction.csv', when: Date.UTC(2026, 9, 12), tables: [{ name: 'Correction', columns: ['Period', 'Organization', 'Baptisms'], rows: [[fix[0], fix[1], fix[6] - 11]] }] });
   return files;

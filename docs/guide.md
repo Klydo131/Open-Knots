@@ -59,17 +59,42 @@ Your work stays on your device in every tool until you clear it. The Union board
 
 Three words are enough to remember: **Gather** (count, or bring in a file), **Connect** (put many reports together) and **Present** (show it). The menu, **Find** and the foot of every tool follow them. When you do not know where something is, press **Find** and type one word.
 
-Open **Learn** at the top of the app. It has five short lessons on the real app. Each one points at a button and waits for you to press it.
+Open **Learn** at the top of the app. It has eight short lessons. In each one you do a real job with sample figures, and the lesson waits for you. Lessons in Builder use a practice copy, so your own slides are never touched. If a step is not clear, press **Show me** and the lesson does it for you.
 
 | Lesson | You will |
 | --- | --- |
-| Make a presentation | Type figures, make slides and present |
-| See a union's whole history | Play years of figures and open a locked report |
-| Count your church for a quarter | Type totals, check a month's remittance and look at the territory map |
-| Tell the story of a quarter | Go through one measure in four steps |
+| Make your first slides | Type a figure, get finished slides and present them |
+| Make next quarter's report | Open the new file and watch charts and sentences change |
+| Find three mistakes | Correct wrong figures before the board sees them |
+| Count your church for a quarter | Type totals, see what they say and close the month |
+| See your territory | Find the towns that still wait for a church |
 | Keep your work safe | Lock files with a password |
+| See a union's whole history | Play years of figures and open a locked report |
+| Tell the story of a quarter | Go through one measure in four steps |
+
+Later, press **Show me how** on any of these pages (a question mark in Builder on a tablet or phone) to start the lesson for that page.
 
 To send a report to a union: open **Union board**, choose **Lock a report** (under **More** when the board shows figures), pick your Excel or CSV file and type a password. Put the locked file in the shared folder. Tell the union the password another way, such as by phone, never in the same folder or email.
+
+### Present once, or present live
+
+Open **Builder**, then **Share**. **Present** has two ways.
+
+**Once.** Press **Present these figures**. The slides show the figures as they are now. Nothing on the screen changes by itself, also when somebody saves the file behind them. Use this for a report, a sermon or a visit. The black **Present** button at the top does the same.
+
+**Live.** The slides follow an Excel or CSV file while you speak. Use this for a meeting where reports still come in.
+
+1. Press **Present live**. Choose your file, or press **Make the file for me** and the app makes one from the figures on your slides.
+2. Press **Present live** again when you go on stage. The line under the slide says **Live**.
+3. You or a helper opens the file in Excel on the same computer, changes a figure and saves. In about two seconds the chart moves and the line says what changed. A dashed line shows for a few seconds where the bar was.
+4. Press **Live figures** to pause, or to type a figure yourself.
+
+Good to know:
+
+- Following a file needs Chrome or Edge on a computer. In another browser or on a phone, choose **Type them during the show**.
+- Headlines and sentences follow the figures. One that the app is not sure about leaves the screen, and **Live figures** names it. The rules can miss a sentence, so read your slides before a meeting.
+- The file and the slides stay on your computer. People see them on your screen or projector, not on their own phones.
+- To show the reports of many churches as they arrive, use **Show on screen** on the **Union board**.
 
 ### Make an account
 
@@ -89,6 +114,51 @@ To be confirmed: press **Download the request** and send the file to your missio
 
 For a mission or union: open **Account**, press **Confirm an account** and choose the request. Call the church on a number that you already know, and type the four words that you hear. Choose the end of their term as the last day. When somebody leaves the work early, press **Stop trusting** and tell the other offices.
 
+### Is this change real, or just chance?
+
+Open **Union board** and choose a figure. Under the number, one sentence says whether it is **within**, **above** or **below the usual**, and the chart shows the usual range between two dashed lines.
+
+- **Within the usual:** this change may be chance. Be careful before you praise, blame or change a plan because of it. Something may still have happened, so ask the people who were there.
+- **Above or below the usual:** something may be different. Ask why.
+- **On the higher or lower side many times in a row:** a slow change that looks lasting.
+- **No sentence:** there are fewer than eight full reports, a figure is hidden, or it is a count such as membership that is not judged this way.
+
+**My church** says the same under **What the figures say**, about baptisms, attendance, Sabbath School, the youth service and visitors. It needs eight earlier quarters in a row. You can go back with **Quarter before** and type them from the old reports.
+
+### Which church did better? Look at the size first
+
+A church with 1,000 members should have more baptisms than a church with 100. And in the small one, a single family can double the figure. A list from highest to lowest hides both.
+
+On the **Union board**, look for **Baptisms for the number of members**. Each line is one place:
+
+- **The pale bar** is what fits its number of members. It is wide where there are few members.
+- **The dot** is what was reported.
+- **The dot is on the bar:** the figure fits the size. There is nothing to praise or blame yet.
+- **The dot is beside the bar:** something may be different there. Ask. The app does not know why.
+
+**One quarter is too short for small churches.** Above the lines you can choose the quarter, the last full year, or three years. The page starts with the shortest one that has enough in it. “Every figure fits” does not prove that all is well: when the figures are small, the page says that a real difference can still hide.
+
+At least four places need complete reports. If a slide says that one place is highest and this only fits its size, **Check slides** tells you.
+
+### What became of what we decided?
+
+A plan is easily forgotten once the meeting ends. On the **Union board**, choose the figure and the time, then press **Write down a decision**:
+
+1. Write what was decided, and which office looks after it. Do not write names of people.
+2. Choose when to look at it again.
+3. When that report arrives, the decision comes back with its result. First say whether it was done.
+4. Press **Make slides of the decisions** for the next meeting.
+
+**Be careful with a better figure.** After a very weak quarter, the next one is usually better even when nobody did anything. So the page tells you whether the result is unusual. It cannot tell you that your plan was the reason. Ask the people who did the work.
+
+### Let the mission help with your plan
+
+**At the church.** On **My church**, press **Download for the Union board**. If you have a plan, you see its words and a box, **Also send our plan, so that the mission can help**. Nothing is sent unless you tick it, and you choose again each time. If a name of a person is in the words, change it first.
+
+**At the mission.** On the **Union board**, **What the churches plan** shows the plans you received. Those that got stuck come first. Ask how you can help. To look at one again next quarter, press **Follow this plan**.
+
+A church without a plan on the board has done nothing wrong. It only did not send one.
+
 ### Tell us how it went
 
 Press **Tell us** at the top of the page, or open **More → Feedback** on a small screen. Choose how easy it was, say what you wanted to do and what happened, and press **Keep this note**. When you are ready, open **More → Feedback** and send your notes to the person who gave you the app. Do not write names of people or real figures.
@@ -98,6 +168,7 @@ Press **Tell us** at the top of the page, or open **More → Feedback** on a sma
 | Who | Does this | Sends this |
 | --- | --- | --- |
 | Church clerk and elders | **My church**, Each quarter | The quarter's totals, locked |
+| New church officer | **My church**, Hand over to the next officer | The signed page and one locked file from the officer before |
 | Church treasurer | **My church**, Each month | The signed page, and the month's totals |
 | Personal ministries leader | **Territory**, your own town | Your town's answers, locked |
 | Mission office | **Union board** and **Territory**: open all the churches' files | **Send the totals** and **Send this territory** |

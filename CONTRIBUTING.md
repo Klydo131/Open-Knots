@@ -21,6 +21,20 @@ Never put real member names, register records, CSV exports or screenshots of rea
 5. Keep the promises in [For developers who fork Open Knots](docs/for-developers.md). `test/promises.test.mjs` guards them. For a change to the Private room, also run `python3 tools/rooms_smoke.py`.
 6. Keep the change focused, and explain what a user would notice in the pull request.
 
+When you rename a button or move a step, run `python3 tools/learn_smoke.py`. It plays all eight lessons on a desktop and a phone, so a lesson can not point at something that is gone.
+
+## Checking words against figures
+
+`node tools/proof_bench.mjs` tries the rules of **Check slides** on true and wrong sentences. A true sentence that is called wrong costs more trust than a mistake that is missed, so a new rule must keep that number at zero. New sentences for `tools/proof_cases.json` are welcome, with made-up names and figures only. Once a sentence has been used to change a rule, it no longer measures how the rules do on new writing.
+
+`node tools/renew_bench.mjs` does the same for the sentences that follow new figures. The two numbers to keep low are sentences changed wrongly, and sentences that are out of date while nobody is told. Asking a person is always better than either.
+
+`node tools/usual_bench.mjs` measures the rule behind **the usual range** (`web/usual.mjs`) on made-up churches where the truth is known: how often it calls chance unusual, and how often it sees a real change. Keep the worst false alarm under 5 in 100 and never use a hidden or incomplete figure, because a range could give it away. `tools/usual_smoke.py` tries it in the browser.
+
+`node tools/fair_bench.mjs` does the same for **the comparison by size**. Keep the share of places accused wrongly at 5 in 100 or less in every line. Never put a hidden, waiting or unknown figure into it, and never turn it into a ranking.
+
+`node tools/decide_bench.mjs` measures **What we decided** when nothing was done after a weak quarter. Keep the share called more than usual under 1 in 100, and never let any text say that a decision caused a result.
+
 ## Movement must be smooth, on every device
 
 This is a rule, not a wish. A change that moves something, or changes a page, is ready when both tools below pass. They need Playwright for Python and the server on port 4876.

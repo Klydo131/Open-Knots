@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 
 URL = 'http://127.0.0.1:4876/'
 SLOW = 4
+RATE = 45  # Frames a second. Drawing is not in "work", so too much of it shows only here.
 WORK, LONGEST = 10, 50  # Milliseconds. Ten is the budget for one frame in web.dev's RAIL model.
 
 
@@ -70,6 +71,16 @@ def pages(browser):
         yield watch(page, s, 'Open page: ' + view, lambda: page.click(f'nav [data-view={view}]'), .9)
 
 
+def lesson(browser):
+    page, s = start(browser, 'learn')
+    page.locator('.learn-next button').click(); page.wait_for_timeout(800)
+    show = lambda: page.locator('.tour').get_by_role('button', name='Show me').click()
+    show(); page.wait_for_timeout(2000)
+    yield watch(page, s, 'Lesson: waiting beside a button', lambda: None, 1.5)
+    # The pointer travels for three quarters of a second and then presses, which opens the next page.
+    yield watch(page, s, 'Lesson: the pointer moves', show, .6)
+
+
 def board(browser):
     page, s = start(browser, 'board')
     button(page, 'See a sample').click()
@@ -90,6 +101,19 @@ def show(browser):
     yield watch(page, s, 'Show: begin', lambda: button(page, 'Present').click())
     for i in range(1, 9):
         yield watch(page, s, f'Show: step {i}', lambda: page.keyboard.press('ArrowRight'))
+    # New figures in the middle of a show: bars move, numbers count, the headline changes.
+    page.keyboard.press('Home')
+    for _ in range(30):
+        if page.locator('.projection-slide .canvas-slide:not(.gone)').get_by_text('Riverside welcomes').count():
+            break
+        page.keyboard.press('ArrowRight')
+        page.wait_for_timeout(300)
+    button(page, 'Live figures').click()
+    page.wait_for_timeout(1500)
+    box = page.locator('.live-row input').first
+    for value in ('151', '96'):
+        box.fill(value)
+        yield watch(page, s, f'Show: a new figure, {value}', lambda: box.press('Enter'), 2)
 
 
 def map_(browser):
@@ -122,7 +146,7 @@ def measure(part):
 
 
 if __name__ == '__main__':
-    parts = {'home': home, 'pages': pages, 'board': board, 'show': show, 'map': map_}
+    parts = {'home': home, 'pages': pages, 'lesson': lesson, 'board': board, 'show': show, 'map': map_}
     chosen = [parts[name] for name in sys.argv[1:]] or list(parts.values())
     failed = 0
     with ThreadPoolExecutor(1 if len(chosen) == 1 else 2) as pool:
@@ -131,7 +155,7 @@ if __name__ == '__main__':
                 # A new page or scene is made before anything on it moves. It may take 75 ms on a normal processor, which is 300 here,
                 # and stays under the 100 ms in which RAIL asks for an answer to a press.
                 opening = name.startswith(('Open page', 'Show: begin', 'Live screen'))
-                bad = work > WORK or longest > (300 if opening else LONGEST * 2)
+                bad = work > WORK or longest > (300 if opening else LONGEST * 2) or not opening and rate < RATE
                 failed += bad
                 print(f"{'SLOW' if bad else 'ok  '} {name:34} work {work:5.1f} ms a frame, longest {longest:4.0f} ms, {rate:3.0f} frames a second")
     sys.exit(1 if failed else 0)

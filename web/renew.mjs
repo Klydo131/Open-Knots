@@ -5,7 +5,7 @@ import { adds, chartData, dataItem, replaceTable, show } from './project.mjs';
 import { makeTable } from './table.mjs';
 import { headlines, fairOfData, usualOfData, heading, isSample, sizeFor, words } from './layouts.mjs';
 import { periodOf, span } from './history.mjs';
-import { DOWN, HEDGE, HIGH, LOW, PLAN, UP, againstTable, figuresIn, holds, leads, named, plain, planned, read, sentences } from './proof.mjs';
+import { DOWN, HEDGE, HIGH, LOW, PLAN, UP, againstTable, figuresIn, holds, tooLarge, leads, named, plain, planned, read, sentences } from './proof.mjs';
 
 const TOGETHER = /\b(total|all|together|combined|altogether|overall|whole|sum|we|our|kabuuan|kabuuang|lahat|tayo)\b/, AVERAGE = /\b(average|each|per|mean|bawat|karaniwan)\b/;
 const COMPARES = /\b(more|less|fewer|ahead|behind|than|short|gap|up|down|by|gained|lost|added|difference|increase|decrease|growth|grew|rose|fell|higher|lower|leads|to go|over (?:its|the|our) (?:goal|target)|lamang|dagdag|kulang|need|needs)\b/;
@@ -47,7 +47,7 @@ function pairOf(old, next, renamed) {
   const cell = (t, at, x, c) => { const r = at.get(x) ?? -1; return r >= 0 && c >= 0 && typeof t.rows[r][c] === 'number' ? t.rows[r][c] : null; };
   const all = (t, c) => c < 0 ? [] : t.rows.map(row => row[c]).filter(v => typeof v === 'number');
   const once = make => { const kept = new Map(); return c => { if (!kept.has(c)) kept.set(c, make(c)); return kept.get(c); }; };
-  return { old, next, labels, fresh, added: fresh.filter(x => x && !oldAt.has(x)), time, moved, single, column, was: (x, c) => cell(old, oldAt, x, c), is: (x, c) => cell(next, newAt, x, column(c)), allWas: once(c => all(old, c)), allIs: once(c => all(next, column(c))) };
+  return { old, next, large: tooLarge(old) || tooLarge(next), labels, fresh, added: fresh.filter(x => x && !oldAt.has(x)), time, moved, single, column, was: (x, c) => cell(old, oldAt, x, c), is: (x, c) => cell(next, newAt, x, column(c)), allWas: once(c => all(old, c)), allIs: once(c => all(next, column(c))) };
 }
 const sum = list => tidy(list.reduce((a, b) => a + b, 0)), top = (list, high) => { const best = high ? Math.max(...list) : Math.min(...list); return list.filter(v => v === best).length === 1 ? best : null; };
 const leaderOf = (table, c, high) => { const best = c < 0 ? null : top(table.rows.map(row => row[c]).filter(v => typeof v === 'number'), high); return best === null ? null : String(table.rows.find(row => row[c] === best)[0] ?? ''); };
@@ -128,6 +128,7 @@ const weighty = f => f.percent || f.value > 12 || f.raw.includes(',') || f.raw.i
 // One sentence. Gives the new words, or "left" with the reason why a person has to look.
 function renewed(sentence, pair, { around, drawn, turn, others, heading }) {
   const { old, next, labels, fresh, time, moved } = pair, text = read(sentence), who = named(text, labels), counted = old.columns.some(name => /\b(thousand|million)\b|000/i.test(name)), figures = figuresIn(sentence).map(f => counted && f.unit > 1 && !f.percent ? { ...f, value: tidy(f.value / f.unit), step: f.step / f.unit, unit: 1 } : f), up = UP.test(text), down = DOWN.test(text), left = why => ({ text: sentence, left: why });
+  if (figures.length && pair.large) return left('This table is too large to work this out. Is this still so with the new figures?');
   // In a table with goals, "of our goal" is a claim. Anywhere else a goal is a plan, and it stays.
   const aims = old.columns.some(name => GOAL.test(name)), bare = s => aims ? s.replace(GOALS, ' ') : s;
   if (planned(bare(text), [old]) || PLAN.test(bare(heading))) {

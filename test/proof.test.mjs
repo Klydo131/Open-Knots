@@ -5,7 +5,8 @@ import { figuresIn, mended, proof, slip } from '../web/proof.mjs';
 import { churchDeck, deckFrom, sampleProject, tall } from '../web/layouts.mjs';
 import { sampleBook } from '../web/flock.mjs';
 import { makeTable } from '../web/table.mjs';
-import { openProject, replaceTable, saveProject, textItem } from '../web/project.mjs';
+import { dataItem, openProject, replaceTable, saveProject, textItem } from '../web/project.mjs';
+import { followed } from '../web/renew.mjs';
 
 const churches = makeTable('S', [['Church', 'Attendance', 'Visitors', 'Goal'], ['Hope', 118, 18, 30], ['Grace', 86, 21, 24], ['Riverside', 143, 26, 40], ['Hillview', 62, 6, 15]]);
 const quarters = makeTable('Q', [['Quarter', 'Baptisms'], ['2025 Q3', 40], ['2025 Q4', 52], ['2026 Q1', 47], ['2026 Q2', 61]]);
@@ -95,4 +96,19 @@ test('names of people, faint words, small words and pictures without words are p
 test('figures are read as people write them', () => {
   assert.deepEqual(figuresIn('₱1,200 and 3.5% of 2 million in 2026').map(f => [f.value, f.percent]), [[1200, false], [3.5, true], [2e6, false]]);
   for (const [a, b, yes] of [[134, 143, true], [143, 143, false], [1430, 143, true], [148, 143, true], [512, 143, false], [12, 13, false], [16, 61, true]]) assert.equal(slip(a, b), yes, a + ' ' + b);
+});
+test('a very large table does not hold the page, and a person is told', () => {
+  const grid = (rows, columns, more = 0) => makeTable('Large', [['Church', ...Array.from({ length: columns }, (_, c) => 'C' + c)], ...Array.from({ length: rows }, (_, r) => ['Church ' + r, ...Array.from({ length: columns }, (_, c) => (r * 31 + c * 17) % 997 + more)])]);
+  const deck = table => ({ ...sampleProject(), tables: [table], slides: [{ id: 'a', notes: '', items: [textItem('Headline', { text: 'Church 1 has 48 people, 87,654 in all' }), { ...dataItem('chart', table), values: ['C1'] }] }] });
+  const big = deck(grid(5000, 49)), start = performance.now(), found = proof(big), next = followed(big, [['Large', grid(5000, 49, 5)]]);
+  assert.ok(performance.now() - start < 5000, 'it must not take many seconds');
+  assert.equal(found.filter(x => x.kind === 'large').length, 1);
+  assert.equal(next.changes.length, 0); assert.equal(next.left.length, 1);
+  assert.equal(proof(deck(grid(300, 12))).some(x => x.kind === 'large'), false, 'ordinary tables are still checked');
+  // A large table that is somewhere else in the file takes nothing away from the slide of a small one.
+  const few = makeTable('Few', [['Church', 'Attendance'], ['Hope', 71002], ['Riverside', 81430], ['Grace', 60275]]), small = { ...deck(few), slides: [{ id: 'a', notes: '', items: [textItem('Headline', { text: 'Riverside has 81,340 people' }), { ...dataItem('chart', few), values: ['Attendance'] }] }] }, kinds = p => proof(p).map(x => x.level + x.kind + x.say);
+  assert.ok(kinds(small).some(x => x.startsWith('wrongslip'))); assert.deepEqual(kinds({ ...small, tables: [few, grid(5000, 49)] }), kinds(small));
+  // Many tables that are each small enough are too much together.
+  const many = { ...small, tables: [few, ...Array.from({ length: 49 }, (_, i) => ({ ...grid(1000, 19), name: 'T' + i }))] }, begun = performance.now();
+  assert.ok(proof(many).some(x => x.kind === 'slip')); assert.ok(performance.now() - begun < 5000);
 });

@@ -37,8 +37,18 @@ export function figuresIn(sentence) {
   });
 }
 
+// Every column of figures is compared with every other one, so the work grows with the square of the columns. The largest tables would hold the page
+// for many seconds and fill the memory of the browser. So a project has room for this much, small tables first. In the others single figures
+// and totals are still found, and what would need two columns is left to a person.
+const ROOM = 400_000, partly = new WeakMap();
+export const workOf = table => table.rows.length * table.columns.filter((_, c) => table.rows.some(row => typeof row[c] === 'number')).length ** 2;
+export const tooLarge = table => workOf(table) > ROOM;
+function partOf(tables) {
+  if (!partly.has(tables)) { let room = ROOM; partly.set(tables, new Set(tables.map(t => [t, workOf(t)]).sort((a, b) => a[1] - b[1]).filter(([, work]) => (room -= work) < 0).map(([t]) => t))); }
+  return partly.get(tables);
+}
 // Every figure that a table can prove, with the words that say where it stands.
-export function provenBy(table) {
+export function provenBy(table, whole = true) {
   const { columns, rows } = table, cells = [], sums = [], worked = [], shares = [], rates = [], nameOf = row => String(row[0] ?? '');
   const numeric = columns.flatMap((name, c) => rows.some(row => typeof row[c] === 'number') ? [c] : []);
   for (const c of numeric) {
@@ -57,7 +67,7 @@ export function provenBy(table) {
       if (total && adds(name)) for (const [v, r] of known) shares.push({ value: v / total * 100, rows: [r] });
       for (let n = 1; n < known.length; n++) worked.push({ value: n, loose: true });
     }
-    for (const d of numeric) if (d !== c) {
+    if (whole) for (const d of numeric) if (d !== c) {
       const both = rows.flatMap((row, r) => typeof row[c] === 'number' && typeof row[d] === 'number' ? [[row[c], row[d], r]] : []), [x, y] = both.reduce(([p, q], [a, b]) => [p + a, q + b], [0, 0]);
       for (const [a, b, r] of [...both, [x, y]]) { if (b) shares.push({ value: a / b * 100, rows: [r] },  ...(/goal|target|last|before|previous|\d/i.test(columns[d]) ? [{ value: Math.abs(a - b) / Math.abs(b) * 100, rows: [r] }] : [])); if (b) rates.push({ value: a / b }); worked.push({ value: Math.abs(a - b), rows: [r] }, { value: a + b, rows: [r] }); }
     }
@@ -140,10 +150,10 @@ function mark(text) {
   return a.toString(36) + b.toString(36);
 }
 // All findings of one slide. "key" stays the same until the words change, so that "It is right" is remembered.
-const proofs = new WeakMap();
+const proofs = [new WeakMap(), new WeakMap()];
 export function proofSlide(project, slide) {
   const found = [], colors = palette(project.theme), add = (level, item, kind, say, more) => { const key = mark(kind + '|' + say); if (!slide.fine?.includes(key) && !found.some(x => x.key === key)) found.push({ level, item: item?.id, kind, say, key, ...more }); };
-  const proven = table => proofs.get(table) ?? proofs.set(table, provenBy(table)).get(table);
+  const part = partOf(project.tables), proven = table => { const whole = !part.has(table), kept = proofs[Number(whole)]; return kept.get(table) ?? kept.set(table, provenBy(table, whole)).get(table); };
   const shown = slide.items.filter(x => x.type === 'chart' || x.type === 'table'), tables = [...new Set(shown.map(x => project.tables.find(t => t.name === x.table)).filter(Boolean))], texts = slide.items.filter(x => x.type === 'text' && x.text.trim() && !isSample(x)), titles = shown.flatMap(x => x.title?.trim() ? [{ id: x.id, type: 'title', text: x.title }] : []);
   const others = project.tables.filter(t => !tables.includes(t));
   for (const item of [...texts, ...titles]) {
@@ -152,7 +162,7 @@ export function proofSlide(project, slide) {
       for (const figure of figures) {
         if (tables.some(t => provenIn(figure, proven(t), /\b(per|each|every|average|bawat)\b/.test(text)))) {
           // The figure is in the table, but in the row of another church.
-          if (figure.about || planned(text, tables) || tables.length !== 1) continue;
+          if (figure.about || planned(text, tables) || tables.length !== 1 || part.has(tables[0])) continue;
           const { cells, sums, worked, shares } = proven(tables[0]), rows = tables[0].rows, who = named(text, rows.map(row => String(row[0] ?? '')));
           if (who.length > 1 && /\b(together|combined|pinagsama)\b/.test(text) && !figure.percent && figures.length === 1 && !together(figure, tables[0], text)) { add('look', item, 'together', `${who.join(' and ')} together do not make ${figure.raw} in any column. How was it worked out?`); continue; }
           if (who.length !== 1 || figures.length !== 1 && (COMPARED.test(text) || HIGH.test(text) || LOW.test(text))) continue;
@@ -171,9 +181,11 @@ export function proofSlide(project, slide) {
           continue;
         }
         if (!project.tables.length || figure.value <= 12 && !figure.percent && figure.step === 1 || /below|above|beyond/.test(figure.about) || planned(text, tables) || PLAN.test(plain(item.text).split('\n')[0]) || others.some(t => provenIn(figure, proven(t), /\b(per|each|every|average|bawat)\b/.test(text))) || tables.some(t => together(figure, t, text))) continue;
+        const unsure = tables.find(t => part.has(t));
+        if (unsure) { add('look', item, 'large', `${figure.raw}${figure.percent ? '%' : ''} is not a figure or a total in “${unsure.name}”, and this table is too large to work out more. Where does it come from?`); continue; }
         const close = figure.percent || figure.step !== 1 ? null : tables.flatMap(t => [...proven(t).cells, ...proven(t).sums]).filter(x => slip(figure.value, x.value)).sort((a, b) => Math.abs(a.value - figure.value) - Math.abs(b.value - figure.value))[0];
         if (close) add('wrong', item, 'slip', `The slide says ${figure.raw}. The table says ${show(close.value)} (${close.where}).`, { fix: change(item, sentence, figure, close.value) });
-        else if (tables.length) add('look', item, 'unknown', `${figure.raw}${figure.percent ? '%' : ''} cannot be found or worked out from your tables. Where does it come from?`);
+        else if (tables.length) add('look', item, 'unknown', others.some(t => part.has(t)) ? `${figure.raw}${figure.percent ? '%' : ''} is not in the tables of this slide. Where does it come from?` : `${figure.raw}${figure.percent ? '%' : ''} cannot be found or worked out from your tables. Where does it come from?`);
       }
       for (const table of tables) { const wrong = againstTable(sentence, table, shown.flatMap(x => x.table === table.name ? x.values ?? [] : [])); if (wrong) add('wrong', item, wrong.kind, wrong.say); }
     }
